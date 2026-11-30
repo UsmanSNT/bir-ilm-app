@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { LOGIN_RESULT_EVENT, nativeAuth } from "@/lib/api/native-auth";
 import type { Viewer } from "@/shared/contract";
-import PasswordAuth from "./password-auth";
+import PasswordAuth, { type AuthMode } from "./password-auth";
 
 function TelegramButton({ bot }: { bot: string }) {
   const host = useRef<HTMLDivElement>(null);
@@ -14,12 +14,13 @@ function TelegramButton({ bot }: { bot: string }) {
     const el = host.current;
     if (!el) return;
     // Telegram'ning rasmiy vidjeti: bosilganda Telegram tasdiqlaydi va /api/auth/telegram/callback ga qaytaradi.
+    // Vidjet iframe — uni CSS bilan o'zgartirib bo'lmaydi, shuning uchun o'z konteynerida markazlanadi.
     const script = document.createElement("script");
     script.src = "https://telegram.org/js/telegram-widget.js?22";
     script.async = true;
     script.setAttribute("data-telegram-login", bot);
     script.setAttribute("data-size", "large");
-    script.setAttribute("data-radius", "10");
+    script.setAttribute("data-radius", "12");
     script.setAttribute("data-auth-url", `${location.origin}/api/auth/telegram/callback`);
     el.appendChild(script);
     return () => {
@@ -29,9 +30,19 @@ function TelegramButton({ bot }: { bot: string }) {
   return <div ref={host} className="login-telegram" />;
 }
 
-function LoginOptions({ viewer }: { viewer: Viewer }) {
+function GoogleMark() {
+  return (
+    <svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
+      <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.7 9.5 24 9.5z" />
+      <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z" />
+      <path fill="#FBBC05" d="M10.4 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6.1C1 16.5 0 20.1 0 24s1 7.5 2.6 10.8l7.8-6.1z" />
+      <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.7-4.1-13.6-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z" />
+    </svg>
+  );
+}
+
+function SocialLogin({ viewer, mode }: { viewer: Viewer; mode: AuthMode }) {
   const { google, telegramBot } = viewer.loginProviders;
-  const available = google || telegramBot;
   const native = nativeAuth();
   const [busy, setBusy] = useState(false);
 
@@ -57,47 +68,89 @@ function LoginOptions({ viewer }: { viewer: Viewer }) {
     }
   };
 
+  if (!google && !telegramBot) return null;
+  // Google/Telegram bilan birinchi kirishda hisob avtomatik ochiladi — ikkala yorliqda ham bir xil.
+  const verb = mode === "register" ? "orqali ro‘yxatdan o‘tish" : "bilan kirish";
+
   return (
     <>
-      {available && (
-        <div className="login-buttons">
-          {google && (
-            <a
-              className="login-google"
-              href="/api/auth/google"
-              aria-disabled={busy}
-              onClick={native ? (e) => { e.preventDefault(); void startNative("google"); } : undefined}
-            >
-              <svg viewBox="0 0 48 48" width="18" height="18" aria-hidden="true">
-                <path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.6 13.2l7.8 6.1C12.3 13.6 17.7 9.5 24 9.5z" />
-                <path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z" />
-                <path fill="#FBBC05" d="M10.4 28.7c-.5-1.4-.8-3-.8-4.7s.3-3.2.8-4.7l-7.8-6.1C1 16.5 0 20.1 0 24s1 7.5 2.6 10.8l7.8-6.1z" />
-                <path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.7-4.1-13.6-9.8l-7.8 6.1C6.6 42.6 14.6 48 24 48z" />
-              </svg>
-              Google bilan kirish
-            </a>
-          )}
-          {telegramBot && (native ? (
-            <button type="button" className="login-telegram-native" disabled={busy} onClick={() => void startNative("telegram")}>
-              <Send size={17} /> Telegram bilan kirish
-            </button>
-          ) : <TelegramButton bot={telegramBot} />)}
-        </div>
-      )}
-      {available && <p className="login-or"><span>yoki</span></p>}
-      <PasswordAuth canReset={viewer.loginProviders.passwordReset} />
+      <div className="auth-social">
+        {telegramBot && (native ? (
+          <button type="button" className="auth-btn auth-btn-telegram" disabled={busy} onClick={() => void startNative("telegram")}>
+            <Send size={18} aria-hidden="true" /> Telegram {verb}
+          </button>
+        ) : (
+          <div className="auth-telegram-slot" aria-label={`Telegram ${verb}`}>
+            <TelegramButton bot={telegramBot} />
+          </div>
+        ))}
+        {google && (
+          <a
+            className="auth-btn auth-btn-google"
+            href="/api/auth/google"
+            aria-disabled={busy}
+            onClick={native ? (e) => { e.preventDefault(); void startNative("google"); } : undefined}
+          >
+            <GoogleMark /> Google {verb}
+          </a>
+        )}
+      </div>
+      <p className="login-or"><span>yoki email bilan</span></p>
+    </>
+  );
+}
+
+const HEADINGS: Record<AuthMode, { title: string; sub: string }> = {
+  login: { title: "Xush kelibsiz", sub: "Mutolaangiz, postlaringiz va do‘stlaringiz sizni kutmoqda." },
+  register: { title: "Bir Ilm’ga qo‘shiling", sub: "Bir hafta. Bir kitob. Bir qadam oldinga." },
+  forgot: { title: "Parolni tiklash", sub: "Emailingizni yozing — tiklash havolasini yuboramiz." },
+};
+
+/**
+ * Oyna ichidagi qism. DialogContent yopilganda o'chiriladi, shuning uchun har ochilishda
+ * rejim boshidan (`initialMode`) boshlanadi — «Parolni tiklash» holati qolib ketmaydi.
+ */
+function LoginPanel({ viewer, initialMode }: { viewer: Viewer; initialMode: AuthMode }) {
+  const [mode, setMode] = useState<AuthMode>(initialMode);
+  const heading = HEADINGS[mode];
+
+  return (
+    <>
+      <div className="auth-peshtoq" aria-hidden="true">
+        <span className="auth-seal">
+          {/* eslint-disable-next-line @next/next/no-img-element -- kichik statik belgi, optimizatsiya shart emas */}
+          <img src="/assets/bir-ilm-mark.webp" alt="" width={52} height={52} />
+        </span>
+      </div>
+      <div className="auth-body">
+        <DialogTitle className="auth-title">{heading.title}</DialogTitle>
+        <DialogDescription className="auth-sub">{heading.sub}</DialogDescription>
+
+        {mode !== "forgot" && (
+          <div className="auth-tabs" role="tablist" aria-label="Kirish turi">
+            <button type="button" role="tab" aria-selected={mode === "login"} onClick={() => setMode("login")}>Kirish</button>
+            <button type="button" role="tab" aria-selected={mode === "register"} onClick={() => setMode("register")}>Ro‘yxatdan o‘tish</button>
+          </div>
+        )}
+
+        {mode !== "forgot" && <SocialLogin viewer={viewer} mode={mode} />}
+        <PasswordAuth canReset={viewer.loginProviders.passwordReset} mode={mode} onModeChange={setMode} />
+      </div>
     </>
   );
 }
 
 /** Kirish oynasi — barcha joylarda yagona. Asosiy sahifa tarkibiga aralashmaydi; ochiladi/yopiladi. */
-export function LoginDialog({ viewer, open, onOpenChange }: { viewer: Viewer; open: boolean; onOpenChange: (open: boolean) => void }) {
+export function LoginDialog({ viewer, open, onOpenChange, initialMode = "login" }: {
+  viewer: Viewer;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  initialMode?: Exclude<AuthMode, "forgot">;
+}) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="auth-dialog">
-        <DialogTitle className="login-page-title">Kirish</DialogTitle>
-        <DialogDescription className="sr-only">Google, Telegram yoki email bilan kiring.</DialogDescription>
-        <LoginOptions viewer={viewer} />
+        <LoginPanel viewer={viewer} initialMode={initialMode} />
       </DialogContent>
     </Dialog>
   );

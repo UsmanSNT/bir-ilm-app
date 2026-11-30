@@ -52,7 +52,6 @@ export default function ProfileScreens(p: ProfileScreensProps) {
   const [backTo, setBackTo] = useState<Screen>("profile");
   const [linkOpen, setLinkOpen] = useState(false);
   // Mehmon uchun kirish oynasi (modal): asosiy sahifaga aralashmaydi.
-  const [authOpen, setAuthOpen] = useState(false);
   const [tab, setTab] = useState<ProfileTab>("posts");
   const [activity, setActivity] = useState("Javoblar");
   const [social, setSocial] = useState<SocialData | null>(null);
@@ -165,13 +164,11 @@ export default function ProfileScreens(p: ProfileScreensProps) {
 
   // Ro'yxatdan o'tmaganlarga shaxsiy sahifada hech narsa ko'rsatilmaydi: faqat kirish va ro'yxatdan o'tish.
   if (!viewer) return <section className="profile-space p-guest" aria-busy="true" />;
+  // Bu yerga mehmon faqat to'g'ridan-to'g'ri holat bilan tushadi (odatda profil tugmasi kirish oynasini ochadi).
+  // Bo'sh sahifa ko'rsatilmaydi: kirish oynasi darhol ochiladi, yopilsa bosh sahifaga qaytadi.
   if (!viewer.signedIn) {
     return <section className="profile-space p-guest">
-      <div className="p-guest-gate">
-        <h1>Shaxsiy sahifa</h1>
-        <button type="button" className="p-primary" onClick={() => setAuthOpen(true)}>Kirish yoki ro‘yxatdan o‘tish</button>
-      </div>
-      <LoginDialog viewer={viewer} open={authOpen} onOpenChange={setAuthOpen} />
+      <LoginDialog viewer={viewer} open onOpenChange={(next) => { if (!next) p.onNavigate("home"); }} />
     </section>;
   }
 

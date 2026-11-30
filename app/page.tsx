@@ -40,6 +40,7 @@ import MobileLibrary from "./mobile-library";
 import EbookReader from "./ebook-reader";
 import EbookSourceNote from "./ebook-source";
 import ProfileScreens from "./profile-screens";
+import { LoginDialog } from "./login-dialog";
 import About from "./about";
 import { nextSessionAfter } from "@/shared/journey";
 import { GUEST_NAME, IDENTITY_KEY, LEGACY_STATE_KEY, STATE_KEY } from "@/lib/local-profile";
@@ -270,6 +271,8 @@ export default function App() {
   const [now, setNow] = useState(0);
   const [session, setSession] = useState(0);
   const [modal, setModal] = useState("");
+  // Mehmon profilni bossa — bo'sh «Shaxsiy sahifa» o'rniga darhol kirish oynasi (joriy bo'lim o'zgarmaydi).
+  const [loginOpen, setLoginOpen] = useState(false);
   // Yopilayotgan oyna turi: yopilish animatsiyasi (masalan, noma o'ralishi) tugaguncha uslub saqlanadi.
   const [closingModal, setClosingModal] = useState("");
   const dialogKind = modal || closingModal;
@@ -419,6 +422,11 @@ export default function App() {
     // "store:<bo'lim>" — Book Store hisobining bo'limi (masalan, xabarlar); qolgani — Bir Ilm yorliqlari.
     if (value.startsWith("store:")) {
       openStoreAccount(value.slice("store:".length) as AccountTab);
+      return;
+    }
+    // Mehmon uchun profil = kirish oynasi; joriy bo'lim saqlanadi.
+    if (value === "profile" && viewer && !viewer.signedIn) {
+      setLoginOpen(true);
       return;
     }
     // «Biz haqimizda»dan «Orqaga» — qaysi bo'limdan ochilgan bo'lsa, o'shanga.
@@ -626,6 +634,7 @@ export default function App() {
     <>
       <ExitGuard />
       <Toaster richColors position="top-center" />
+      {viewer && <LoginDialog viewer={viewer} open={loginOpen} onOpenChange={setLoginOpen} />}
       {store && (
         <BookStore
           key={storeRoute?.nonce ?? 0}

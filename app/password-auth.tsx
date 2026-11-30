@@ -7,7 +7,8 @@ import { TwoFactorForm } from "./two-factor";
 import { nativeAuth } from "@/lib/api/native-auth";
 import { PASSWORD_LIMITS, type Session } from "@/shared/contract";
 
-type Mode = "login" | "register" | "forgot";
+export type AuthMode = "login" | "register" | "forgot";
+type Mode = AuthMode;
 
 /** Kirgandan keyin: ilova tokenni o'zi saqlaydi, web esa yangi cookie bilan qayta yuklanadi. */
 export async function finishLogin(session: Session) {
@@ -31,9 +32,17 @@ export function PasswordField({ id, value, onChange, autoComplete, label = "Paro
   );
 }
 
-/** Email + parol bilan kirish, hisob ochish va parolni tiklash (alohida rejimlar). */
-export default function PasswordAuth({ canReset }: { canReset: boolean }) {
-  const [mode, setMode] = useState<Mode>("login");
+/**
+ * Email + parol bilan kirish, hisob ochish va parolni tiklash (alohida rejimlar).
+ * `mode` berilsa, rejim tashqaridan boshqariladi (masalan, kirish oynasidagi yorliqlar).
+ */
+export default function PasswordAuth({ canReset, mode: controlledMode, onModeChange }: {
+  canReset: boolean;
+  mode?: Mode;
+  onModeChange?: (mode: Mode) => void;
+}) {
+  const [ownMode, setOwnMode] = useState<Mode>("login");
+  const mode = controlledMode ?? ownMode;
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -42,7 +51,18 @@ export default function PasswordAuth({ canReset }: { canReset: boolean }) {
   const [sent, setSent] = useState(false);
   const [challenge, setChallenge] = useState<string | null>(null);
 
-  const switchTo = (next: Mode) => { setMode(next); setError(""); setSent(false); };
+  const switchTo = (next: Mode) => {
+    if (onModeChange) onModeChange(next);
+    else setOwnMode(next);
+  };
+  // Rejim qayerdan o'zgarmasin (ichki havola yoki tashqi yorliq), eski xato va xabar tozalanadi.
+  // Render paytida solishtiriladi (effekt emas) — ortiqcha qayta chizish bo'lmaydi.
+  const [shownMode, setShownMode] = useState<Mode>(mode);
+  if (shownMode !== mode) {
+    setShownMode(mode);
+    setError("");
+    setSent(false);
+  }
 
   async function submit(event: FormEvent) {
     event.preventDefault();
