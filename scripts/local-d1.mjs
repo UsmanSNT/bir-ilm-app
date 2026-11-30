@@ -28,7 +28,8 @@ class Statement {
     return { success: true, meta: { changes: Number(result.changes), last_row_id: Number(result.lastInsertRowid) } };
   }
 }
-export const env = { DB: {
+// Forward process env (AUTH_SECRET, Telegram, APP_URL, ...) so the app sees the same config as Workers bindings.
+export const env = { ...process.env, DB: {
   prepare(sql) { return new Statement(sql); },
   async batch(statements) {
     sqlite.exec("BEGIN");
