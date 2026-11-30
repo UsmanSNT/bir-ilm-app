@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Activity, ArrowRight, Bell, BookOpen, Bookmark, CalendarDays, Camera, ChartNoAxesColumnIncreasing, ChevronLeft, ChevronRight, CircleHelp, Crown, Download, ListChecks, Globe, Heart, Info, KeyRound, Languages, LogOut, Mail, MessageCircle, ShieldCheck, ShoppingBag, Smartphone, Lock, UserRound, Users } from "lucide-react";
+import { Activity, ArrowRight, Bell, BookOpen, HeartHandshake, Bookmark, CalendarDays, Camera, ChartNoAxesColumnIncreasing, ChevronLeft, ChevronRight, CircleHelp, Crown, Download, ListChecks, Globe, Heart, Info, KeyRound, Languages, LogOut, Mail, MessageCircle, ShieldCheck, ShoppingBag, Smartphone, Lock, UserRound, Users } from "lucide-react";
 import { useViewer } from "@/lib/api/roles-client";
 import { refreshAdminAttention } from "@/lib/api/admin-attention";
 import { useCatalog } from "@/lib/api/books-client";
@@ -17,6 +17,7 @@ import AdminAbout from "./admin-about";
 import SocialLinks from "./social-links";
 import { ChangePasswordForm } from "./password-auth";
 import { LoginDialog } from "./login-dialog";
+import { DonationDialog, useDonationAvailable } from "./donation";
 import { signOutViewer } from "@/lib/api/session";
 import AccountEditor from "./account-editor";
 import TwoFactorSettings from "./two-factor-settings";
@@ -51,6 +52,8 @@ export default function ProfileScreens(p: ProfileScreensProps) {
   // Ichki ekrandan «Orqaga» — qayerdan ochilgan bo'lsa, o'sha yerga.
   const [backTo, setBackTo] = useState<Screen>("profile");
   const [linkOpen, setLinkOpen] = useState(false);
+  const [donateOpen, setDonateOpen] = useState(false);
+  const donationAvailable = useDonationAvailable();
   // Mehmon uchun kirish oynasi (modal): asosiy sahifaga aralashmaydi.
   const [tab, setTab] = useState<ProfileTab>("posts");
   const [activity, setActivity] = useState("Javoblar");
@@ -151,6 +154,7 @@ export default function ProfileScreens(p: ProfileScreensProps) {
     { id: "security", title: "Xavfsizlik", items: securityItems },
     ...(adminItems.length ? [{ id: "admin", title: "Boshqaruv", items: adminItems }] : []),
     { id: "help", title: "Yordam", items: [
+      ...(donationAvailable ? [{ id: "donate", title: "Loyihani qo‘llab-quvvatlash", icon: HeartHandshake, tone: "anor", value: "Donat", onClick: () => setDonateOpen(true) } satisfies MenuItem] : []),
       { id: "faq", title: "Ko‘p so‘raladigan savollar", icon: CircleHelp, tone: "lojuvard", onClick: () => open("faq") },
       { id: "about", title: "Biz haqimizda", icon: Info, tone: "pushti", value: "Jamoa, video", onClick: () => p.onNavigate("about") },
       { id: "support", title: "Biz bilan bog‘lanish", icon: MessageCircle, tone: "yashil", onClick: () => p.onNavigate("store:messages") },
@@ -216,6 +220,7 @@ export default function ProfileScreens(p: ProfileScreensProps) {
 
     {screen === "settings" && settingsView}
     <LinkDeviceDialog open={linkOpen} onClose={() => setLinkOpen(false)} />
+    <DonationDialog open={donateOpen} onOpenChange={setDonateOpen} />
     {screen === "password" && <div className="p-settings"><ChangePasswordForm hasPassword={Boolean(viewer?.hasPassword)} /></div>}
     {screen === "admin" && (role === "admin" && viewer ? <AdminPanel selfId={viewer.userId} /> : <div className="p-empty"><ShieldCheck /><h2>Ruxsat yo‘q</h2><p>Bu bo‘lim faqat adminlar uchun.</p></div>)}
     {screen === "account" && (viewer ? <AccountEditor viewer={viewer} onRename={p.onRename} /> : <div className="p-empty"><UserRound /><h2>Yuklanmoqda…</h2></div>)}

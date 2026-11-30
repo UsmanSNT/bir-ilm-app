@@ -289,12 +289,20 @@ function albumOf(post: ReadingPost) {
 
 // ── Lentadagi karta ─────────────────────────────────────────────────
 
+const LIKE_EMOJI = "❤️";
+
 export function PostCard({ post, actions }: { post: ReadingPost; actions: PostActions }) {
   const [showReplies, setShowReplies] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [clamped, setClamped] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const album = albumOf(post);
+  // Rasmga ikki marta bosish: Instagram kabi faqat yurakcha qo'yadi (olib tashlamaydi) va katta yurak chiqadi.
+  const [heartBurst, setHeartBurst] = useState(0);
+  const likeByDoubleTap = () => {
+    if (post.myReaction !== LIKE_EMOJI) actions.react(post, LIKE_EMOJI);
+    setHeartBurst((n) => n + 1);
+  };
 
   useLayoutEffect(() => {
     const el = body.current;
@@ -347,7 +355,12 @@ export function PostCard({ post, actions }: { post: ReadingPost; actions: PostAc
       <PostHeader post={post} actions={actions} />
       {post.title && <h3 className="post-title">{post.title}</h3>}
       {post.design && <DesignCard design={post.design} book={post.book} />}
-      <MediaAlbum items={album} />
+      {album.length > 0 && (
+        <div className="post-media">
+          {heartBurst > 0 && <span key={heartBurst} className="post-heart-burst" aria-hidden="true">❤️</span>}
+          <MediaAlbum items={album} onDoubleTap={likeByDoubleTap} />
+        </div>
+      )}
       {!post.design && <div ref={body} className={`post-text${expanded ? "" : " is-clamped"}`}>
         <RichContent doc={post.content} text={post.body} media={post.media} />
       </div>}

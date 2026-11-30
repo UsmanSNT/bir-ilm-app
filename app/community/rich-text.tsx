@@ -122,9 +122,25 @@ export function RichContent({ doc, text, media, className = "" }: { doc: Doc | n
  * Post tepasidagi rasm/videolar. Bittasi — katta ko'rinishda; ikki va undan ko'pi — Instagram kabi
  * **karusel**: barmoq bilan surib (yoki ‹ › tugmalari bilan) ko'riladi, tagida nuqtalar va «2 / 10».
  */
-export function MediaAlbum({ items }: { items: MediaItem[] }) {
+/** Ikkinchi bosish shu vaqt ichida kelsa — «ikki marta bosish» (Instagram kabi yurakcha). */
+const DOUBLE_TAP_MS = 250;
+
+export function MediaAlbum({ items, onDoubleTap }: { items: MediaItem[]; onDoubleTap?: () => void }) {
   const [viewer, setViewer] = useState<number | null>(null);
   const [measured, setMeasured] = useState<number | null>(null);
+  const tapTimer = useRef<number | null>(null);
+  useEffect(() => () => { if (tapTimer.current !== null) window.clearTimeout(tapTimer.current); }, []);
+  // `onDoubleTap` berilsa: bitta bosish rasmni biroz kutib ochadi, ikkinchi bosish kelsa — ochilmaydi, yurakcha qo'yiladi.
+  const open = (index: number) => {
+    if (!onDoubleTap) { setViewer(index); return; }
+    if (tapTimer.current !== null) {
+      window.clearTimeout(tapTimer.current);
+      tapTimer.current = null;
+      onDoubleTap();
+      return;
+    }
+    tapTimer.current = window.setTimeout(() => { tapTimer.current = null; setViewer(index); }, DOUBLE_TAP_MS);
+  };
   if (!items.length) return null;
 
   const single = items.length === 1 ? items[0] : null;
@@ -145,14 +161,14 @@ export function MediaAlbum({ items }: { items: MediaItem[] }) {
             type="button"
             className="rt-album-item rt-frame"
             style={{ aspectRatio: frameRatio(ratioOf(single) ?? measured) }}
-            onClick={() => setViewer(0)}
+            onClick={() => open(0)}
             aria-label="Rasmni ochish"
           >
             <FramedImage item={single} onRatio={ratioOf(single) ? undefined : setMeasured} />
           </button>
         </div>
       ) : (
-        <Carousel items={items} onOpen={setViewer} />
+        <Carousel items={items} onOpen={open} />
       )}
       {viewer !== null && <Lightbox items={items} start={viewer} onClose={() => setViewer(null)} />}
     </>

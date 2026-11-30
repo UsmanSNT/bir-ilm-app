@@ -570,6 +570,17 @@ export const storeMessages = sqliteTable("store_messages", {
 }, (t) => [index("idx_store_messages_user").on(t.userId, t.id)]);
 
 /** Bir Ilm'ning ijtimoiy tarmoq havolalari (telegram, youtube, instagram, facebook) — admin kiritadi. */
+/** Donat rekvizitlari: bitta qator (id = "main"); faqat admin o'zgartiradi. */
+export const siteDonation = sqliteTable("site_donation", {
+  id: text("id").primaryKey(),
+  cardNumber: text("card_number"),
+  cardHolder: text("card_holder"),
+  clickUrl: text("click_url"),
+  paymeUrl: text("payme_url"),
+  note: text("note"),
+  updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
 export const siteLinks = sqliteTable("site_links", {
   key: text("key", { enum: ["telegram", "youtube", "instagram", "facebook"] }).primaryKey(),
   url: text("url").notNull(),

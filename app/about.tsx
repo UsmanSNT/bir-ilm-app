@@ -1,7 +1,8 @@
 "use client";
 
+import { DonationDialog, useDonationAvailable } from "./donation";
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type PointerEvent } from "react";
-import { ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays, Mic, ChevronDown, EyeOff, ListPlus, Globe, Leaf, LibraryBig, Pencil, Play, Radio, Sprout, TreeDeciduous, TreePine, Trees, UserPlus, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight, CalendarDays, Mic, ChevronDown, EyeOff, ListPlus, Globe, Leaf, LibraryBig, Pencil, Play, Radio, Sprout, TreeDeciduous, TreePine, Trees, UserPlus, X, HeartHandshake } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { absoluteUrl } from "@/lib/api/config";
 import { useViewer } from "@/lib/api/roles-client";
@@ -495,6 +496,8 @@ export default function About({ onBack, onOpenTalks }: { onBack: () => void; onO
   const titles = useMemo(() => new Map(journeyBooks.map((entry) => [entry.number, entry])), [journeyBooks]);
   const { completed, elapsed, next, live } = journey;
   const paragraphs = about.intro.split(/\n{2,}/).map((part) => part.trim()).filter(Boolean);
+  const donationAvailable = useDonationAvailable();
+  const [donateOpen, setDonateOpen] = useState(false);
 
   if (shelfOpen) return <JourneyShelfPage onBack={() => setShelfOpen(false)} />;
   return (
@@ -625,6 +628,16 @@ export default function About({ onBack, onOpenTalks }: { onBack: () => void; onO
           )}
         </section>
       )}
+
+      {donationAvailable && (
+        <section className="ab-donate" aria-labelledby="ab-donate-title">
+          <span className="ab-eyebrow">Qo‘llab-quvvatlash</span>
+          <h3 id="ab-donate-title">Bir Ilm’ga yordam bering</h3>
+          <p>Loyiha kitobxonlar bilan birga o‘sadi. Imkoniyatingiz bo‘lsa, uni qo‘llab-quvvatlang.</p>
+          <button type="button" className="ab-donate-btn" onClick={() => setDonateOpen(true)}><HeartHandshake size={18} aria-hidden="true" /> Qo‘llab-quvvatlash</button>
+        </section>
+      )}
+      <DonationDialog open={donateOpen} onOpenChange={setDonateOpen} />
 
       {isAdmin && (
         <Dialog open={editing !== null} onOpenChange={(open) => { if (!open) setEditing(null); }}>

@@ -157,3 +157,58 @@ export type WisdomUpdate = z.infer<typeof wisdomUpdateSchema>;
 export const wisdomDay = (now: number = Date.now()) => new Date(now).toISOString().slice(0, 10);
 /** Navbat: kunlar soni bo'yicha ro'yxatdagi tartib raqami. */
 export const wisdomIndex = (count: number, now: number = Date.now()) => (count > 0 ? Math.floor(now / 86_400_000) % count : -1);
+
+// ── Donat (loyihani qo'llab-quvvatlash) ────────────────────────────
+/**
+ * To'lov rekvizitlari admin tomonidan kiritiladi (kodda hech qanday rekvizit yo'q).
+ * Bo'sh qoldirilgan usul ilovada ko'rinmaydi; hammasi bo'sh bo'lsa — donat tugmasi ham yo'q.
+ */
+export const DONATION_LIMITS = { holder: 60, note: 300, url: 300, card: 40 } as const;
+export type DonationSettings = {
+  /** Faqat raqamlar (16 ta). Ko'rsatishda 4 tadan guruhlanadi. */
+  cardNumber: string | null;
+  cardHolder: string | null;
+  clickUrl: string | null;
+  paymeUrl: string | null;
+  note: string | null;
+};
+export const EMPTY_DONATION: DonationSettings = { cardNumber: null, cardHolder: null, clickUrl: null, paymeUrl: null, note: null };
+
+export const donationInputSchema = z.object({
+  cardNumber: z.string().max(DONATION_LIMITS.card),
+  cardHolder: z.string().max(DONATION_LIMITS.holder),
+  clickUrl: z.string().max(DONATION_LIMITS.url),
+  paymeUrl: z.string().max(DONATION_LIMITS.url),
+  note: z.string().max(DONATION_LIMITS.note),
+});
+export type DonationInput = z.infer<typeof donationInputSchema>;
+
+/** "" — bo'sh (o'chirish); null — noto'g'ri; aks holda 16 ta raqam. */
+export function normalizeCardNumber(input: string): string | null {
+  const digits = input.replace(/[\s-]/g, "");
+  if (!digits) return "";
+  return /^\d{16}$/.test(digits) ? digits : null;
+}
+
+const PAYMENT_HOSTS: Record<"click" | "payme", readonly string[]> = {
+  click: ["click.uz"],
+  payme: ["payme.uz", "paycom.uz"],
+};
+
+/** "" — bo'sh; null — noto'g'ri (https emas yoki boshqa sayt); aks holda tozalangan havola. */
+export function normalizePaymentUrl(kind: "click" | "payme", input: string): string | null {
+  const raw = input.trim();
+  if (!raw) return "";
+  let url: URL;
+  try {
+    url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "https:" || url.username || url.password) return null;
+  const host = url.hostname.toLowerCase();
+  return PAYMENT_HOSTS[kind].some((allowed) => host === allowed || host.endsWith(`.${allowed}`)) ? url.toString() : null;
+}
+
+export const formatCardNumber = (digits: string): string => digits.replace(/(\d{4})(?=\d)/g, "$1 ");
+export const hasDonation = (d: DonationSettings): boolean => Boolean(d.cardNumber || d.clickUrl || d.paymeUrl);

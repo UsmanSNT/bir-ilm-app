@@ -4,6 +4,12 @@ import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
 import { badRequest, notFound, validationFailed } from "@/server/http/errors";
 import {
+  DONATION_LIMITS,
+  EMPTY_DONATION,
+  normalizeCardNumber,
+  normalizePaymentUrl,
+  type DonationInput,
+  type DonationSettings,
   normalizeSocialUrl,
   parseVideoUrl,
   SOCIAL_KEYS,
@@ -14,7 +20,7 @@ import {
   type SiteVideo,
 } from "@/shared/contract";
 
-const { siteLinks, videoLinks } = schema;
+const { siteLinks, videoLinks, siteDonation } = schema;
 const MAX_VIDEOS = 60;
 
 export async function getSiteLinks(db: Database): Promise<SiteLinks> {
@@ -72,4 +78,40 @@ export async function deleteVideo(db: Database, id: string): Promise<void> {
   const row = await db.query.videoLinks.findFirst({ where: eq(videoLinks.id, id), columns: { id: true } });
   if (!row) throw notFound("Video topilmadi.");
   await db.delete(videoLinks).where(eq(videoLinks.id, id));
+}
+
+// ── Donat ─────────────────────────────────────────────────────────
+
+const DONATION_ROW = "main";
+
+export async function getDonation(db: Database): Promise<DonationSettings> {
+  const row = await db.query.siteDonation.findFirst({ where: eq(siteDonation.id, DONATION_ROW) });
+  if (!row) return EMPTY_DONATION;
+  return { cardNumber: row.cardNumber, cardHolder: row.cardHolder, clickUrl: row.clickUrl, paymeUrl: row.paymeUrl, note: row.note };
+}
+
+/** Butun forma bir vaqtda saqlanadi: bo'sh maydon — o'sha usul o'chadi. Noto'g'ri qiymat bo'lsa hech narsa yozilmaydi. */
+export async function saveDonation(db: Database, input: DonationInput): Promise<DonationSettings> {
+  const errors: Record<string, string[]> = {};
+  const cardNumber = normalizeCardNumber(input.cardNumber);
+  if (cardNumber === null) errors.cardNumber = ["Karta raqami 16 ta raqamdan iborat bo'lsin."];
+  const clickUrl = normalizePaymentUrl("click", input.clickUrl);
+  if (clickUrl === null) errors.clickUrl = ["Click havolasi https://… va click.uz manzilida bo'lsin."];
+  const paymeUrl = normalizePaymentUrl("payme", input.paymeUrl);
+  if (paymeUrl === null) errors.paymeUrl = ["Payme havolasi https://… va payme.uz (yoki paycom.uz) manzilida bo'lsin."];
+  const cardHolder = input.cardHolder.trim().replace(/\s+/g, " ").slice(0, DONATION_LIMITS.holder);
+  const note = input.note.trim().slice(0, DONATION_LIMITS.note);
+  if (cardHolder && !cardNumber) errors.cardNumber = ["Karta egasi yozilgan bo'lsa, karta raqamini ham kiriting."];
+  if (Object.keys(errors).length) throw validationFailed(errors);
+
+  const values = {
+    cardNumber: cardNumber || null,
+    cardHolder: cardHolder || null,
+    clickUrl: clickUrl || null,
+    paymeUrl: paymeUrl || null,
+    note: note || null,
+    updatedAt: new Date().toISOString(),
+  };
+  await db.insert(siteDonation).values({ id: DONATION_ROW, ...values }).onConflictDoUpdate({ target: siteDonation.id, set: values });
+  return getDonation(db);
 }

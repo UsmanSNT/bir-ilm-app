@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { DEFAULT_ABOUT } from "@/shared/contract/about";
+import { EMPTY_DONATION, type DonationInput, type DonationSettings } from "@/shared/contract";
 import type { AboutSettings, JourneyBook, JourneyDetailsInput, JourneyImportInput, JourneyImportResult, JourneySlot, JourneyTitleInput, SiteLinks, SiteLinksInput, SiteVideo, TeamMember, TeamMemberInput, Wisdom, WisdomInput, WisdomToday, WisdomUpdate } from "@/shared/contract";
 import { API_PREFIX } from "./config";
 
@@ -105,3 +106,9 @@ export const uploadTeamPhoto = (id: string, file: Blob) => call<TeamList>(`${mem
 export const removeTeamPhoto = (id: string) => call<TeamList>(`${memberPath(id)}/photo`, { method: "DELETE" }).then(items);
 
 export const saveAbout = (input: AboutSettings) => call<AboutSettings>("/site/about", { method: "PUT", body: JSON.stringify(input) });
+
+// ── Donat ─────────────────────────────────────────────────────────
+const loadDonation = () => call<DonationSettings>("/site/donation");
+/** Donat rekvizitlari (admin kiritadi). Yuklanmaguncha bo'sh — tugma ko'rinmaydi. */
+export const useDonation = () => useRemote(loadDonation, EMPTY_DONATION);
+export const saveDonation = (input: DonationInput) => call<DonationSettings>("/site/donation", { method: "PUT", body: JSON.stringify(input) });
