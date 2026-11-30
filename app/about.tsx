@@ -637,6 +637,13 @@ export default function About({ onBack, onOpenTalks }: { onBack: () => void; onO
           <button type="button" className="ab-donate-btn" onClick={() => setDonateOpen(true)}><HeartHandshake size={18} aria-hidden="true" /> Qo‘llab-quvvatlash</button>
         </section>
       )}
+      {!donationAvailable && isAdmin && (
+        <section className="ab-donate is-unset" aria-labelledby="ab-donate-unset">
+          <span className="ab-eyebrow">Faqat admin ko‘radi</span>
+          <h3 id="ab-donate-unset">Donat hali sozlanmagan</h3>
+          <p>Karta raqami yoki Click/Payme havolasini Profil → Boshqaruv → «Ijtimoiy tarmoqlar va donat» bo‘limida kiriting. Shundan keyin bu yerda hamma uchun «Qo‘llab-quvvatlash» tugmasi chiqadi.</p>
+        </section>
+      )}
       <DonationDialog open={donateOpen} onOpenChange={setDonateOpen} />
 
       {isAdmin && (

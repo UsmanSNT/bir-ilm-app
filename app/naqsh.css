@@ -974,3 +974,4 @@ button.m-listen-soon:focus-visible { outline: 3px solid var(--firuza-2); outline
 .admin-donation-title { margin: 0; font-size: 18px; color: var(--lojuvard-3); }
 .admin-donation-hint { margin: 0 0 4px; color: var(--siyoh-3); font-size: 13px; }
 .admin-donation textarea { width: 100%; min-width: 0; padding: 10px 12px; border: 1.5px solid var(--chiziq); border-radius: var(--r-sm); background: var(--sahifa); font: inherit; resize: vertical; }
+.ab-donate.is-unset { background: var(--qogoz-2); box-shadow: inset 0 0 0 1.5px var(--chiziq); border: 1.5px dashed #c08a2e66; }

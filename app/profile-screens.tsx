@@ -136,7 +136,7 @@ export default function ProfileScreens(p: ProfileScreensProps) {
   const adminItems: MenuItem[] = role === "admin"
     ? [
         { id: "admin", title: "Boshqaruv paneli", icon: Crown, tone: "tilla", value: "Rollar", onClick: () => open("admin") },
-        { id: "site", title: "Ijtimoiy tarmoqlar", icon: Globe, tone: "firuza", value: "Havolalar", onClick: () => open("site") },
+        { id: "site", title: "Ijtimoiy tarmoqlar va donat", icon: Globe, tone: "firuza", value: "Havolalar", onClick: () => open("site") },
         { id: "team", title: "Jamoa", icon: Users, tone: "yashil", value: "A‘zolar", onClick: () => open("team") },
         { id: "aboutAdmin", title: "Biz haqimizda tahriri", icon: Info, tone: "lojuvard", value: "Video, hisob", onClick: () => open("aboutAdmin") },
       ]
@@ -154,7 +154,12 @@ export default function ProfileScreens(p: ProfileScreensProps) {
     { id: "security", title: "Xavfsizlik", items: securityItems },
     ...(adminItems.length ? [{ id: "admin", title: "Boshqaruv", items: adminItems }] : []),
     { id: "help", title: "Yordam", items: [
-      ...(donationAvailable ? [{ id: "donate", title: "Loyihani qo‘llab-quvvatlash", icon: HeartHandshake, tone: "anor", value: "Donat", onClick: () => setDonateOpen(true) } satisfies MenuItem] : []),
+      // Sozlangan bo'lsa — hamma uchun donat oynasi; sozlanmagan bo'lsa — faqat adminga sozlash sahifasiga yo'l.
+      ...(donationAvailable
+        ? [{ id: "donate", title: "Loyihani qo‘llab-quvvatlash", icon: HeartHandshake, tone: "anor", value: "Donat", onClick: () => setDonateOpen(true) } satisfies MenuItem]
+        : role === "admin"
+          ? [{ id: "donate", title: "Loyihani qo‘llab-quvvatlash", icon: HeartHandshake, tone: "anor", value: "Sozlanmagan", onClick: () => open("site") } satisfies MenuItem]
+          : []),
       { id: "faq", title: "Ko‘p so‘raladigan savollar", icon: CircleHelp, tone: "lojuvard", onClick: () => open("faq") },
       { id: "about", title: "Biz haqimizda", icon: Info, tone: "pushti", value: "Jamoa, video", onClick: () => p.onNavigate("about") },
       { id: "support", title: "Biz bilan bog‘lanish", icon: MessageCircle, tone: "yashil", onClick: () => p.onNavigate("store:messages") },
