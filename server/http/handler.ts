@@ -88,7 +88,7 @@ export function defineRoute<TInput = undefined, TOutput = unknown>(
       const data = await options.handler({ request, db, identity, input, params, responseHeaders: headers });
       return jsonOk(data, { status: options.status ?? 200, headers });
     } catch (error) {
-      return toErrorResponse(error, headers);
+      return toErrorResponse(error, headers, request);
     }
   };
 }
@@ -143,8 +143,23 @@ function flattenZodError(error: ZodError): Record<string, string[]> {
   return fields;
 }
 
-function toErrorResponse(error: unknown, headers: Headers): Response {
-  if (error instanceof ApiException) return exceptionToResponse(error, headers);
+/**
+ * Rad etilgan so'rovlarni logga yozadi (diagnostika uchun): usul, yo'l, status, kod va xato maydon nomlari.
+ * Maydon qiymatlari, so'rov tanasi va foydalanuvchi ma'lumoti yozilmaydi. 401 va 404 juda ko'p
+ * (mehmonlar, eski havolalar) — ular yozilmaydi.
+ */
+const QUIET_STATUSES = new Set([401, 404]);
+function logRejected(error: ApiException, request: Request): void {
+  if (QUIET_STATUSES.has(error.status)) return;
+  const fields = error.fields ? ` fields=${Object.keys(error.fields).join(",")}` : "";
+  console.warn(`[api/v1] ${error.status} ${error.code} ${request.method} ${new URL(request.url).pathname}${fields}`);
+}
+
+function toErrorResponse(error: unknown, headers: Headers, request: Request): Response {
+  if (error instanceof ApiException) {
+    logRejected(error, request);
+    return exceptionToResponse(error, headers);
+  }
   if (error instanceof DatabaseUnavailableError) {
     return exceptionToResponse(dbUnavailable(), headers);
   }

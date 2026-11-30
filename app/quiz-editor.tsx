@@ -185,7 +185,10 @@ export default function QuizEditor({ quiz, bookId, onClose }: { quiz: Quiz | nul
       toast.success(quiz ? "Viktorina saqlandi." : "Viktorina qo‘shildi.");
       onClose();
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Saqlanmadi.");
+      const message = e instanceof Error ? e.message : "Saqlanmadi.";
+      setError(message);
+      // Forma uzun: pastdagi xato matni telefonda ko'rinmay qolmasin — tepada ham chiqadi.
+      toast.error(`Viktorina saqlanmadi: ${message}`);
       setBusy(false);
     }
   }
