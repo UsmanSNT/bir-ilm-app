@@ -13,3 +13,5 @@
    - Ro'yxatdan o'tgan va o'tmagan barcha foydalanuvchilar tashriflari soni
    - Kunlik (soatlar oralig'ida), haftalik, oylik va yillik kesim
 8. [ ] Tugmalar va sahifalar joylashuvini milliy dizaynni saqlagan holda mukammallashtirish
+9. [ ] Post yozishda Enter tugmasi ishlamasligini tuzatish
+10. [ ] Mobilda klaviatura chiqqanda footer tepaga chiqishini tuzatish (mobilga tayyorlash)
