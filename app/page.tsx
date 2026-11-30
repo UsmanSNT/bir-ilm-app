@@ -530,13 +530,18 @@ export default function App() {
         <main className="app-main">
           <header className="app-header">
             <Brand />
-            <button
-              className="icon-btn"
-              aria-label="Bildirishnomalar"
-              onClick={() => setModal("notifications")}
-            >
-              <Bell size={22} />
-            </button>
+            <div className="header-actions">
+              <button
+                className="icon-btn"
+                aria-label="Bildirishnomalar"
+                onClick={() => setModal("notifications")}
+              >
+                <Bell size={22} />
+              </button>
+              <a className="icon-btn" href="/account" aria-label="Hisob" title="Hisob">
+                <UserRound size={22} />
+              </a>
+            </div>
           </header>
 
           <Tabs value={tab} onValueChange={go} className="app-tabs">

@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const readingPosts = sqliteTable("reading_posts", {
   id: text("id").primaryKey(),
@@ -106,3 +106,11 @@ export const userActivity = sqliteTable(
     index("idx_user_activity_score").on(table.score, table.streak, table.pagesRead),
   ],
 );
+
+export const authAccounts = sqliteTable("auth_accounts", {
+  provider: text("provider").notNull(),
+  providerUserId: text("provider_user_id").notNull(),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  email: text("email"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (t) => [primaryKey({ columns: [t.provider, t.providerUserId] }), index("idx_auth_user").on(t.userId)]);
