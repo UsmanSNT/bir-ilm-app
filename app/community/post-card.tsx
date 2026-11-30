@@ -205,7 +205,13 @@ function Replies({ post, actions, highlightId = null }: { post: ReadingPost; act
           )}
           <form className="reply-form" onSubmit={(e) => void submit(e)}>
             <textarea ref={input} aria-label={replyTo ? `${replyTo.name} izohiga javob` : `${post.name} postiga izoh`} placeholder={replyTo ? "Javobingizni yozing…" : "Izoh yozing…"} rows={1} maxLength={1000} value={draft} onChange={(e) => setDraft(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void submit(e); }} />
+              onKeyDown={(e) => {
+                // Enter yuboradi, Shift+Enter yangi qator. IME (yapon/koreys/o'zbek kiritish) tasdig'i yuborilmaydi.
+                if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                  e.preventDefault();
+                  void submit(e);
+                }
+              }} />
             <button className="icon-btn" title="Yuborish" aria-label="Izoh yuborish" disabled={actions.busy || !draft.trim()}><Send size={19} /></button>
           </form>
         </>

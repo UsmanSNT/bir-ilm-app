@@ -93,6 +93,23 @@ function ComposerBody({ editing, moderator, onClose, onPublished, onLoginRequire
     return () => urls.forEach((url) => URL.revokeObjectURL(url));
   }, []);
 
+  // Mobil klaviatura ochilganda layout viewport kichrayMAYDI, shuning uchun oyna balandligini
+  // visualViewport bo'yicha olamiz. Faqat to'liq ekran (<=700px) rejimida, desktop CSS ga tegmaymiz.
+  const [viewportHeight, setViewportHeight] = useState<number | null>(null);
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const mobile = window.matchMedia("(max-width: 700px)");
+    if (!vv) return;
+    const update = () => setViewportHeight(mobile.matches ? vv.height : null);
+    update();
+    vv.addEventListener("resize", update);
+    mobile.addEventListener("change", update);
+    return () => {
+      vv.removeEventListener("resize", update);
+      mobile.removeEventListener("change", update);
+    };
+  }, []);
+
   const addFiles = (files: File[]) => {
     const media = files.filter((f) => f.type.startsWith("image/"));
     const room = COMMUNITY_LIMITS.attachments - slots.length;
@@ -172,6 +189,7 @@ function ComposerBody({ editing, moderator, onClose, onPublished, onLoginRequire
   return (
     <DialogContent
       className="post-composer"
+      style={viewportHeight ? { height: viewportHeight } : undefined}
       showCloseButton={false}
       onEscapeKeyDown={(e) => { e.preventDefault(); close(); }}
       onPointerDownOutside={(e) => e.preventDefault()}
