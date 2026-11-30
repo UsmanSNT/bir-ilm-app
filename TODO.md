@@ -15,3 +15,5 @@
 8. [ ] Tugmalar va sahifalar joylashuvini milliy dizaynni saqlagan holda mukammallashtirish
 9. [ ] Post yozishda Enter tugmasi ishlamasligini tuzatish
 10. [ ] Mobilda klaviatura chiqqanda footer tepaga chiqishini tuzatish (mobilga tayyorlash)
+11. [ ] Telegram orqali login qo'shish
+12. [ ] Admin uchun saytga kirishlar statistikasi va ro'yxatdan o'tganlar sonini qo'shish
