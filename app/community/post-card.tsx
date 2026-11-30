@@ -321,7 +321,7 @@ export function PostCard({ post, actions }: { post: ReadingPost; actions: PostAc
   if (post.format === "article") {
     const cover = album.find((item) => item.kind === "image") ?? album[0];
     return (
-      <article className={`reading-post is-article${post.kind === "announcement" ? " is-announcement" : ""}`}>
+      <article data-post-id={post.id} className={`reading-post is-article${post.kind === "announcement" ? " is-announcement" : ""}`}>
         <PostHeader post={post} actions={actions} />
         <button type="button" className="article-card" onClick={() => actions.openPost(post)}>
           {cover && (
@@ -343,7 +343,7 @@ export function PostCard({ post, actions }: { post: ReadingPost; actions: PostAc
   }
 
   return (
-    <article className={`reading-post${post.kind === "announcement" ? " is-announcement" : ""}`}>
+    <article data-post-id={post.id} className={`reading-post${post.kind === "announcement" ? " is-announcement" : ""}`}>
       <PostHeader post={post} actions={actions} />
       {post.title && <h3 className="post-title">{post.title}</h3>}
       {post.design && <DesignCard design={post.design} book={post.book} />}

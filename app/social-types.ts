@@ -56,4 +56,6 @@ export type SocialData = {
   authorProfile: Reader | null;
   /** Ko'rib chiqilmagan shikoyatli postlar soni (moderator/admin). */
   reportedPosts: number;
+  /** Keyingi sahifa bor-yo'qligi (server hisoblaydi; eski server javobida bo'lmasligi mumkin). */
+  hasMore?: boolean;
 };

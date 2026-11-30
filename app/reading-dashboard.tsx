@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { BookOpen, UserPlus, UserCheck, Flame, Clock, Users, RefreshCw, X, NotebookPen, Pencil, Save, ShieldCheck, Newspaper, ImagePlus } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { BookOpen, UserPlus, UserCheck, Flame, Clock, Users, RefreshCw, X, NotebookPen, Pencil, Save, ShieldCheck, Newspaper, ImagePlus, Search } from "lucide-react";
 import { canModerate } from "@/shared/contract/roles";
 import { InkQuill } from "./brand-icons";
 import FeedFilter, { type FeedOption } from "./feed-filter";
@@ -13,6 +13,8 @@ import { LoginDialog } from "./login-dialog";
 import { Composer } from "./community/composer";
 import { PostCard, PostReader, type PostActions } from "./community/post-card";
 import { LoginRequiredError, apiCall } from "./community/upload";
+import { useInfiniteScroll, useViewTracker } from "./community/feed-hooks";
+import { ReaderSearch } from "./community/reader-search";
 
 const empty: SocialData = { userId: "", role: "user", signedIn: false, reportedPosts: 0, posts: [], readers: [], following: [], followers: 0, focusMinutes: 0, sessions: 0, profile: null, authorProfile: null };
 
@@ -38,17 +40,23 @@ export default function ReadingDashboard({ name, pages, shelfCount, streak, mode
   const [readerLoading, setReaderLoading] = useState(false);
   const moderator = canModerate(data.role);
 
-  const reload = useCallback(async (signal?: AbortSignal, before?: string) => {
+  // Gurungdagi «Barchasi» — ommabop tartib (ko'rish, yurakcha, izoh): har yangilanishda qayta saralanadi.
+  const hot = mode === "feed" && scope === "all" && !author;
+  /** `page` berilsa — davomi (oxiriga qo'shiladi), aks holda lenta boshidan. */
+  const reload = useCallback(async (signal?: AbortSignal, page?: { before?: string; offset: number }) => {
     const query = new URLSearchParams({ scope });
     if (author) query.set("author", author);
-    if (before) query.set("before", before);
+    if (hot) {
+      query.set("sort", "hot");
+      if (page) query.set("offset", String(page.offset));
+    } else if (page?.before) query.set("before", page.before);
     const response = await fetch(`/api/social?${query}`, { signal });
     if (!response.ok) throw Error("Lenta yuklanmadi. Qayta urinib ko'ring.");
     const next = await response.json() as SocialData;
-    setData(old => ({ ...next, posts: before ? [...old.posts, ...next.posts.filter(p => !old.posts.some(o => o.id === p.id))] : next.posts }));
-    setMore(next.posts.length === 20);
+    setData(old => ({ ...next, posts: page ? [...old.posts, ...next.posts.filter(p => !old.posts.some(o => o.id === p.id))] : next.posts }));
+    setMore(next.hasMore ?? next.posts.length === 20);
     setError("");
-  }, [scope, author]);
+  }, [scope, author, hot]);
 
   useEffect(() => {
     const ctrl = new AbortController();
@@ -139,12 +147,29 @@ export default function ReadingDashboard({ name, pages, shelfCount, streak, mode
     finally { setBusy(false); }
   }
 
-  async function refresh(before?: string) {
+  async function refresh(page?: { before?: string; offset: number }) {
     setLoading(true);
-    try { await reload(undefined, before); }
+    try { await reload(undefined, page); }
     catch (e) { setError(e instanceof Error ? e.message : "Lenta yuklanmadi."); }
     finally { setLoading(false); }
   }
+
+  // Cheksiz lenta: oxirga yaqinlashganda keyingi sahifa o'zi yuklanadi (bir vaqtda bitta so'rov).
+  const feedRef = useRef<HTMLDivElement>(null);
+  const sentinelRef = useRef<HTMLDivElement>(null);
+  const loadingMore = useRef(false);
+  const loadMore = useCallback(() => {
+    if (loadingMore.current) return;
+    loadingMore.current = true;
+    const page = { before: data.posts.at(-1)?.id, offset: data.posts.length };
+    setLoading(true);
+    reload(undefined, page)
+      .catch(e => setError(e instanceof Error ? e.message : "Lenta yuklanmadi."))
+      .finally(() => { loadingMore.current = false; setLoading(false); });
+  }, [data.posts, reload]);
+  useInfiniteScroll(sentinelRef, loadMore, more && !loading && !error);
+  useViewTracker(feedRef, data.posts.map(p => p.id).join(","), mode === "feed");
+  const [searchOpen, setSearchOpen] = useState(false);
 
   const refreshReader = async (id: string) => {
     if (reader?.id !== id) return;
@@ -240,8 +265,9 @@ export default function ReadingDashboard({ name, pages, shelfCount, streak, mode
       <div><Users size={20}/><strong>{data.followers}<small>kuzatuvchi</small></strong><span>{data.following.length} obuna</span></div>
     </div>}
     <div className="social-layout">
-      <div className="social-main">
-        <div className={`section-row${mode === "feed" ? " feed-head" : ""}`}>{mode === "profile" && <h2>{scope === "mine" ? "Mening postlarim" : scope === "following" ? "Obunalarim postlari" : "Barcha postlar"}</h2>}<div className="section-tools"><FeedFilter value={scope} onChange={v => { setScope(v); setAuthor(""); }} options={feedOptions} />{mode === "profile" && <button className="icon-btn" aria-label="Lentani yangilash" title="Yangilash" disabled={loading || busy} onClick={() => void refresh()}><RefreshCw size={19}/></button>}</div></div>
+      <div className="social-main" ref={feedRef}>
+        <div className={`section-row${mode === "feed" ? " feed-head" : ""}`}>{mode === "profile" && <h2>{scope === "mine" ? "Mening postlarim" : scope === "following" ? "Obunalarim postlari" : "Barcha postlar"}</h2>}<div className="section-tools"><FeedFilter value={scope} onChange={v => { setScope(v); setAuthor(""); }} options={feedOptions} /><button className="icon-btn" aria-label="Lentani yangilash" title="Yangilash" disabled={loading || busy} onClick={() => { window.scrollTo({ top: 0 }); void refresh(); }}><RefreshCw size={19}/></button></div></div>
+        {mode === "feed" && <button type="button" className="feed-search-launch" onClick={() => setSearchOpen(true)}><Search size={18} aria-hidden="true"/><span>Kitobxonlarni izlash…</span></button>}
         <button type="button" className="compose-launch" disabled={!data.userId} onClick={startWriting}>
           <span className="reader-avatar compose-ink" aria-hidden="true"><InkQuill size={24}/></span>
           <span className="compose-launch-text">{data.signedIn ? "O'qiganingizni yozib qoldiring…" : "Post yozish uchun tizimga kiring"}</span>
@@ -253,7 +279,10 @@ export default function ReadingDashboard({ name, pages, shelfCount, streak, mode
         {author && data.authorProfile && <section className="public-profile"><h3>{data.authorProfile.name}</h3><p>{data.authorProfile.bio || "Hali o'zi haqida ma'lumot kiritmagan."}</p><span>{data.authorProfile.posts} post · {data.authorProfile.followers} kuzatuvchi</span>{author !== data.userId && followButton(author)}</section>}
         {error && <div className="feed-error" role="alert">{error}<button className="text-btn" disabled={loading} onClick={() => void refresh()}>Qayta urinish</button></div>}
         {loading && !data.posts.length ? <p className="feed-empty" role="status">Lenta yuklanmoqda...</p> : data.posts.length ? data.posts.map(post => <PostCard key={post.id} post={post} actions={actions} />) : !error && <div className="feed-empty"><BookOpen size={28}/><h3>{scope === "reported" ? "Ko'rib chiqiladigan shikoyat yo'q" : scope === "announcements" ? "Hozircha e'lonlar yo'q" : mode === "feed" ? "Hozircha postlar yo'q" : scope === "following" ? "Fikirdoshlaringizni toping" : "Hozircha postlar yo'q"}</h3><p>{mode === "feed" ? "Kitobxonlarning yangi postlari shu yerda ko'rinadi." : scope === "following" ? "Obuna bo'lgan kitobxonlaringizning postlari shu yerda ko'rinadi." : "O'qigan kitobingizdan sizga eng ta'sir qilgan fikrni ulashing."}</p></div>}
-        {more && !loading && <button className="text-btn load-more" onClick={() => void refresh(data.posts.at(-1)?.id)}>Yana ko&apos;rsatish</button>}
+        {/* Belgi ko'ringanda keyingi sahifa o'zi yuklanadi; tugma — klaviatura va eski brauzerlar uchun. */}
+        <div ref={sentinelRef} className="feed-sentinel" aria-hidden="true" />
+        {more && loading && data.posts.length > 0 && <p className="feed-empty" role="status">Yuklanmoqda…</p>}
+        {more && !loading && <button className="text-btn load-more" onClick={loadMore}>Yana ko&apos;rsatish</button>}
       </div>
       {mode === "profile" && <aside className="social-aside">
         <section className="readers-section"><div className="section-row tight"><h3>Fikirdoshlar</h3><Users size={19}/></div>
@@ -264,5 +293,6 @@ export default function ReadingDashboard({ name, pages, shelfCount, streak, mode
     </div>
     <PostReader post={reader} loading={readerLoading} actions={actions} highlightReplyId={highlightReply} onClose={() => { setReader(null); setReaderLoading(false); setHighlightReply(null); }} />
     {viewer && <LoginDialog viewer={viewer} open={loginOpen} onOpenChange={setLoginOpen} />}
+    {mode === "feed" && <ReaderSearch open={searchOpen} onOpenChange={setSearchOpen} renderFollow={followButton} onOpenAuthor={id => { setAuthor(id); setScope("all"); window.scrollTo({ top: 0 }); }} />}
   </div>;
 }

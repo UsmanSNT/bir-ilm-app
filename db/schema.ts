@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const readingPosts = sqliteTable("reading_posts", {
   id: text("id").primaryKey(),
@@ -110,6 +110,16 @@ export const postReactions = sqliteTable("post_reactions", {
   uniqueIndex("idx_reactions_post_user").on(t.postId, t.userId),
   index("idx_reactions_post").on(t.postId, t.emoji),
 ]);
+
+/**
+ * Post ko'rishlari: har bir ko'ruvchi postni bir marta hisoblanadi (lentada saralash uchun).
+ * viewer_id mehmon bo'lishi ham mumkin, shuning uchun users'ga bog'lanmaydi.
+ */
+export const postViews = sqliteTable("post_views", {
+  postId: text("post_id").notNull().references(() => readingPosts.id, { onDelete: "cascade" }),
+  viewerId: text("viewer_id").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (t) => [primaryKey({ columns: [t.postId, t.viewerId] })]);
 
 export const readerFollows = sqliteTable("reader_follows", {
   followerId: text("follower_id").notNull().references(() => users.id, { onDelete: "cascade" }),

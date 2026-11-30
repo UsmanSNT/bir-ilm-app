@@ -4,6 +4,7 @@ import { resolveIdentity, sessionCookie } from "@/server/auth/identity";
 import { corsHeaders, isAllowedOrigin, parseAllowedOrigins, preflightResponse } from "@/server/http/cors";
 import { canModerate, type UserRole } from "@/shared/contract/roles";
 import { COMMUNITY_LIMITS, plainToDoc, readingMinutes } from "@/shared/contract/community";
+import { FEED_PAGE, HOT_POOL, parseOffset, rankHot, type HotCandidate } from "@/server/services/feed-rank";
 import { tryGetDb } from "@/server/db/client";
 import { isSignedIn } from "@/server/services/accounts";
 import { ApiException } from "@/server/http/errors";
@@ -92,6 +93,22 @@ export async function GET(request: Request) {
     const author = query.get("author");
     const before = query.get("before");
     const single = query.get("post");
+
+    // Kitobxonlarni ism bo'yicha izlash (Instagram kabi): faqat faol kitobxonlar, o'zidan tashqari.
+    const search = query.get("search");
+    if (search !== null) {
+      const term = search.trim().replace(/\s+/g, " ").slice(0, 40);
+      if (term.length < 2) return Response.json({ readers: [] }, { headers });
+      const like = `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+      const found = (await db.prepare(
+        "SELECT u.id, u.name, u.bio, u.avatar_url AS avatarUrl, (SELECT count(*) FROM reading_posts p WHERE p.user_id=u.id) AS posts, (SELECT count(*) FROM reader_follows f WHERE f.followed_id=u.id) AS followers FROM users u WHERE u.id LIKE 'reader_%' AND u.id<>? AND u.name LIKE ? ESCAPE '\\' AND (EXISTS (SELECT 1 FROM reading_posts x WHERE x.user_id=u.id) OR EXISTS (SELECT 1 FROM auth_accounts a WHERE a.user_id=u.id)) ORDER BY followers DESC, posts DESC, u.name LIMIT 20",
+      ).bind(id, like).all<Reader & { avatarUrl: string | null }>()).results;
+      return Response.json({ readers: found }, { headers });
+    }
+
+    // «Barchasi»: e'lonlar alohida bo'limda, lentada esa ommabop tartib (yangilanganda qayta hisoblanadi).
+    const mainFeed = (!scope || scope === "all") && !author && !single;
+    const hot = mainFeed && query.get("sort") === "hot";
     const conditions = ["1=1"];
     const args: string[] = [];
     if (scope === "following") { conditions.push("p.user_id IN (SELECT followed_id FROM reader_follows WHERE follower_id=?)"); args.push(id); }
@@ -104,8 +121,27 @@ export async function GET(request: Request) {
     if (author) { conditions.push("p.user_id=?"); args.push(author); }
     if (before) { conditions.push("p.rowid < (SELECT rowid FROM reading_posts WHERE id=?)"); args.push(before); }
     if (single) { conditions.push("p.id=?"); args.push(single); }
+    if (mainFeed) conditions.push("COALESCE(p.kind,'')<>'announcement'");
     const reportsColumn = moderator ? "(SELECT count(*) FROM post_reports r WHERE r.post_id=p.id)" : "0";
-    const rows = (await db.prepare(`SELECT p.id, p.user_id AS userId, u.name, u.avatar_url AS avatarUrl, p.book, p.body, p.kind, p.format, p.title, p.content, p.design, p.edited_at AS editedAt, p.created_at AS createdAt, ${reportsColumn} AS reports FROM reading_posts p JOIN users u ON u.id=p.user_id WHERE ${conditions.join(" AND ")} ORDER BY p.rowid DESC LIMIT 20`).bind(...args).all<PostRow>()).results;
+    const postColumns = `p.id, p.user_id AS userId, u.name, u.avatar_url AS avatarUrl, p.book, p.body, p.kind, p.format, p.title, p.content, p.design, p.edited_at AS editedAt, p.created_at AS createdAt, ${reportsColumn} AS reports`;
+    let rows: PostRow[];
+    let hasMore: boolean;
+    if (hot) {
+      // Eng yangi HOT_POOL ta post ballanadi; sahifa `offset` bilan olinadi (mijoz takrorlarni id bo'yicha tashlaydi).
+      const offset = parseOffset(query.get("offset"));
+      const pool = (await db.prepare(`SELECT p.id, p.created_at AS createdAt, (SELECT count(*) FROM post_reactions x WHERE x.post_id=p.id) AS likes, (SELECT count(*) FROM post_replies x WHERE x.post_id=p.id) AS comments, (SELECT count(*) FROM post_views x WHERE x.post_id=p.id) AS views FROM reading_posts p WHERE ${conditions.join(" AND ")} ORDER BY p.rowid DESC LIMIT ${HOT_POOL}`).bind(...args).all<HotCandidate>()).results;
+      const ranked = rankHot(pool, Date.now());
+      const pageIds = ranked.slice(offset, offset + FEED_PAGE).map((r) => r.id);
+      hasMore = offset + FEED_PAGE < ranked.length;
+      const order = new Map(pageIds.map((pid, i) => [pid, i]));
+      rows = pageIds.length
+        ? (await db.prepare(`SELECT ${postColumns} FROM reading_posts p JOIN users u ON u.id=p.user_id WHERE p.id IN (${pageIds.map(() => "?").join(",")})`).bind(...pageIds).all<PostRow>()).results
+          .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
+        : [];
+    } else {
+      rows = (await db.prepare(`SELECT ${postColumns} FROM reading_posts p JOIN users u ON u.id=p.user_id WHERE ${conditions.join(" AND ")} ORDER BY p.rowid DESC LIMIT ${FEED_PAGE}`).bind(...args).all<PostRow>()).results;
+      hasMore = rows.length === FEED_PAGE;
+    }
     const posts = await decorate(rows, id, Boolean(single));
     const replies: PostReply[] = [];
     if (posts.length) {
@@ -125,7 +161,7 @@ export async function GET(request: Request) {
     const following = (await db.prepare("SELECT followed_id AS id FROM reader_follows WHERE follower_id=?").bind(id).all<{id: string}>()).results.map(r => r.id);
     const followers = await db.prepare("SELECT count(*) AS total FROM reader_follows WHERE followed_id=?").bind(id).first<{total: number}>();
     const focus = await db.prepare("SELECT COALESCE(sum(minutes),0) AS minutes, count(*) AS sessions FROM focus_sessions WHERE user_id=?").bind(id).first<{minutes: number; sessions: number}>();
-    return Response.json({ userId: id, role, signedIn, profile, authorProfile, posts: posts.map(p => ({ ...p, replies: replies.filter(r => r.postId === p.id) })), readers, following, followers: followers?.total ?? 0, focusMinutes: focus?.minutes ?? 0, sessions: focus?.sessions ?? 0, reportedPosts }, { headers });
+    return Response.json({ userId: id, role, signedIn, profile, authorProfile, posts: posts.map(p => ({ ...p, replies: replies.filter(r => r.postId === p.id) })), readers, following, followers: followers?.total ?? 0, focusMinutes: focus?.minutes ?? 0, sessions: focus?.sessions ?? 0, reportedPosts, hasMore }, { headers });
   } catch {
     return Response.json({ error: "Lenta yuklanmadi. Qayta urinib ko'ring." }, { status: 503, headers });
   }
@@ -150,6 +186,17 @@ export async function POST(request: Request) {
   try {
     const db = env.DB;
     if (!db) throw Error("DB unavailable");
+    // Ko'rishlar: lentada ko'ringan postlar. Mehmon uchun bo'sh akkaunt yaratilmasin — users'ga yozishdan oldin.
+    // Har ko'ruvchi postni bir marta hisoblanadi; o'z posti hisoblanmaydi; bitta so'rovda ko'pi bilan 30 ta.
+    if (payload.type === "views") {
+      const ids = Array.isArray(payload.ids)
+        ? [...new Set(payload.ids.filter((x): x is string => typeof x === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(x)))].slice(0, 30)
+        : [];
+      if (ids.length) {
+        await db.prepare(`INSERT OR IGNORE INTO post_views (post_id, viewer_id) SELECT p.id, ? FROM reading_posts p WHERE p.id IN (${ids.map(() => "?").join(",")}) AND p.user_id<>?`).bind(id, ...ids, id).run();
+      }
+      return Response.json({ ok: true }, { headers });
+    }
     // Sahifa ochilganda yuboriladigan standart ism ("Kitobxon") hech narsani o'zgartirmaydi —
     // bunday so'rov uchun bo'sh akkaunt yaratmaymiz.
     const profileName = value("name", 40);

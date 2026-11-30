@@ -839,3 +839,30 @@ button.m-listen-soon:focus-visible { outline: 3px solid var(--firuza-2); outline
 .auth-dialog > [data-slot="dialog-close"] { top: 12px; right: 12px; color: #fff; opacity: .9; }
 .auth-dialog > [data-slot="dialog-close"]:hover { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .auth-tabs button, .auth-btn { transition: none; } }
+
+/* ───────────── Gurung: kitobxon izlash, cheksiz lenta belgisi ───────────── */
+.feed-sentinel { height: 1px; }
+.reader-search { width: min(100vw - 24px, 480px); max-height: min(80dvh, 640px); display: flex; flex-direction: column; gap: 0; padding: 0; overflow: hidden; border: 0; border-radius: var(--r-lg); background: var(--sahifa); box-shadow: var(--soya-2); }
+.reader-search-bar { display: flex; align-items: center; gap: 10px; padding: 10px 12px 10px 16px; border-bottom: 1px solid var(--chiziq); color: var(--siyoh-3); }
+.reader-search-bar input { flex: 1; min-width: 0; min-height: 42px; border: 0; outline: 0; background: none; color: var(--siyoh); font-size: 16px; }
+.reader-search-close { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border: 0; border-radius: 50%; background: var(--qogoz-2); color: var(--siyoh-2); cursor: pointer; }
+.reader-search-list { display: grid; align-content: start; gap: 2px; min-height: 120px; padding: 6px 8px 10px; overflow-y: auto; }
+.reader-search-hint { margin: 18px 8px; color: var(--siyoh-3); font-size: 14px; text-align: center; }
+.reader-search-row { display: flex; align-items: center; gap: 10px; padding: 8px 6px; border-radius: var(--r-sm); }
+.reader-search-row:hover { background: var(--qogoz); }
+.reader-search-who { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.reader-search-who .reader-avatar { width: 44px; height: 44px; flex: none; overflow: hidden; }
+.reader-search-who .reader-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.reader-search-text { display: grid; min-width: 0; }
+.reader-search-text strong { overflow: hidden; color: var(--siyoh); font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.reader-search-text small { color: var(--siyoh-3); font-size: 12.5px; }
+/* Lenta tepasi: chiplar qolgan joyni oladi, yangilash tugmasi o'ngda (44px — barmoq uchun qulay o'lcham). */
+.feed-head .section-tools { width: 100%; }
+.feed-head .feed-chips { flex: 1; min-width: 0; }
+.feed-head .section-tools > .icon-btn { flex: none; }
+/* Instagram kabi izlash qatori: bosilganda izlash oynasi ochiladi. */
+.feed-search-launch { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin: 0 0 12px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--qogoz-2); box-shadow: inset 0 0 0 1px var(--chiziq); color: var(--siyoh-3); font-size: 15px; font-weight: 600; text-align: left; cursor: pointer; }
+.feed-search-launch:hover { box-shadow: inset 0 0 0 1px var(--tilla); }
+/* Izlash oynasi tepada (klaviatura uni yopmasin); brauzerning o'z «tozalash» belgisi yashiriladi. */
+[data-slot="dialog-content"].reader-search { top: calc(12px + env(safe-area-inset-top, 0px)) !important; --tw-translate-y: 0 !important; }
+.reader-search-bar input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }

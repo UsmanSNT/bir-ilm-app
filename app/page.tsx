@@ -9,7 +9,7 @@ import {
   Flame,
   Headphones,
   Home,
-  Mic,
+  Landmark,
   Store,
   Users,
   UserRound,
@@ -116,11 +116,13 @@ function identityTransition(viewer: { userId: string; signedIn: boolean }): { gu
   };
 }
 
+// Pastki menyu: Bosh sahifa · Gurung · [Do'kon] · Javon · Biz haqimizda.
+// «Suhbat» menyudan chiqdi: u bosh sahifadagi «Shanba suhbati» kartasidan ochiladi (go("talks")).
 const nav = [
   ["home", "Bosh sahifa", Home],
   ["community", "Gurung", Users],
-  ["talks", "Suhbat", Mic],
   ["shelf", "Javon", BookOpen],
+  ["about", "Biz haqimizda", Landmark],
   ["profile", "Profil", UserRound],
 ] as const;
 
