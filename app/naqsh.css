@@ -866,3 +866,50 @@ button.m-listen-soon:focus-visible { outline: 3px solid var(--firuza-2); outline
 /* Izlash oynasi tepada (klaviatura uni yopmasin); brauzerning o'z «tozalash» belgisi yashiriladi. */
 [data-slot="dialog-content"].reader-search { top: calc(12px + env(safe-area-inset-top, 0px)) !important; --tw-translate-y: 0 !important; }
 .reader-search-bar input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+
+/* ───────────── Bosh sahifa: «Bugun» doiralari va kitobxonlar postlari ───────────── */
+.h-stories { display: flex; gap: 12px; margin: 4px 0 14px; padding: 2px 2px 4px; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; }
+.h-stories::-webkit-scrollbar { display: none; }
+.h-story { display: grid; flex: none; justify-items: center; gap: 6px; width: 68px; padding: 0; border: 0; background: none; color: var(--siyoh-2); cursor: pointer; }
+.h-story-ring { position: relative; display: grid; place-items: center; width: 62px; height: 62px; border-radius: 50%; padding: 3px; background: conic-gradient(from 210deg, var(--tilla-2), var(--firuza-2), var(--tilla), var(--tilla-2)); }
+.h-story.is-seen .h-story-ring { background: var(--chiziq); }
+.h-story-face { display: grid; place-items: center; width: 100%; height: 100%; border-radius: 50%; color: #fff; box-shadow: 0 0 0 2.5px var(--qogoz); }
+.h-tone-lojuvard { background: linear-gradient(150deg, var(--lojuvard-2), var(--lojuvard-3)); }
+.h-tone-firuza { background: linear-gradient(150deg, var(--firuza-2), var(--firuza)); }
+.h-tone-tilla { background: linear-gradient(150deg, var(--tilla-2), var(--tilla)); color: var(--lojuvard-3); }
+.h-tone-anor { background: linear-gradient(150deg, #d0574b, var(--anor)); }
+.h-tone-siyoh { background: linear-gradient(150deg, var(--siyoh-2), var(--siyoh)); }
+.h-story-badge { position: absolute; left: 50%; bottom: -5px; transform: translateX(-50%); padding: 1px 6px; border-radius: 6px; background: var(--anor); color: #fff; font-size: 9.5px; font-style: normal; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; box-shadow: 0 0 0 2px var(--qogoz); }
+.h-story-label { max-width: 100%; overflow: hidden; font-size: 11.5px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.h-story:focus-visible { outline: 2px solid var(--firuza-2); outline-offset: 3px; border-radius: 12px; }
+@media (prefers-reduced-motion: no-preference) { .h-story-ring { transition: transform .18s ease; } .h-story:active .h-story-ring { transform: scale(.94); } }
+
+.h-feed { display: grid; gap: 10px; }
+.h-feed-note { margin: 0; color: var(--siyoh-3); font-size: 14px; }
+.h-feed-list { display: grid; gap: 10px; }
+.h-post, .h-feed-empty { display: grid; gap: 8px; width: 100%; padding: 14px; border: 0; border-radius: var(--r-md); background: var(--sahifa); box-shadow: var(--soya-1); color: var(--siyoh); text-align: left; cursor: pointer; }
+.h-post:hover, .h-feed-empty:hover { box-shadow: var(--soya-1), inset 0 0 0 1px var(--tilla-2); }
+.h-post-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.h-post-avatar { width: 34px; height: 34px; flex: none; overflow: hidden; font-size: 14px; }
+.h-post-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+.h-post-meta { display: grid; min-width: 0; line-height: 1.25; }
+.h-post-meta strong { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
+.h-post-meta small { overflow: hidden; color: var(--tilla); font-size: 12px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.h-post-text { display: -webkit-box; overflow: hidden; color: var(--siyoh-2); font-size: 14.5px; line-height: 1.45; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+.h-post-stats { display: flex; gap: 14px; color: var(--siyoh-3); font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.h-post-stats span { display: inline-flex; align-items: center; gap: 4px; }
+.h-post-stats span:first-child svg { color: var(--anor); }
+.h-feed-empty { grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; color: var(--firuza); }
+.h-feed-empty span { display: grid; }
+.h-feed-empty strong { color: var(--siyoh); }
+.h-feed-empty small { color: var(--siyoh-3); }
+/* Desktop (bosh sahifa grid'i): doiralar salomlashuv ostida, postlar eng pastda uch ustunda. */
+@media (min-width: 701px) {
+  .m-home-screen .h-stories { grid-column: 1 / -1; grid-row: 3; margin: 0; }
+  .m-home-screen .m-week { grid-row: 4 / span 2; }
+  .m-home-screen .m-wisdom-wrap { grid-row: 4; }
+  .m-home-screen .m-shortcuts { grid-row: 5; }
+  .m-home-screen .h-feed { grid-column: 1 / -1; grid-row: 6; }
+  .m-home-screen .h-feed .m-section-head { grid-row: auto; margin-top: 6px; }
+  .m-home-screen .h-feed-list { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}

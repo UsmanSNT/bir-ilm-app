@@ -709,6 +709,8 @@ export default function App() {
                   onOpenNotifications={() => setModal("notifications")}
                   onOpenTalks={() => go("talks")}
                   onOpenAbout={() => go("about")}
+                  onOpenCommunity={() => go("community")}
+                  onOpenPost={(postId) => openPost(postId)}
                   onOpenBook={(book) => {
                     setSelected(book);
                     setModal("book");

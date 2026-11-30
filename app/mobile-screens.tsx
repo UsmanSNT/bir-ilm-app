@@ -16,7 +16,11 @@ import {
   Headphones,
   Leaf,
   LibraryBig,
+  Megaphone,
+  Mic,
   Pencil,
+  Quote,
+  Trophy,
   Plus,
   UserRound,
   X,
@@ -43,7 +47,8 @@ import {
 import QuizPlay, { type SoloResult } from "./quiz-play";
 import { useJourneyBooks, useWisdom } from "@/lib/api/site-client";
 import { WisdomCard, WisdomDialog, WisdomEditor, useWisdomPrompt } from "./wisdom";
-import { JourneyEntry } from "./about";
+import { HomeStories, type StoryItem } from "./home-stories";
+import { HomeFeedPreview } from "./home-feed-preview";
 import { InstallCard } from "./install-app";
 import QuizLive from "./quiz-live";
 import { LoginDialog } from "./login-dialog";
@@ -210,6 +215,8 @@ export default function MobileScreens({
   onOpenAbout,
   onOpenBook,
   onAddReminder,
+  onOpenCommunity,
+  onOpenPost,
 }: {
   name: string;
   session: number;
@@ -224,6 +231,10 @@ export default function MobileScreens({
   onOpenAbout: () => void;
   onOpenBook: (book: Book) => void;
   onAddReminder: () => void;
+  /** Gurung (kitobxonlar lentasi). */
+  onOpenCommunity: () => void;
+  /** Gurungda aniq postni ochish. */
+  onOpenPost: (postId: string) => void;
 }) {
   const [screen, setScreen] = useState<Screen>("home");
   // Hafta suhbati eslatmasi: qo'ng'iroqcha modal oynada so'raydi. «enable» ochilgan paytda belgilanadi —
@@ -458,6 +469,15 @@ export default function MobileScreens({
     open: () => { setScreen("news"); window.scrollTo({ top: 0 }); },
   }));
 
+  // «Bugun» doiralari: Bir Ilm'ning rasmiy xabarlari postlardan alohida, sahifa tepasida.
+  const stories: StoryItem[] = [
+    { id: "news", label: "E’lonlar", icon: Megaphone, tone: "anor", badge: unread > 0 ? "yangi" : undefined, seen: unread === 0, onClick: () => { setScreen("news"); window.scrollTo({ top: 0 }); } },
+    { id: "week", label: "Hafta kitobi", icon: BookOpen, tone: "lojuvard", onClick: () => (featured ? onOpenBook(featured) : document.querySelector(".m-week")?.scrollIntoView({ behavior: "smooth", block: "start" })) },
+    { id: "talk", label: "Suhbat", icon: Mic, tone: "firuza", badge: talk?.status === "live" ? "jonli" : undefined, onClick: onOpenTalks },
+    { id: "quiz", label: "Viktorina", icon: Trophy, tone: "tilla", badge: nextLive?.status === "open" ? "jonli" : undefined, onClick: openQuizzes },
+    { id: "wisdom", label: "Kun hikmati", icon: Quote, tone: "siyoh", onClick: () => setWisdomOpen(true) },
+  ];
+
   return (
     <div className="mobile-home">
       {screen === "home" && (
@@ -476,6 +496,8 @@ export default function MobileScreens({
           <div className="m-greeting-row m-hero">
             <div><h1 className="m-hello">Assalomu alaykum, <em>{name}</em></h1><p className="m-sub">Bugun ham bir sahifa oldinga.</p></div>
           </div>
+
+          <HomeStories items={stories} />
 
           <InstallCard />
 
@@ -641,19 +663,10 @@ export default function MobileScreens({
               live={nextLive ? { open: nextLive.status === "open", when: whenText(nextLive.session.startsAt) } : null}
               onOpen={openQuizzes}
             />
-            <JourneyEntry onOpen={onOpenAbout} />
           </div>
 
-          <div className="m-section-head">
-            <h2>Yangiliklar</h2>
-            <button type="button" onClick={() => { setScreen("news"); window.scrollTo({ top: 0 }); }}>
-              Barchasi <ChevronRight size={16} />
-            </button>
-          </div>
-          <div className="m-news-carousel" aria-label="Yangiliklar">
-            {!news.length && <p className="m-news-empty">Hozircha e‘lonlar yo‘q.</p>}
-            {news.slice(0, 3).map((item) => <NewsCard key={item.id} item={item} />)}
-          </div>
+          {/* E'lonlar endi tepadagi «E’lonlar» doirasida; bu yerda kitobxonlarning eng ommabop postlari. */}
+          <HomeFeedPreview onOpenPost={onOpenPost} onOpenCommunity={onOpenCommunity} />
         </div>
       )}
 
