@@ -35,7 +35,8 @@ export async function resolveAccountUser(db: D1Database, profile: ProviderProfil
     userId = `acct_${randomHex(16)}`;
     await db
       .prepare("INSERT INTO users (id, name, email) VALUES (?, ?, ?)")
-      .bind(userId, displayName(profile.name), profile.email)
+      // Only provider-verified emails become account-matching keys; unverified ones stay on auth_accounts.
+      .bind(userId, displayName(profile.name), profile.emailVerified ? profile.email : null)
       .run();
   }
 
