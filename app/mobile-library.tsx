@@ -1,13 +1,15 @@
 "use client";
 
 import ListenLink, { audioLinkOf } from "./listen-link";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { BookOpen, BookPlus, Bookmark, ChevronLeft, Headphones, Library, Moon, Pause, Pencil, Play, Plus, Search, SkipBack, SkipForward } from "lucide-react";
 import { toast } from "sonner";
 import { useCatalog } from "@/lib/api/books-client";
 import { useViewer } from "@/lib/api/roles-client";
+import { coverTones } from "@/lib/book-cover";
 import { canModerate } from "@/shared/contract/roles";
 import type { Book } from "@/shared/contract";
+import BookComments from "./book-comments";
 import BookEditor from "./book-editor";
 import EbookReader from "./ebook-reader";
 import EbookSourceNote from "./ebook-source";
@@ -430,10 +432,18 @@ export default function MobileLibrary({ shelf, onToggleSave }: { shelf: string[]
               <Bookmark size={18} fill={shelf.includes(active.id) ? "currentColor" : "none"} />
             </button>
           </header>
-          <Cover book={active} size="lg" />
-          <h2>{active.title}</h2>
-          <p>{active.author}</p>
-          {active.ebook?.source && <EbookSourceNote source={active.ebook.source} className="lib-source" />}
+          <article className="lib-book-card">
+            <div className="lib-book-top">
+              <Cover book={active} size="hero" />
+              <div className="lib-book-info">
+                <h2>{active.title}</h2>
+                <p className="lib-author">{active.author}</p>
+                <BookFacts book={active} />
+                {active.ebook?.source && <EbookSourceNote source={active.ebook.source} className="lib-source" />}
+              </div>
+            </div>
+            {active.summary && <BookSummary key={active.id} text={active.summary} />}
+          </article>
           {active.ebook && (
             <button type="button" className="button lib-read" onClick={() => setReading(active)}>
               <BookOpen size={18} /> Kitobni o‘qish
@@ -501,7 +511,7 @@ export default function MobileLibrary({ shelf, onToggleSave }: { shelf: string[]
               </ol>
             </section>
           )}
-          {active.summary && <p className="lib-summary">{active.summary}</p>}
+          <BookComments key={active.id} bookId={active.id} viewer={viewer} />
         </div>
       )}
 
@@ -614,16 +624,52 @@ function BookShelf({ items, onOpen }: { items: Book[]; onOpen: (id: string) => v
   );
 }
 
-/** Muqova: yuklangan rasm bo'lsa rasm, bo'lmasa kitob rangida nom yozilgan muqova. */
-export function Cover({ book, size = "md" }: { book: Book; size?: "sm" | "md" | "lg" }) {
+/**
+ * Muqova: yuklangan rasm bo'lsa rasm, bo'lmasa kitob rangidan chizilgan gradient va nom.
+ * Ranglar `coverTones` dan: kitobning o'z rangi ko'rinadi va nom har doim o'qiladi.
+ */
+export function Cover({ book, size = "md" }: { book: Book; size?: "sm" | "md" | "hero" }) {
+  const tones = coverTones(book.color);
+  const style = { "--cover-top": tones.top, "--cover-bottom": tones.bottom, "--cover-ink": tones.ink } as CSSProperties;
   return (
-    <div className={`lib-cover lib-cover-${size}${book.coverUrl ? " has-image" : ""}`} style={{ backgroundColor: book.color }} aria-hidden="true">
-      {book.coverUrl ? <img src={book.coverUrl} alt="" loading="lazy" /> : (
-        <>
-          <span>{book.title}</span>
-          {size === "lg" && <small>{book.author}</small>}
-        </>
-      )}
+    <div className={`lib-cover lib-cover-${size}${book.coverUrl ? " has-image" : ""}`} style={style} aria-hidden="true">
+      {book.coverUrl ? <img src={book.coverUrl} alt="" loading="lazy" /> : <span>{book.title}</span>}
     </div>
+  );
+}
+
+/** Kitob ko'rsatkichlari: haftalik kitob, sahifalar, qismlar, uzunlik, elektron matn. */
+function BookFacts({ book }: { book: Book }) {
+  const facts: { key: string; text: string; accent?: boolean }[] = [];
+  if (book.active) facts.push({ key: "week", text: "Haftaning kitobi", accent: true });
+  if (book.pages > 0) facts.push({ key: "pages", text: `${book.pages} sahifa` });
+  if (book.tracks.length > 1) facts.push({ key: "parts", text: `${book.tracks.length} qism` });
+  if (book.audioSeconds > 0) facts.push({ key: "length", text: `Audio ${clock(book.audioSeconds)}` });
+  if (book.ebook) facts.push({ key: "ebook", text: "Elektron matn" });
+  if (!facts.length) return null;
+  return (
+    <ul className="lib-facts" aria-label="Kitob ma’lumotlari">
+      {facts.map((fact) => (
+        <li key={fact.key} className={fact.accent ? "is-accent" : undefined}>{fact.text}</li>
+      ))}
+    </ul>
+  );
+}
+
+/** Kitob tavsifi: uzun bo'lsa qisqa ko'rinadi, «Batafsil» bilan to'liq ochiladi. */
+function BookSummary({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  const headingId = useId();
+  const collapsible = text.length > 260;
+  return (
+    <section className="lib-about" aria-labelledby={headingId}>
+      <h3 id={headingId}>Kitob haqida</h3>
+      <p className={collapsible && !open ? "is-clamped" : undefined}>{text}</p>
+      {collapsible && (
+        <button type="button" className="lib-more" aria-expanded={open} onClick={() => setOpen((on) => !on)}>
+          {open ? "Yig‘ish" : "Batafsil o‘qish"}
+        </button>
+      )}
+    </section>
   );
 }

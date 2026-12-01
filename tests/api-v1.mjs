@@ -751,6 +751,41 @@ try {
     console.log("PASS: kitobni admin/moderator qo'shadi, audio bo'laklab yuklanadi va davom ettiriladi, Range bilan tinglanadi.");
   }
 
+  // --- Kitob izohlari: faqat ro'yxatdan o'tganlar yozadi, mavjud kitobga, tezlik chegarasi bilan ---
+  {
+    const bookComments = await load("app/api/v1/books/[id]/comments/route.ts");
+    const curator = await webClient();
+    promote(curator.userId, "admin");
+    const { payload: madeBook } = await curator.call(books.POST, "/api/v1/books", {
+      method: "POST",
+      body: { title: "Izoh kitobi", author: "Muallif" },
+      expect: 201,
+    });
+    const bookId = madeBook.data.id;
+    createdBooks.push(bookId);
+    const path = `/api/v1/books/${bookId}/comments`;
+
+    const guest = await webClient();
+    await guest.call(bookComments.POST, path, { method: "POST", body: { body: "mehmon izohi" }, params: { id: bookId }, expect: 401 });
+    const { payload: empty } = await guest.call(bookComments.GET, path, { params: { id: bookId } });
+    assert.deepEqual(empty.data.items, [], "Mehmon yozolmagan bo'lsa, ro'yxat bo'sh bo'lishi kerak");
+
+    signIn(guest.userId);
+    await guest.call(bookComments.POST, "/api/v1/books/yoq-kitob/comments", { method: "POST", body: { body: "x" }, params: { id: "yoq-kitob" }, expect: 404 });
+    const { payload: created } = await guest.call(bookComments.POST, path, { method: "POST", body: { body: "Juda foydali" }, params: { id: bookId }, expect: 201 });
+    assert.equal(created.data.bookId, bookId);
+    assert.equal(created.data.userId, guest.userId, "Muallif sessiyadan olinishi kerak");
+
+    for (let i = 1; i < 20; i++) {
+      await guest.call(bookComments.POST, path, { method: "POST", body: { body: `izoh ${i}` }, params: { id: bookId }, expect: 201 });
+    }
+    const { payload: limited } = await guest.call(bookComments.POST, path, { method: "POST", body: { body: "ortiqcha" }, params: { id: bookId }, expect: 429 });
+    assert.equal(limited.error.code, "rate_limited");
+    const { payload: listed } = await guest.call(bookComments.GET, path, { params: { id: bookId } });
+    assert.equal(listed.data.items.length, 20, "Rad etilgan izoh saqlanmasligi kerak");
+    console.log("PASS: kitob izohlari — mehmon yozmaydi, kitob tekshiriladi, tezlik chegaralanadi.");
+  }
+
   // --- Suhbat yozuvi: faqat admin yozadi, tugagan suhbat audio joylanguncha yashirin --
   {
     const { mkdtemp, rm: rmDir, readdir: listDir } = await import("node:fs/promises");

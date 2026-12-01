@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { z } from "zod";
-import { BOOK_LIMITS, createBookSchema, type Book, type CreateEbookMarkInput, type Ebook, type EbookMark, type EbookSourceInput, type UpdateBookInput } from "@/shared/contract";
+import { BOOK_LIMITS, createBookSchema, type Book, type BookComment, type CreateEbookMarkInput, type Ebook, type EbookMark, type EbookSourceInput, type UpdateBookInput } from "@/shared/contract";
 import { API_PREFIX, absoluteUrl } from "./config";
 
 type Envelope<T> = { ok?: boolean; data?: T; error?: { message?: string; received?: number } };
@@ -71,6 +71,45 @@ export const updateBook = (id: string, input: UpdateBookInput) =>
 export const deleteBook = (id: string) => call(`/books/${encodeURIComponent(id)}`, { method: "DELETE" });
 
 /** Elektron kitob matni (do'kon kitobida oddiy foydalanuvchiga boshlang'ich qismi). */
+/** Kitob izohlari (eng yangi 60 ta, eskisi birinchi). */
+export const fetchBookComments = (bookId: string) =>
+  call<{ items: BookComment[] }>(`/books/${encodeURIComponent(bookId)}/comments?limit=60`).then((d) => d.items);
+export const postBookComment = (bookId: string, body: string) =>
+  call<BookComment>(`/books/${encodeURIComponent(bookId)}/comments`, { method: "POST", body: JSON.stringify({ body }) });
+
+type CommentsState = { bookId: string; items: BookComment[]; error: string };
+
+/**
+ * Bitta kitobning izohlari. Kitob almashsa, eski kitobning javobi yangi ro'yxatga tushmaydi
+ * (natija `bookId` bilan saqlanadi va faqat joriy kitob uchun o'qiladi).
+ */
+export function useBookComments(bookId: string): { items: BookComment[]; loading: boolean; error: string; add: (body: string) => Promise<BookComment> } {
+  const [state, setState] = useState<CommentsState | null>(null);
+
+  useEffect(() => {
+    let alive = true;
+    fetchBookComments(bookId).then(
+      (items) => alive && setState({ bookId, items, error: "" }),
+      (e: Error) => alive && setState({ bookId, items: [], error: e.message }),
+    );
+    return () => {
+      alive = false;
+    };
+  }, [bookId]);
+
+  const add = useCallback(
+    async (body: string) => {
+      const created = await postBookComment(bookId, body);
+      setState((prev) => (prev?.bookId === bookId ? { ...prev, items: [...prev.items, created], error: "" } : prev));
+      return created;
+    },
+    [bookId],
+  );
+
+  const current = state?.bookId === bookId ? state : null;
+  return { items: current?.items ?? [], loading: current === null, error: current?.error ?? "", add };
+}
+
 export const fetchEbook = (id: string, signal?: AbortSignal) => call<Ebook>(`/books/${encodeURIComponent(id)}/ebook`, { signal });
 /** `source` berilmasa mavjud manba o'zgarmaydi. */
 export const saveEbook = (id: string, body: string, source?: EbookSourceInput) =>

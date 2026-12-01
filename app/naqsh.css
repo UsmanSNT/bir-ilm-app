@@ -9,7 +9,7 @@
   --sahifa: #fffbf3;
   --siyoh: #1b1a2e;
   --siyoh-2: #47445e;
-  --siyoh-3: #7b7789;
+  --siyoh-3: #5a5770;
   --chiziq: #e5d9c2;
   --lojuvard: #1e2f6e;
   --lojuvard-2: #2c4398;
@@ -20,6 +20,8 @@
   --tilla: #c08a2e;
   --tilla-2: #e2b65c;
   --tilla-och: #f6e7c6;
+  --tilla-ink: #7a5610;
+  --firuza-ink: #0b6664;
   --anor: #b83a2f;
   --anor-och: #f8e0db;
 
@@ -180,7 +182,7 @@ body .app-shell .app-header::after {
 .topbar-status { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: var(--firuza-och); color: var(--firuza); font-size: 12px; font-weight: 800; white-space: nowrap; }
 .topbar-avatar {
   width: 44px; height: 44px; padding: 2px; border: 0; border-radius: 50%; flex: none; cursor: pointer;
-  background: conic-gradient(from 210deg, var(--tilla-2), var(--firuza-2), var(--lojuvard-2), var(--anor), var(--tilla-2));
+  background: linear-gradient(160deg, var(--tilla-2), var(--tilla));
 }
 .topbar-avatar span { display: grid; place-items: center; width: 100%; height: 100%; border-radius: inherit; background: var(--sahifa); color: var(--lojuvard); font: 800 17px var(--f-ui); border: 2px solid var(--sahifa); }
 body .app-shell .workspace { width: 100%; max-width: 1180px; margin: 0 auto; padding: 34px clamp(16px, 3vw, 40px) 64px; flex: 1; }
@@ -205,7 +207,7 @@ body .app-shell .page-heading h1 { font-size: clamp(30px, 4.2vw, 46px); line-hei
 .dock-item, .dock-star { position: relative; display: grid; justify-items: center; gap: 5px; width: 76px; padding: 8px 0; border: 0; background: none; color: inherit; }
 .dock-icon { position: relative; display: grid; place-items: center; width: 48px; height: 40px; border-radius: 14px; transition: background .18s, color .18s; }
 .dock-item:hover .dock-icon { background: #ffffff14; }
-.dock-label { font-size: 11px; font-weight: 750; letter-spacing: .01em; opacity: .78; }
+.dock-label { font-size: 12px; font-weight: 750; letter-spacing: .01em; opacity: .92; }
 .dock-item[aria-current="page"] { color: var(--tilla-2); }
 .dock-item[aria-current="page"] .dock-icon { background: #ffffff1c; box-shadow: inset 0 0 0 1px #e2b65c55; }
 .dock-item[aria-current="page"] .dock-label { opacity: 1; }
@@ -253,7 +255,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--firuza-2); }
   .dock-item, .dock-star { width: auto; flex: 1; padding: 0; gap: 2px; }
   .dock-icon { width: 42px; height: 29px; border-radius: 11px; }
   .dock-icon svg { width: 20px; height: 20px; }
-  .dock-label { font-size: 10px; }
+  .dock-label { font-size: 11px; }
   .dock-item[aria-current="page"]::before { left: 50%; top: 3px; transform: translateX(-50%); width: 6px; height: 6px; }
   .dock-star { margin: -28px 0 0; align-self: flex-start; }
   .dock-star-shape { width: 60px; height: 60px; }

@@ -6,7 +6,7 @@
   width: min(480px, 100%);
   margin: 0 auto;
   padding: 8px 16px 28px;
-  color: #161b3b;
+  color: var(--siyoh);
 }
 
 .lib-screen h1,
@@ -46,7 +46,7 @@
   min-height: 36px;
   border: 0;
   background: transparent;
-  color: #192558;
+  color: var(--lojuvard);
   font: inherit;
   font-size: 14px;
   font-weight: 720;
@@ -68,7 +68,7 @@
   width: 100%;
   border: 0;
   background: transparent;
-  color: #161b3b;
+  color: var(--siyoh);
   font: inherit;
 }
 
@@ -104,8 +104,8 @@
 }
 
 .lib-filters button.is-on {
-  border-color: #192558;
-  background: #192558;
+  border-color: var(--lojuvard);
+  background: var(--lojuvard);
   color: #ffffff;
 }
 
@@ -127,7 +127,7 @@
 }
 
 .lib-mine-tabs button.is-on {
-  background: #192558;
+  background: var(--lojuvard);
   color: #ffffff;
 }
 
@@ -140,13 +140,13 @@
 .lib-mine-tabs button {
   border-radius: 0;
   background: transparent;
-  color: #6e6b81;
+  color: var(--siyoh-3);
 }
 
 .lib-mine-tabs button.is-on {
   background: transparent;
-  color: #192558;
-  box-shadow: inset 0 -2px 0 #192558;
+  color: var(--lojuvard);
+  box-shadow: inset 0 -2px 0 var(--lojuvard);
 }
 
 .lib-section,
@@ -168,7 +168,7 @@
 .lib-mine-meta label {
   border: 0;
   background: transparent;
-  color: #192558;
+  color: var(--lojuvard);
   font: inherit;
   font-size: 13px;
   font-weight: 700;
@@ -178,7 +178,7 @@
   margin-left: 4px;
   border: 0;
   background: transparent;
-  color: #192558;
+  color: var(--lojuvard);
   font: inherit;
   font-weight: 700;
 }
@@ -198,7 +198,7 @@
 .lib-continue strong,
 .lib-row strong {
   display: block;
-  color: #161b3b;
+  color: var(--siyoh);
   font-size: 14px;
   font-weight: 750;
 }
@@ -210,7 +210,7 @@
 .lib-row em {
   display: block;
   margin-top: 2px;
-  color: #6e6b81;
+  color: var(--siyoh-3);
   font-size: 12px;
   font-style: normal;
 }
@@ -222,7 +222,7 @@
   place-items: center;
   border: 0;
   border-radius: 999px;
-  background: #192558;
+  background: var(--lojuvard);
   color: #ffffff;
 }
 
@@ -247,7 +247,7 @@
   display: block;
   height: 100%;
   border-radius: inherit;
-  background: #192558;
+  background: var(--lojuvard);
 }
 
 .lib-row-main {
@@ -270,7 +270,7 @@
 
 .lib-empty {
   margin-top: 18px !important;
-  color: #6e6b81;
+  color: var(--siyoh-3);
   text-align: center;
 }
 
@@ -284,10 +284,10 @@
   padding: 8px 8px 8px 12px;
   overflow: hidden;
   border-radius: 1px 3px 2px 2px;
-  color: #ffffff;
+  color: var(--cover-ink, #ffffff);
   background:
-    linear-gradient(90deg, rgba(0, 0, 0, 0.22), transparent 10px),
-    linear-gradient(160deg, #25d2cf, #172352);
+    linear-gradient(90deg, rgba(0, 0, 0, 0.18), transparent 10px),
+    linear-gradient(170deg, var(--cover-top, #2c4398), var(--cover-bottom, #131f4c));
   box-shadow:
     5px 1px 0 rgba(232, 226, 214, 0.9),
     7px 3px 8px rgba(26, 32, 68, 0.18);
@@ -344,15 +344,14 @@
   font-size: 9px;
 }
 
-.lib-cover-lg {
-  width: min(210px, 68%);
-  margin: 12px auto 16px;
-  aspect-ratio: 3 / 4.1;
-  padding: 18px;
+.lib-cover-hero {
+  width: 118px;
+  padding: 12px 9px 10px 12px;
+  border-radius: 2px 5px 4px 4px;
 }
 
-.lib-cover-lg span {
-  font-size: 28px;
+.lib-cover-hero span {
+  font-size: 15px;
 }
 
 .cover-atomic-habits {
@@ -420,7 +419,7 @@
 }
 
 .lib-player > p {
-  color: #6e6b81;
+  color: var(--siyoh-3);
 }
 
 /* Elektron kitob: muqova ostida, audio boshqaruvidan oldin. */
@@ -439,20 +438,20 @@
 
 .lib-chapter {
   margin-top: 6px !important;
-  color: #192558 !important;
+  color: var(--lojuvard) !important;
   font-weight: 700;
 }
 
 .lib-scrub input,
 .lib-light input {
   width: 100%;
-  accent-color: #192558;
+  accent-color: var(--lojuvard);
 }
 
 .lib-times {
   display: flex;
   justify-content: space-between;
-  color: #6e6b81;
+  color: var(--siyoh-3);
   font-size: 12px;
 }
 
@@ -462,14 +461,14 @@
   justify-content: center;
   gap: 6px;
   margin: 10px 0 0;
-  color: #192558;
+  color: var(--lojuvard);
   font-size: 13px;
   font-weight: 650;
 }
 
 .lib-part-now {
   margin: 4px 0 0;
-  color: #1b295f;
+  color: var(--lojuvard);
   font-size: 13px;
   font-weight: 650;
   text-align: center;
@@ -479,7 +478,7 @@
   margin-top: 18px;
   text-align: left;
 }
-.lib-parts h3 { margin: 0 0 8px; color: #161b3b; font-size: 15px; }
+.lib-parts h3 { margin: 0 0 8px; color: var(--siyoh); font-size: 15px; }
 .lib-parts ol { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .lib-parts button {
   display: grid;
@@ -491,14 +490,14 @@
   border: 1px solid #def0ef;
   border-radius: 12px;
   background: #fff;
-  color: #161b3b;
+  color: var(--siyoh);
   text-align: left;
   cursor: pointer;
 }
-.lib-parts button.is-on { border-color: #9dd3cf; background: #faf5ec; }
-.lib-parts b { color: #192558; font-size: 13px; text-align: center; }
+.lib-parts button.is-on { border-color: var(--firuza-2); background: var(--firuza-och); }
+.lib-parts b { color: var(--lojuvard); font-size: 13px; text-align: center; }
 .lib-parts span { overflow: hidden; font-size: 14px; text-overflow: ellipsis; white-space: nowrap; }
-.lib-parts small { color: #6e6b81; font-size: 12px; }
+.lib-parts small { color: var(--siyoh-3); font-size: 12px; }
 
 .lib-transport,
 .lib-tools,
@@ -521,14 +520,14 @@
 .lib-finish {
   border: 0;
   background: transparent;
-  color: #161b3b;
+  color: var(--siyoh);
   font: inherit;
 }
 
 .lib-transport button {
   display: grid;
   justify-items: center;
-  color: #192558;
+  color: var(--lojuvard);
   font-size: 11px;
 }
 
@@ -538,7 +537,7 @@
   height: 68px;
   place-items: center;
   border-radius: 999px;
-  background: #192558 !important;
+  background: var(--lojuvard) !important;
   color: #ffffff !important;
 }
 
@@ -552,7 +551,7 @@
   justify-items: center;
   gap: 3px;
   min-width: 72px;
-  color: #192558;
+  color: var(--lojuvard);
   font-size: 12px;
   font-weight: 700;
 }
@@ -588,13 +587,13 @@
 }
 
 .lib-chapters button.is-on {
-  color: #192558;
+  color: var(--lojuvard);
   font-weight: 750;
 }
 
 .lib-chapters em {
   font-style: normal;
-  color: #6e6b81;
+  color: var(--siyoh-3);
 }
 
 .lib-reader article {
@@ -602,7 +601,7 @@
 }
 
 .lib-sample {
-  color: #192558 !important;
+  color: var(--lojuvard) !important;
   font-size: 12px;
   font-weight: 700;
 }
@@ -611,7 +610,7 @@
   margin-top: 18px !important;
   text-align: center;
   font-size: 13px;
-  color: #6e6b81 !important;
+  color: var(--siyoh-3) !important;
 }
 
 .lib-reader h2 {
@@ -627,7 +626,7 @@
   width: 72px;
   height: 1px;
   margin: 10px auto 0;
-  background: #192558;
+  background: var(--lojuvard);
 }
 
 .lib-reader article p {
@@ -639,7 +638,7 @@
 .lib-finish {
   display: block;
   margin: 22px auto 0;
-  color: #192558 !important;
+  color: var(--lojuvard) !important;
   font-weight: 750;
 }
 
@@ -683,7 +682,7 @@
 }
 
 .lib-readbar span {
-  color: #192558;
+  color: var(--lojuvard);
   font-size: 12px;
   font-weight: 750;
   white-space: nowrap;
@@ -722,3 +721,313 @@
 .lib-title-row { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .lib-head .lib-home { display: block; max-width: 100%; min-height: 0; padding: 0; overflow: hidden; border: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .lib-head .lib-home:focus-visible { border-radius: 6px; outline: 3px solid var(--firuza-2, #17a2a0); outline-offset: 3px; }
+
+/* ── Kitob sahifasi: kitob kartasi, ko'rsatkichlar, izohlar ─────────────
+   Palitra: naqsh tokenlari. Matn fonda kamida 4.5:1 kontrastli; oltin rang
+   matnda faqat to'q variantda (--tilla-ink). Shriftlar: sarlavha — Fraunces,
+   matn va boshqaruv — Manrope (globals.css). */
+
+.lib-book-card {
+  display: grid;
+  gap: 14px;
+  margin: 4px 0 14px;
+  padding: 16px;
+  border: 1px solid var(--chiziq);
+  border-radius: var(--r-lg);
+  background: var(--sahifa);
+  box-shadow: var(--soya-1);
+  text-align: left;
+}
+
+.lib-book-top {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.lib-book-info {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.lib-player .lib-book-info h2 {
+  color: var(--lojuvard-3);
+  font-size: 22px;
+  font-weight: 650;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+
+.lib-author {
+  color: var(--siyoh-2);
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.lib-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lib-facts li {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--qogoz-2);
+  color: var(--siyoh-2);
+  font-size: 12.5px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.lib-facts li.is-accent {
+  background: var(--tilla-och);
+  color: var(--tilla-ink);
+}
+
+.lib-book-info .lib-source {
+  justify-content: flex-start;
+  margin: 2px 0 0;
+}
+
+.lib-about {
+  display: grid;
+  gap: 6px;
+  padding-top: 14px;
+  border-top: 1px solid var(--chiziq);
+  text-align: left;
+}
+
+.lib-about h3 {
+  color: var(--lojuvard-3);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.lib-about p {
+  color: var(--siyoh-2);
+  font-size: 15.5px;
+  line-height: 1.7;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.lib-about p.is-clamped {
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.lib-more {
+  justify-self: start;
+  min-height: 36px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--firuza-ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 800;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.lib-comments {
+  display: grid;
+  gap: 14px;
+  margin: 26px 0 8px;
+  padding: 18px 16px 10px;
+  border: 1px solid var(--chiziq);
+  border-radius: var(--r-lg);
+  background: var(--sahifa);
+  box-shadow: var(--soya-1);
+  text-align: left;
+}
+
+.lib-comments-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.lib-comments-head h3 {
+  color: var(--lojuvard-3);
+  font-size: 19px;
+  font-weight: 700;
+}
+
+.lib-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 28px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--firuza-och);
+  color: var(--firuza-ink);
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.lib-composer {
+  display: grid;
+  gap: 8px;
+}
+
+.lib-composer-label {
+  color: var(--siyoh-2);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.lib-composer textarea {
+  width: 100%;
+  min-height: 88px;
+  padding: 12px 14px;
+  resize: vertical;
+  border: 1px solid var(--chiziq);
+  border-radius: var(--r-sm);
+  background: #ffffff;
+  color: var(--siyoh);
+  font: 500 15.5px/1.6 var(--f-ui);
+}
+
+.lib-composer textarea::placeholder {
+  color: var(--siyoh-3);
+  opacity: 1;
+}
+
+.lib-composer textarea:focus-visible {
+  border-color: var(--firuza-2);
+  outline: 3px solid var(--firuza-2);
+  outline-offset: 2px;
+}
+
+.lib-composer-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.lib-composer-as {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--siyoh-3);
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-counter {
+  color: var(--siyoh-3);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lib-send {
+  min-height: 40px;
+  padding: 0 16px;
+  font-size: 14.5px;
+}
+
+.lib-signin {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  border-radius: var(--r-sm);
+  background: var(--qogoz-2);
+}
+
+.lib-signin p {
+  color: var(--siyoh-2);
+  font-size: 14.5px;
+}
+
+.lib-comments .lib-empty,
+.lib-comments .lib-error {
+  margin: 0;
+  padding: 4px 0 6px;
+  text-align: left;
+}
+
+.lib-comments .lib-empty {
+  color: var(--siyoh-3);
+}
+
+.lib-error {
+  color: var(--anor);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.lib-comment-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lib-comment {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 12px;
+  padding: 14px 0;
+  border-top: 1px solid var(--chiziq);
+}
+
+.lib-avatar {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  color: #ffffff;
+  font: 800 15px/1 var(--f-ui);
+}
+
+.lib-comment-body {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.lib-comment-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+}
+
+.lib-comment-meta strong {
+  color: var(--siyoh);
+  font-size: 15px;
+  font-weight: 750;
+  overflow-wrap: anywhere;
+}
+
+.lib-comment-meta time {
+  color: var(--siyoh-3);
+  font-size: 13px;
+}
+
+.lib-comment-text {
+  color: var(--siyoh-2);
+  font-size: 15.5px;
+  line-height: 1.6;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
