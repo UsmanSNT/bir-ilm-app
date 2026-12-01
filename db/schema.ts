@@ -660,6 +660,10 @@ export const quizSessions = sqliteTable("quiz_sessions", {
   startsAt: text("starts_at").notNull(),
   /** Admin/moderator jonli sessiyani to'xtatgan vaqt (ISO). Bo'lsa — sessiya yopiq hisoblanadi. */
   endedAt: text("ended_at"),
+  /** Boshlovchi o'yinni haqiqatan boshlagan vaqt (ISO). Faqat shu vaqtdan «jonli» hisoblanadi. */
+  startedAt: text("started_at"),
+  /** O'yin yakuniga yetgan vaqt (ISO): natijalar saqlangan. «Yangi o'yin» ikkalasini tozalaydi. */
+  finishedAt: text("finished_at"),
   code: text("code").notNull(),
   createdBy: text("created_by").notNull(),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),

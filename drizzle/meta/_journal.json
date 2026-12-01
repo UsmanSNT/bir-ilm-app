@@ -330,6 +330,13 @@
       "when": 1796092067734,
       "tag": "0046_donation_korea",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "6",
+      "when": 1796114162910,
+      "tag": "0047_quiz_session_live",
+      "breakpoints": true
     }
   ]
 }

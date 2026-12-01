@@ -28,7 +28,7 @@ import {
 import { toast } from "sonner";
 import { wisdom, type Quiz } from "./quiz-data";
 import { joinQuizByCode, saveQuizResult, useQuizzes } from "@/lib/api/quiz-client";
-import { QUIZ_SESSION_OPENS_BEFORE_MIN, quizSessionStatus, type Quiz as ServerQuiz, type QuizSession } from "@/shared/contract";
+import { QUIZ_SESSION_OPENS_BEFORE_MIN, isQuizSessionLive, quizSessionStatus, type Quiz as ServerQuiz, type QuizSession } from "@/shared/contract";
 import QuizEditor from "./quiz-editor";
 import {
   QuizAddButton,
@@ -40,8 +40,6 @@ import {
   QuizEmpty,
   QuizEntry,
   QuizHero,
-  QuizLeaders,
-  type QuizLeader,
   type QuizMode,
 } from "./quiz-ui";
 import QuizPlay, { type SoloResult } from "./quiz-play";
@@ -51,6 +49,7 @@ import { HomeStories, type StoryItem } from "./home-stories";
 import { HomeFeedPreview } from "./home-feed-preview";
 import { InstallCard } from "./install-app";
 import QuizLive from "./quiz-live";
+import { QuizLeaderboardPanel, notifyQuizResultSaved } from "./quiz-leaderboard";
 import { LoginDialog } from "./login-dialog";
 import { notifyCatalogChanged, updateBook, useCatalog } from "@/lib/api/books-client";
 import { useViewer } from "@/lib/api/roles-client";
@@ -252,7 +251,6 @@ export default function MobileScreens({
   const [loginOpen, setLoginOpen] = useState(false);
   const [sharing, setSharing] = useState<Quiz | null>(null);
   const [pendingQuizId, setPendingQuizId] = useState<string | null>(quizIdFromLink);
-  const [showLeaders, setShowLeaders] = useState(false);
   const [active, setActive] = useState<Quiz | null>(null);
   // Jonli xona: boshlovchi boshqaradigan o'yin (Kahoot uslubida).
   const [room, setRoom] = useState<{ quiz: Quiz; sessionId: string } | null>(null);
@@ -334,7 +332,7 @@ export default function MobileScreens({
       color: linked?.color,
       playMode: q.playMode,
       timeSeconds: q.timeSeconds,
-      sessions: q.sessions.map((session) => ({ id: session.id, startsAt: session.startsAt, endedAt: session.endedAt, code: session.code, participants: session.participants })),
+      sessions: q.sessions.map((session) => ({ id: session.id, startsAt: session.startsAt, endedAt: session.endedAt, startedAt: session.startedAt, finishedAt: session.finishedAt, code: session.code, participants: session.participants })),
       canManage: q.canManage,
       questions: q.questions.map((qq) => ({ prompt: qq.prompt, choices: qq.choices.map((text, i) => ({ id: String(i), text })), answer: String(qq.answer) })),
     };
@@ -348,17 +346,10 @@ export default function MobileScreens({
       .sort((a, b) => a.session.startsAt.localeCompare(b.session.startsAt));
     const row = rows[0];
     const quiz = row ? quizzes.find((x) => x.id === row.q.id) : null;
-    return row && quiz ? { quiz, session: row.session as QuizSession, status: row.status } : null;
+    // «Jonli» — faqat boshlovchi o'yinni boshlagan payt; vaqti kelgan, lekin boshlanmagani — «kirish ochiq».
+    return row && quiz ? { quiz, session: row.session as QuizSession, status: row.status, live: isQuizSessionLive(row.session, now) } : null;
   }, [serverQuizzes.items, quizzes, now]);
 
-  const leaderRows = useMemo<QuizLeader[]>(() => {
-    const mine = Object.values(save.scores);
-    const mineScore = mine.length ? Math.max(...mine) : 0;
-    return [
-      ...(mineScore ? [{ id: "me", name: name || "Siz", score: mineScore, me: true }] : []),
-    ].sort((a, b) => b.score - a.score);
-  }, [name, save.scores]);
-  const leaders = showLeaders ? leaderRows : leaderRows.slice(0, 3);
   // Sahifa boshidagi qisqa statistika: shu qurilmada yechilgan viktorinalar va eng yaxshi ball.
   const quizStats = useMemo(() => {
     const solved = quizzes.map((quiz) => save.scores[quiz.id]).filter((score): score is number => score != null);
@@ -429,7 +420,7 @@ export default function MobileScreens({
   function finishSolo(result: SoloResult) {
     if (!active) return;
     // Kirgan foydalanuvchining natijasi serverga ham yoziladi (jonli viktorinada ishtirokchilar soni shundan).
-    if (viewer?.signedIn) void saveQuizResult({ quizId: active.id, sessionId: activeSession, correct: result.correct, total: result.total, score: result.score }).catch(() => {});
+    if (viewer?.signedIn) void saveQuizResult({ quizId: active.id, sessionId: activeSession, correct: result.correct, total: result.total, score: result.score }).then(notifyQuizResultSaved).catch(() => {});
     writeSave({ ...save, scores: { ...save.scores, [active.id]: Math.max(save.scores[active.id] ?? 0, result.score) } });
   }
 
@@ -474,7 +465,7 @@ export default function MobileScreens({
     { id: "news", label: "E’lonlar", icon: Megaphone, tone: "anor", badge: unread > 0 ? "yangi" : undefined, seen: unread === 0, onClick: () => { setScreen("news"); window.scrollTo({ top: 0 }); } },
     { id: "week", label: "Hafta kitobi", icon: BookOpen, tone: "lojuvard", onClick: () => (featured ? onOpenBook(featured) : document.querySelector(".m-week")?.scrollIntoView({ behavior: "smooth", block: "start" })) },
     { id: "talk", label: "Suhbat", icon: Mic, tone: "firuza", badge: talk?.status === "live" ? "jonli" : undefined, onClick: onOpenTalks },
-    { id: "quiz", label: "Viktorina", icon: Trophy, tone: "tilla", badge: nextLive?.status === "open" ? "jonli" : undefined, onClick: openQuizzes },
+    { id: "quiz", label: "Viktorina", icon: Trophy, tone: "tilla", badge: nextLive?.live ? "jonli" : nextLive?.status === "open" ? "ochiq" : undefined, onClick: openQuizzes },
     { id: "wisdom", label: "Kun hikmati", icon: Quote, tone: "siyoh", onClick: () => setWisdomOpen(true) },
   ];
 
@@ -660,7 +651,7 @@ export default function MobileScreens({
           <div className="m-shortcuts">
             <QuizEntry
               count={serverQuizzes.loading ? null : quizzes.length}
-              live={nextLive ? { open: nextLive.status === "open", when: whenText(nextLive.session.startsAt) } : null}
+              live={nextLive ? { state: nextLive.live ? "live" : nextLive.status === "open" ? "open" : "soon", when: whenText(nextLive.session.startsAt) } : null}
               onOpen={openQuizzes}
             />
           </div>
@@ -699,7 +690,7 @@ export default function MobileScreens({
             ) : (
               <p className="qz-solo">
                 <UserRound size={18} aria-hidden="true" />
-                <span>Mustaqil rejimda savollarni o‘z tezligingizda yechasiz. Natija shu qurilmada saqlanadi.</span>
+                <span>Mustaqil rejimda savollarni o‘z tezligingizda yechasiz. Hisobingizga kirgan bo‘lsangiz, natija reytingga qo‘shiladi.</span>
               </p>
             )}
           </div>
@@ -743,15 +734,7 @@ export default function MobileScreens({
             ))}
           </div>
 
-          <div className="m-section-head">
-            <h2>Haftaning bilimdonlari</h2>
-            {leaderRows.length > 3 && (
-              <button type="button" onClick={() => setShowLeaders((value) => !value)}>
-                {showLeaders ? "Yig‘ish" : "Barchasi"} <ChevronRight size={16} />
-              </button>
-            )}
-          </div>
-          <QuizLeaders rows={leaders} />
+          <QuizLeaderboardPanel />
         </div>
       )}
 
@@ -779,6 +762,7 @@ export default function MobileScreens({
           <Subhead title={room.quiz.title} onBack={() => { setScreen("quizzes"); setRoom(null); }} />
           <QuizLive
             sessionId={room.sessionId}
+            quizId={room.quiz.id}
             onBack={() => { setScreen("quizzes"); setRoom(null); }}
             onSolo={() => { const { quiz, sessionId } = room; setRoom(null); startQuiz(quiz, sessionId); }}
           />

@@ -108,9 +108,43 @@ export type QuizSession = {
   startsAt: string;
   /** Admin to'xtatgan vaqt; bo'lmasa `null`. */
   endedAt: string | null;
+  /** Boshlovchi o'yinni boshlagan vaqt; boshlanmagan bo'lsa `null`. */
+  startedAt: string | null;
+  /** O'yin yakunlangan (natijalar saqlangan) vaqt; bo'lmasa `null`. */
+  finishedAt: string | null;
   code: string | null;
   participants: number;
 };
+
+/**
+ * «Jonli» — faqat boshlovchi o'yinni boshlagan va u hali tugamagan payt.
+ * Vaqti kelgan, lekin boshlanmagan sessiya jonli emas (kirish ochiq — kutish xonasi).
+ * Kirish oynasi yopilgan bo'lsa (masalan, server o'yin o'rtasida qayta ishga tushgan) ham jonli emas.
+ */
+export function isQuizSessionLive(
+  session: { startsAt: string; endedAt?: string | null; startedAt?: string | null; finishedAt?: string | null },
+  now = Date.now(),
+): boolean {
+  if (!session.startedAt || session.finishedAt) return false;
+  return quizSessionStatus(session.startsAt, now, session.endedAt ?? null) === "open";
+}
+
+/** Umumiy reyting: har bir foydalanuvchining har bir viktorinadagi eng yaxshi bali yig'indisi. */
+export const QUIZ_LEADERBOARD_PERIODS = ["week", "all"] as const;
+export type QuizLeaderboardPeriod = (typeof QUIZ_LEADERBOARD_PERIODS)[number];
+export type QuizLeaderboardRow = {
+  rank: number;
+  userId: string;
+  name: string;
+  avatarUrl: string | null;
+  /** Har viktorinadagi eng yaxshi ballar yig'indisi. */
+  score: number;
+  /** Nechta viktorinada qatnashgan. */
+  quizzes: number;
+  /** Jami to'g'ri javoblar (eng yaxshi urinishlar bo'yicha). */
+  correct: number;
+};
+export type QuizLeaderboard = { period: QuizLeaderboardPeriod; rows: QuizLeaderboardRow[]; me: QuizLeaderboardRow | null };
 
 export type QuizRankRow = { rank: number; userId: string; name: string; score: number; correct: number; total: number };
 export type QuizSessionResults = { sessionId: string; startsAt: string; participants: number; rows: QuizRankRow[] };

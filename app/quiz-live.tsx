@@ -5,16 +5,18 @@
  * Boshlovchi (admin/moderator) o'yinni boshqaradi, o'yinchilar telefonlarida javob beradi.
  * Hamma holat serverdan keladi (`useQuizGame`); bu fayl faqat ko'rinish.
  */
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { ArrowRight, Check, Flame, Hourglass, Play, RotateCcw, Sparkles, Trophy, Users, WifiOff, X, Zap } from "lucide-react";
+import { ArrowRight, Check, Flame, Hourglass, ListOrdered, Play, RotateCcw, Sparkles, Trophy, Users, WifiOff, X, Zap } from "lucide-react";
 import type { GameRow, GameView } from "@/shared/contract";
 import { useQuizGame } from "@/lib/api/quiz-game-client";
 import { CountdownRing, QuizChoices, formatPoints, type ChoiceState } from "./quiz-parts";
+import { QuizResultsDialog } from "./quiz-results";
+import { notifyQuizResultSaved } from "./quiz-leaderboard";
 
 type Game = ReturnType<typeof useQuizGame>;
 
-export default function QuizLive({ sessionId, onBack, onSolo }: { sessionId: string; onBack: () => void; onSolo: () => void }) {
+export default function QuizLive({ sessionId, quizId, onBack, onSolo }: { sessionId: string; quizId: string; onBack: () => void; onSolo: () => void }) {
   const game = useQuizGame(sessionId);
   const { view, notice } = game;
 
@@ -50,7 +52,7 @@ export default function QuizLive({ sessionId, onBack, onSolo }: { sessionId: str
       {view.phase === "lobby" && <Lobby view={view} game={game} onSolo={onSolo} />}
       {view.phase === "question" && <Question view={view} game={game} />}
       {view.phase === "reveal" && <Reveal view={view} game={game} />}
-      {view.phase === "ended" && <Podium view={view} game={game} onBack={onBack} />}
+      {view.phase === "ended" && <Podium view={view} game={game} quizId={quizId} onBack={onBack} />}
     </div>
   );
 }
@@ -276,7 +278,10 @@ function Reveal({ view, game }: { view: GameView; game: Game }) {
 }
 
 /** Yakun: eng yaxshi uchtalik podiumda va qolganlar ro'yxati. */
-function Podium({ view, game, onBack }: { view: GameView; game: Game; onBack: () => void }) {
+function Podium({ view, game, quizId, onBack }: { view: GameView; game: Game; quizId: string; onBack: () => void }) {
+  const [resultsOpen, setResultsOpen] = useState(false);
+  // Natijalarni server o'yin oxirida saqlaydi: reyting (bilimdonlar) qaytganda yangilansin.
+  useEffect(() => { notifyQuizResultSaved(); }, []);
   const top = view.rows.slice(0, 3);
   // Podium tartibi: 2-o'rin, 1-o'rin, 3-o'rin (o'rtadagi eng baland).
   const stage = [top[1], top[0], top[2]].filter((row): row is GameRow => Boolean(row));
@@ -307,9 +312,13 @@ function Podium({ view, game, onBack }: { view: GameView; game: Game; onBack: ()
           <RotateCcw size={18} /> Yangi o‘yin
         </button>
       )}
+      <button type="button" className="qz-ghost" onClick={() => setResultsOpen(true)}>
+        <ListOrdered size={18} /> Barcha natijalar
+      </button>
       <button type="button" className="qz-ghost" onClick={onBack}>
         Viktorinalarga qaytish
       </button>
+      <QuizResultsDialog quizId={quizId} title={view.title} open={resultsOpen} onOpenChange={setResultsOpen} />
     </section>
   );
 }

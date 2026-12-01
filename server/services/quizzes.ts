@@ -34,7 +34,16 @@ async function sessionsFor(db: Database, quizIds: string[], staff: boolean): Pro
   for (const r of rows) {
     const list = map.get(r.quizId) ?? [];
     // Kod faqat admin/moderatorga: oddiy foydalanuvchi uni ro'yxatdan ko'ra olmasin.
-    list.push({ id: r.id, quizId: r.quizId, startsAt: r.startsAt, endedAt: r.endedAt ?? null, code: staff ? r.code : null, participants: byId.get(r.id) ?? 0 });
+    list.push({
+      id: r.id,
+      quizId: r.quizId,
+      startsAt: r.startsAt,
+      endedAt: r.endedAt ?? null,
+      startedAt: r.startedAt ?? null,
+      finishedAt: r.finishedAt ?? null,
+      code: staff ? r.code : null,
+      participants: byId.get(r.id) ?? 0,
+    });
     map.set(r.quizId, list);
   }
   return map;
@@ -181,7 +190,8 @@ export async function startQuizSessionNow(db: Database, quizId: string, sessionI
   const row = await db.query.quizSessions.findFirst({ where: and(eq(quizSessions.id, sessionId), eq(quizSessions.quizId, quizId)) });
   if (!row) throw notFound("Viktorina vaqti topilmadi.");
   // Qayta ochish: boshlanish vaqti hozirga o'tadi (kutilayotgan yoki tugagan xona ham qayta ochiladi).
-  await db.update(quizSessions).set({ startsAt: new Date(now).toISOString(), endedAt: null }).where(eq(quizSessions.id, sessionId));
+  // Xona kutish holatida ochiladi: boshlovchi o'yinni boshlaguncha «jonli» emas.
+  await db.update(quizSessions).set({ startsAt: new Date(now).toISOString(), endedAt: null, startedAt: null, finishedAt: null }).where(eq(quizSessions.id, sessionId));
   return getQuiz(db, quizId);
 }
 

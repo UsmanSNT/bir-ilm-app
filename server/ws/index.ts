@@ -15,7 +15,7 @@ import { getUserRole } from "@/server/services/roles";
 import { closeMediaRoom, issueMediaToken, mediaEnabled, removeFromMedia, syncMediaRole } from "@/server/services/media";
 import { ApiException } from "@/server/http/errors";
 import { GameError, type QuizGame } from "@/server/services/quiz-game-engine";
-import { loadQuestions, openGame } from "@/server/services/quiz-game";
+import { loadQuestions, markSessionReset, markSessionStarted, openGame } from "@/server/services/quiz-game";
 import { canManageSession } from "@/server/services/quizzes";
 import { LIMITS_LIVE, type WsClientMessage, type WsServerMessage, type LiveRole } from "@/shared/contract/live";
 import type { GameClientMessage, GameServerMessage } from "@/shared/contract/quiz-game";
@@ -457,10 +457,17 @@ async function handleQuizMessage(db: Database, client: Client, msg: GameClientMe
         // Rol har buyruqda bazadan o'qiladi: admin rolni olib qo'ysa darhol kuchga kiradi.
         // Boshlovchi huquqi har buyruqda qayta tekshiriladi: viktorina egasi yoki admin.
         const host = await canManageSession(db, client.userId, quiz.game.info.sessionId);
-        if (msg.type === "qz:start") quiz.game.start(host, await loadQuestions(db, quiz.game.info.quizId));
-        else if (msg.type === "qz:reveal") quiz.game.revealByHost(host);
+        const sessionId = quiz.game.info.sessionId;
+        // Bazadagi «jonli» belgisi faqat muvaffaqiyatli buyruqdan keyin yoziladi (xato bo'lsa engine tashlaydi).
+        if (msg.type === "qz:start") {
+          quiz.game.start(host, await loadQuestions(db, quiz.game.info.quizId));
+          await markSessionStarted(db, sessionId);
+        } else if (msg.type === "qz:reveal") quiz.game.revealByHost(host);
         else if (msg.type === "qz:next") quiz.game.next(host);
-        else quiz.game.reset(host);
+        else {
+          quiz.game.reset(host);
+          await markSessionReset(db, sessionId);
+        }
         return;
       }
     }

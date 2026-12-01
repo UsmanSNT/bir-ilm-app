@@ -30,7 +30,7 @@ import {
   UserRound,
   Users,
 } from "lucide-react";
-import { QUIZ_SESSION_OPENS_BEFORE_MIN, quizSessionStatus } from "@/shared/contract";
+import { QUIZ_SESSION_OPENS_BEFORE_MIN, isQuizSessionLive, quizSessionStatus } from "@/shared/contract";
 import type { QuizSessionRef } from "./quiz-data";
 
 export type QuizMode = "live" | "solo";
@@ -54,7 +54,8 @@ export function QuizEntry({
   onOpen,
 }: {
   count: number | null;
-  live: { open: boolean; when: string } | null;
+  /** live — boshlovchi o'yinni boshlagan; open — kirish ochiq (kutish xonasi); soon — keyingi vaqt. */
+  live: { state: "live" | "open" | "soon"; when: string } | null;
   onOpen: () => void;
 }) {
   return (
@@ -67,9 +68,9 @@ export function QuizEntry({
         <strong>Viktorinalar</strong>
         <small>{count ? `${count} ta viktorina · ` : ""}Bilimingizni sinang</small>
         {live && (
-          <span className={`qz-entry-live${live.open ? " is-open" : ""}`}>
+          <span className={`qz-entry-live is-${live.state}`}>
             <i aria-hidden="true" />
-            {live.open ? "Jonli: kirish ochiq" : `Jonli: ${live.when}`}
+            {live.state === "live" ? "Jonli o‘yin ketmoqda" : live.state === "open" ? "Kirish ochiq · kutish xonasi" : `Keyingisi: ${live.when}`}
           </span>
         )}
       </span>
@@ -459,39 +460,6 @@ export function QuizCardSkeleton() {
   );
 }
 
-export type QuizLeader = { id: string; name: string; score: number; me?: boolean };
-
-/** «Haftaning bilimdonlari»: 1–3-o'rinlar tilla, kumush va bronza yulduzda. */
-export function QuizLeaders({ rows }: { rows: QuizLeader[] }) {
-  if (!rows.length) {
-    return (
-      <QuizEmpty
-        icon={<Trophy size={18} />}
-        title="Reyting hali bo‘sh"
-        text="Viktorina yeching — natijangiz shu yerda ko‘rinadi."
-      />
-    );
-  }
-  return (
-    <ol className="qz-leaders">
-      {rows.map((row, index) => (
-        <li key={row.id} className={row.me ? "is-me" : undefined}>
-          <span className={`qz-rank qz-rank-${Math.min(index + 1, 4)}`}>{index + 1}</span>
-          <span className="qz-avatar" aria-hidden="true">{row.name.slice(0, 1).toUpperCase()}</span>
-          <strong>
-            {row.name}
-            {row.me && <small> · siz</small>}
-          </strong>
-          <em>
-            {row.score} <small>ball</small>
-          </em>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-/** Boshlash oynasi: ravoq tokchadagi muqova, savol/vaqt/rekord va qoidalar. */
 /** Belgilangan vaqtgacha qolgan vaqt: katta raqamli hisoblagich (kun ko'rsatiladi, agar bo'lsa). */
 function StartCountdown({ startsAt }: { startsAt: string }) {
   const now = useNow(1000);
@@ -522,6 +490,7 @@ function StartCountdown({ startsAt }: { startsAt: string }) {
   );
 }
 
+/** Boshlash oynasi: ravoq tokchadagi muqova, savol/vaqt/rekord va qoidalar. */
 export function QuizIntro({
   cover,
   title,
@@ -572,6 +541,8 @@ export function QuizIntro({
   // Xona boshlanishdan 10 daqiqa oldin ochiladi va bir necha soat ochiq turadi.
   const openRoom = byStart.find((session) => quizSessionStatus(session.startsAt, now, session.endedAt) === "open") ?? null;
   const shown = openRoom ?? upcoming;
+  // Kirish ochiq bo'lishi «jonli» degani emas: boshlovchi o'yinni boshlagandagina jonli.
+  const liveRoom = openRoom ? isQuizSessionLive(openRoom, now) : false;
   const latest = byStart.at(-1) ?? null;
 
   // Kutayotganlar ro'yxatni vaqti-vaqti bilan yangilaydi: admin «Hozir boshlash» ni bossa, hamma ko'radi.
@@ -596,6 +567,11 @@ export function QuizIntro({
         </button>
       )}
       <span className="qz-eyebrow">{live ? "Jonli viktorina" : soloAllowed ? "Mustaqil viktorina" : "Jamoaviy viktorina"}</span>
+      {openRoom && (
+        <span className={`qz-state-chip ${liveRoom ? "is-live" : "is-open"}`} role="status">
+          <i aria-hidden="true" />{liveRoom ? "Jonli o‘yin ketmoqda" : "Kirish ochiq · boshlovchi kutilmoqda"}
+        </span>
+      )}
       <div className="qz-niche">{cover}</div>
       <h2 id="qz-intro-title">{title}</h2>
       {author && <p className="qz-stage-sub">{author}</p>}
@@ -615,7 +591,7 @@ export function QuizIntro({
       )}
       {openRoom && onJoinLive && (
         <button type="button" className="qz-gold qz-start" onClick={() => onJoinLive(openRoom.id)}>
-          <Radio size={18} /> {staff ? "Boshlovchi sifatida kirish" : "Jonli xonaga qo‘shilish"}
+          <Radio size={18} /> {staff ? "Boshlovchi sifatida kirish" : liveRoom ? "O‘yinga qo‘shilish" : "Kutish xonasiga kirish"}
         </button>
       )}
       {staff && openRoom && onEndLive && (
@@ -632,7 +608,8 @@ export function QuizIntro({
           <Clock size={18} /> Boshlanish vaqti kutilmoqda
         </button>
       ))}
-      {staff && latest && !upcoming && onStartNow && (
+      {/* Qayta ochish faqat xona yopiq bo'lganda: o'yin ketayotganda bosilsa, jonli holat buzilardi. */}
+      {staff && latest && !upcoming && !openRoom && onStartNow && (
         <button type="button" className="qz-ghost qz-start" onClick={() => onStartNow(latest.id)}>
           <Radio size={18} /> Qayta boshlash
         </button>

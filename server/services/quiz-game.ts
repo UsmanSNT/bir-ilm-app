@@ -90,6 +90,7 @@ export async function openGame(db: Database, sessionId: string, hooks: Omit<Game
         ...hooks,
         onResults: (results, total) => {
           saveResults(db, session.quizId, sessionId, results, total).catch((error) => console.error("[quiz-game] natijani saqlab bo'lmadi", error));
+          markSessionFinished(db, sessionId).catch((error) => console.error("[quiz-game] tugash vaqtini yozib bo'lmadi", error));
         },
       },
       clock,
@@ -111,6 +112,21 @@ export function findGame(sessionId: string): QuizGame | undefined {
 }
 
 /** O'yin natijalarini saqlaydi: har bir o'yinchiga bitta qator (mustaqil rejimdagi natija bilan bir xil jadval). */
+/** Boshlovchi o'yinni boshladi: sessiya «jonli» hisoblanadi (oldingi tugash belgisi tozalanadi). */
+export async function markSessionStarted(db: Database, sessionId: string): Promise<void> {
+  await db.update(quizSessions).set({ startedAt: new Date().toISOString(), finishedAt: null }).where(eq(quizSessions.id, sessionId));
+}
+
+/** O'yin yakuniga yetdi (natijalar saqlandi): endi jonli emas. */
+export async function markSessionFinished(db: Database, sessionId: string): Promise<void> {
+  await db.update(quizSessions).set({ finishedAt: new Date().toISOString() }).where(eq(quizSessions.id, sessionId));
+}
+
+/** «Yangi o'yin»: xona yana kutish holatiga qaytadi — boshlovchi qayta boshlaguncha jonli emas. */
+export async function markSessionReset(db: Database, sessionId: string): Promise<void> {
+  await db.update(quizSessions).set({ startedAt: null, finishedAt: null }).where(eq(quizSessions.id, sessionId));
+}
+
 export async function saveResults(db: Database, quizId: string, sessionId: string, results: GameResult[], total: number): Promise<void> {
   if (!results.length) return;
   const rows = results.map((r) => ({

@@ -48,6 +48,9 @@ const session = await load("app/api/v1/auth/session/route.ts");
 const register = await load("app/api/v1/auth/register/route.ts");
 const quizzes = await load("app/api/v1/quizzes/route.ts");
 const sessionsRoute = await load("app/api/v1/quizzes/[id]/sessions/route.ts");
+const leaderboardRoute = await load("app/api/v1/quizzes/leaderboard/route.ts");
+const { isQuizSessionLive } = await load("shared/contract/quiz.ts");
+const liveMarks = (id) => sqlite.prepare("SELECT started_at, finished_at FROM quiz_sessions WHERE id=?").get(id);
 
 const ORIGIN = "http://127.0.0.1:8787";
 const created = new Set();
@@ -176,11 +179,17 @@ try {
   assert.deepEqual(roster.players.map((p) => p.name).sort(), ["O'yin ali", "O'yin vali"]);
   a.send({ type: "qz:start" });
   assert.match((await a.error("o'yinchi boshlay olmaydi")).message, /boshlovchi/i);
-  console.log("PASS: Kutish xonasi: boshlovchi kodni ko'radi, o'yinchilar ro'yxati yangilanadi, o'yinchi o'yinni boshlay olmaydi.");
+  assert.equal(liveMarks(open1.id).started_at, null, "Kutish xonasi va rad etilgan boshlash — hali jonli emas");
+  const lobbyList = (await call(quizzes.GET, "/api/v1/quizzes", { cookie: admin.cookie })).payload.data.items.find((x) => x.id === made.id);
+  assert.equal(isQuizSessionLive(lobbyList.sessions.find((s) => s.id === open1.id)), false, "Vaqti kelgan, lekin boshlanmagan sessiya jonli emas");
+  console.log("PASS: Kutish xonasi: boshlovchi kodni ko'radi, o'yinchilar ro'yxati yangilanadi, o'yinchi o'yinni boshlay olmaydi; boshlanmaguncha jonli emas.");
 
   // ── 1-savol ───────────────────────────────────────────────────────
   host.send({ type: "qz:start" });
   const [hq, aq, bq] = await Promise.all([host, a, b].map((c) => c.view((v) => v.phase === "question", "1-savol")));
+  assert.ok(liveMarks(open1.id).started_at, "Boshlovchi boshlagach started_at yoziladi");
+  const liveList = (await call(quizzes.GET, "/api/v1/quizzes", { cookie: admin.cookie })).payload.data.items.find((x) => x.id === made.id);
+  assert.equal(isQuizSessionLive(liveList.sessions.find((s) => s.id === open1.id)), true, "O'yin ketayotganda jonli");
   for (const view of [hq, aq, bq]) {
     assert.equal(view.question.index, 0);
     assert.equal(view.question.prompt, "Birinchi?");
@@ -250,7 +259,17 @@ try {
   assert.equal(ended.rows[0].rank, 1);
   const staff = (await call(quizzes.GET, "/api/v1/quizzes", { cookie: admin.cookie })).payload.data.items.find((x) => x.id === made.id);
   assert.equal(staff.sessions.find((s) => s.id === open1.id).participants, 2, "Ishtirokchilar soni jonli o'yin natijasidan");
-  console.log("PASS: Yakun: natijalar bazaga yoziladi (o'yinchilar uchun, boshlovchi uchun emas), ishtirokchilar soni yangilanadi.");
+  assert.ok(liveMarks(open1.id).finished_at, "O'yin tugagach finished_at yoziladi");
+  const endedList = (await call(quizzes.GET, "/api/v1/quizzes", { cookie: admin.cookie })).payload.data.items.find((x) => x.id === made.id);
+  assert.equal(isQuizSessionLive(endedList.sessions.find((s) => s.id === open1.id)), false, "Tugagan o'yin jonli emas");
+  const board = (await call(leaderboardRoute.GET, "/api/v1/quizzes/leaderboard?period=all", { cookie: ali.cookie })).payload.data;
+  const boardScores = Object.fromEntries(board.rows.map((r) => [r.userId, r.score]));
+  assert.equal(boardScores[ali.userId], byUser[ali.userId].score, "Umumiy reytingda Ali bali");
+  assert.equal(boardScores[vali.userId], byUser[vali.userId].score, "Umumiy reytingda Vali bali");
+  assert.equal(board.me?.userId, ali.userId, "Reyting so'ragan foydalanuvchining o'z qatori");
+  const week = (await call(leaderboardRoute.GET, "/api/v1/quizzes/leaderboard?period=week", { cookie: ali.cookie })).payload.data;
+  assert.ok(week.rows.some((r) => r.userId === vali.userId), "Bugungi natija haftalik reytingda ham bor");
+  console.log("PASS: Yakun: natijalar bazaga yoziladi (o'yinchilar uchun, boshlovchi uchun emas), ishtirokchilar soni yangilanadi; jonli belgisi o'chadi; umumiy va haftalik reytingda ko'rinadi.");
 
   // ── Yangi o'yin ───────────────────────────────────────────────────
   a3.send({ type: "qz:reset" });
@@ -258,7 +277,9 @@ try {
   host.send({ type: "qz:reset" });
   const fresh = await a3.view((v) => v.phase === "lobby" && v.you.score === 0, "yangi kutish xonasi");
   assert.equal(fresh.playerCount, 2);
-  console.log("PASS: Yangi o'yin: faqat boshlovchi tiklaydi, ballar nollanadi.");
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual({ ...liveMarks(open1.id) }, { started_at: null, finished_at: null }, "Yangi o'yin: xona yana kutish holatida, jonli emas");
+  console.log("PASS: Yangi o'yin: faqat boshlovchi tiklaydi, ballar nollanadi, xona kutish holatiga qaytadi.");
 } finally {
   for (const c of sockets) c.close();
   wss.close();
