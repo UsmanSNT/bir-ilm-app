@@ -29,9 +29,12 @@ import {
   Trophy,
   UserRound,
   Users,
+  Lock,
+  RotateCcw,
 } from "lucide-react";
 import { QUIZ_SESSION_OPENS_BEFORE_MIN, isQuizSessionLive, quizSessionStatus } from "@/shared/contract";
 import type { QuizSessionRef } from "./quiz-data";
+import { uzDateTimeTashkent } from "./uz-date";
 
 export type QuizMode = "live" | "solo";
 
@@ -500,7 +503,8 @@ export function QuizIntro({
   best,
   live,
   sessions = [],
-  soloAllowed = true,
+  soloAllowed = false,
+  soloLocked,
   staff = false,
   onJoinLive,
   onShare,
@@ -519,8 +523,10 @@ export function QuizIntro({
   live: boolean;
   /** Belgilangan vaqtlar: eng yaqin kelajakdagisigacha hisoblagich, vaqt kelmaguncha mustaqil boshlash yopiq. */
   sessions?: QuizSessionRef[];
-  /** «Jamoaviy va yakka» viktorina — mustaqil boshlash mumkin; faqat jamoaviyda — faqat xona. */
+  /** Yakka (mustaqil) yechish hozir ochiq. */
   soloAllowed?: boolean;
+  /** «Jamoaviy va yakka», lekin yakka hali yopiq: qachon ochilishi (admin vaqti bo'lsa). */
+  soloLocked?: { opensAt: string | null };
   staff?: boolean;
   /** Jonli xonaga kirish (vaqt ochiq bo'lganda). */
   onJoinLive?: (sessionId: string) => void;
@@ -539,7 +545,8 @@ export function QuizIntro({
   const byStart = [...sessions].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
   const upcoming = byStart.find((session) => Date.parse(session.startsAt) > now) ?? null;
   // Xona boshlanishdan 10 daqiqa oldin ochiladi va bir necha soat ochiq turadi.
-  const openRoom = byStart.find((session) => quizSessionStatus(session.startsAt, now, session.endedAt) === "open") ?? null;
+  // O'yini tugagan (natijalar saqlangan) xona endi ochiq hisoblanmaydi: yakka yechish va «Qayta boshlash» chiqadi.
+  const openRoom = byStart.find((session) => !session.finishedAt && quizSessionStatus(session.startsAt, now, session.endedAt) === "open") ?? null;
   const shown = openRoom ?? upcoming;
   // Kirish ochiq bo'lishi «jonli» degani emas: boshlovchi o'yinni boshlagandagina jonli.
   const liveRoom = openRoom ? isQuizSessionLive(openRoom, now) : false;
@@ -553,11 +560,6 @@ export function QuizIntro({
     return () => window.clearInterval(timer);
   }, [upcomingId]);
 
-  const soloButton = soloAllowed && !upcoming && (
-    <button type="button" className={openRoom ? "qz-ghost qz-start" : "qz-gold qz-start"} onClick={onStart}>
-      <Play size={18} /> {openRoom ? "Mustaqil yechish" : "Boshlash"}
-    </button>
-  );
 
   return (
     <section className="qz-stage qz-intro" aria-labelledby="qz-intro-title">
@@ -589,17 +591,12 @@ export function QuizIntro({
           <span className="qz-intro-people"><Users size={14} /> {shown.participants ?? 0}</span>
         </p>
       )}
-      {openRoom && onJoinLive && (
+      {/* Asosiy amal — bitta keng tugma: kirish, hozir boshlash yoki yakka boshlash. */}
+      {openRoom && onJoinLive ? (
         <button type="button" className="qz-gold qz-start" onClick={() => onJoinLive(openRoom.id)}>
           <Radio size={18} /> {staff ? "Boshlovchi sifatida kirish" : liveRoom ? "O‘yinga qo‘shilish" : "Kutish xonasiga kirish"}
         </button>
-      )}
-      {staff && openRoom && onEndLive && (
-        <button type="button" className="qz-ghost qz-start" onClick={() => onEndLive(openRoom.id)}>
-          <Square size={18} /> Jonlini to‘xtatish
-        </button>
-      )}
-      {upcoming && !openRoom && (onStartNow ? (
+      ) : upcoming ? (onStartNow ? (
         <button type="button" className="qz-gold qz-start" onClick={() => onStartNow(upcoming.id)}>
           <Play size={18} /> Hozir boshlash
         </button>
@@ -607,25 +604,41 @@ export function QuizIntro({
         <button type="button" className="qz-gold qz-start" disabled>
           <Clock size={18} /> Boshlanish vaqti kutilmoqda
         </button>
-      ))}
-      {/* Qayta ochish faqat xona yopiq bo'lganda: o'yin ketayotganda bosilsa, jonli holat buzilardi. */}
-      {staff && latest && !upcoming && !openRoom && onStartNow && (
-        <button type="button" className="qz-ghost qz-start" onClick={() => onStartNow(latest.id)}>
-          <Radio size={18} /> Qayta boshlash
+      )) : soloAllowed ? (
+        <button type="button" className="qz-gold qz-start" onClick={onStart}>
+          <Play size={18} /> Boshlash
         </button>
+      ) : null}
+
+      {soloLocked && (
+        <p className="qz-solo-lock">
+          <Lock size={15} aria-hidden="true" />
+          {soloLocked.opensAt && Date.parse(soloLocked.opensAt) > now
+            ? <>Yakka yechish <b>{uzDateTimeTashkent(Date.parse(soloLocked.opensAt))}</b> dan yoki jamoaviy viktorinadan keyin ochiladi.</>
+            : <>Yakka yechish jamoaviy viktorina o‘tgach ochiladi.</>}
+        </p>
       )}
-      {staff && onEdit && (
-        <button type="button" className="qz-ghost qz-start" onClick={onEdit}>
-          <Pencil size={18} /> Tuzatish
-        </button>
-      )}
-      {onResults && (
-        <button type="button" className="qz-ghost qz-start" onClick={onResults}>
-          <ListChecks size={18} /> Natijalar
-        </button>
-      )}
-      {soloButton}
-      {!soloAllowed && !shown && <p className="qz-stage-sub">Jonli vaqt hali belgilanmagan.</p>}
+      {!soloAllowed && !soloLocked && !shown && <p className="qz-stage-sub">Jonli vaqt hali belgilanmagan.</p>}
+
+      {/* Qo'shimcha amallar — yonma-yon ixcham tugmalar. */}
+      {(() => {
+        const actions = [
+          staff && openRoom && onEndLive && { key: "end", icon: <Square size={18} />, label: "To‘xtatish", onClick: () => onEndLive(openRoom.id) },
+          // Qayta ochish faqat xona yopiq bo'lganda: o'yin ketayotganda bosilsa, jonli holat buzilardi.
+          staff && latest && !upcoming && !openRoom && onStartNow && { key: "restart", icon: <RotateCcw size={18} />, label: "Qayta boshlash", onClick: () => onStartNow(latest.id) },
+          staff && onEdit && { key: "edit", icon: <Pencil size={18} />, label: "Tuzatish", onClick: onEdit },
+          onResults && { key: "results", icon: <ListChecks size={18} />, label: "Natijalar", onClick: onResults },
+        ].filter((a): a is { key: string; icon: React.JSX.Element; label: string; onClick: () => void } => Boolean(a));
+        return actions.length > 0 && (
+          <div className="qz-actions" style={{ gridTemplateColumns: `repeat(${actions.length}, minmax(0, 1fr))` }}>
+            {actions.map((a) => (
+              <button key={a.key} type="button" className="qz-action" onClick={a.onClick}>
+                {a.icon}<span>{a.label}</span>
+              </button>
+            ))}
+          </div>
+        );
+      })()}
     </section>
   );
 }

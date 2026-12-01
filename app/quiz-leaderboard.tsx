@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { ChevronDown, Trophy } from "lucide-react";
 import { absoluteUrl } from "@/lib/api/config";
 import { QUIZZES_CHANGED, fetchQuizLeaderboard } from "@/lib/api/quiz-client";
-import type { QuizLeaderboard, QuizLeaderboardPeriod, QuizLeaderboardRow } from "@/shared/contract";
+import type { QuizLeaderboard, QuizLeaderboardPeriod, QuizLeaderboardRow, QuizResultMode } from "@/shared/contract";
 
 /** Natija saqlanganda (mustaqil yoki jonli) reyting o'zi yangilanadi. */
 export const QUIZ_RESULT_SAVED = "bir-quiz-result-saved";
@@ -13,6 +13,10 @@ export const notifyQuizResultSaved = () => window.dispatchEvent(new Event(QUIZ_R
 const PERIODS: { id: QuizLeaderboardPeriod; label: string }[] = [
   { id: "week", label: "7 kun" },
   { id: "all", label: "Umumiy" },
+];
+const MODES: { id: QuizResultMode; label: string }[] = [
+  { id: "team", label: "Jamoaviy" },
+  { id: "solo", label: "Yakka" },
 ];
 const COLLAPSED = 10;
 const points = new Intl.NumberFormat("ru-RU");
@@ -65,15 +69,16 @@ function Row({ row, me }: { row: QuizLeaderboardRow; me: boolean }) {
  */
 export function QuizLeaderboardPanel() {
   const [period, setPeriod] = useState<QuizLeaderboardPeriod>("week");
+  const [mode, setMode] = useState<QuizResultMode>("team");
   const [data, setData] = useState<QuizLeaderboard | null>(null);
   const [error, setError] = useState(false);
   const [expanded, setExpanded] = useState(false);
 
   const load = useCallback(() => {
-    fetchQuizLeaderboard(period)
+    fetchQuizLeaderboard(period, mode)
       .then((next) => { setData(next); setError(false); })
       .catch(() => setError(true));
-  }, [period]);
+  }, [period, mode]);
 
   useEffect(() => {
     load();
@@ -85,8 +90,9 @@ export function QuizLeaderboardPanel() {
     };
   }, [load]);
 
-  const rows = data?.period === period ? data.rows : [];
-  const me = data?.period === period ? data.me : null;
+  const current = data?.period === period && data.mode === mode;
+  const rows = current ? data.rows : [];
+  const me = current ? data.me : null;
   const rest = rows.slice(3);
   const shown = expanded ? rest : rest.slice(0, COLLAPSED);
   const meVisible = Boolean(me && (me.rank <= 3 || shown.some((row) => row.userId === me.userId)));
@@ -95,6 +101,15 @@ export function QuizLeaderboardPanel() {
     <section className="qb" aria-labelledby="qb-title">
       <div className="qb-head">
         <h2 id="qb-title"><Trophy size={20} aria-hidden="true" /> Bilimdonlar reytingi</h2>
+      </div>
+      <div className="qb-filters">
+        <div className="qb-tabs" role="tablist" aria-label="Natija turi">
+          {MODES.map((m) => (
+            <button key={m.id} type="button" role="tab" aria-selected={mode === m.id} onClick={() => { setMode(m.id); setExpanded(false); }}>
+              {m.label}
+            </button>
+          ))}
+        </div>
         <div className="qb-tabs" role="tablist" aria-label="Davr">
           {PERIODS.map((p) => (
             <button key={p.id} type="button" role="tab" aria-selected={period === p.id} onClick={() => { setPeriod(p.id); setExpanded(false); }}>
@@ -103,12 +118,12 @@ export function QuizLeaderboardPanel() {
           ))}
         </div>
       </div>
-      <p className="qb-note">Har bir viktorinadagi eng yaxshi natijangiz qo‘shiladi. Qayta yechish faqat natijani yaxshilasa hisobga olinadi.</p>
+      <p className="qb-note">Har bir viktorinadagi birinchi natijangiz hisoblanadi, qayta yechish uni o‘zgartirmaydi. Jamoaviy va yakka natijalar alohida.</p>
 
       {error && <p className="qb-empty" role="alert">Reytingni yuklab bo‘lmadi. Internetni tekshiring.</p>}
       {!error && !data && <p className="qb-empty" role="status">Yuklanmoqda…</p>}
-      {!error && data?.period === period && rows.length === 0 && (
-        <p className="qb-empty">{period === "week" ? "Bu hafta hali hech kim viktorina yechmadi." : "Hali natija yo‘q."} Birinchi bo‘ling!</p>
+      {!error && current && rows.length === 0 && (
+        <p className="qb-empty">{period === "week" ? "Bu hafta hali natija yo‘q." : "Hali natija yo‘q."} {mode === "team" ? "Jonli viktorinaga qo‘shiling!" : "Birinchi bo‘ling!"}</p>
       )}
 
       {rows.length > 0 && <Podium rows={rows.slice(0, 3)} meId={me?.userId ?? null} />}
@@ -127,7 +142,7 @@ export function QuizLeaderboardPanel() {
           <Row row={me} me />
         </ol>
       )}
-      {data?.period === period && rows.length > 0 && !me && (
+      {current && rows.length > 0 && !me && (
         <p className="qb-hint">Viktorina yeching — natijangiz reytingda ko‘rinadi. Saqlanishi uchun hisobingizga kiring.</p>
       )}
     </section>

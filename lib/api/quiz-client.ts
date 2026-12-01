@@ -2,7 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import type { Quiz, QuizInput, QuizJoin, QuizLeaderboard, QuizLeaderboardPeriod, QuizResultsHistory } from "@/shared/contract";
+import type { Quiz, QuizInput, QuizJoin, QuizLeaderboard, QuizLeaderboardPeriod, QuizResultMode, QuizResultsHistory } from "@/shared/contract";
 import { API_PREFIX } from "./config";
 
 type Envelope<T> = { data?: T; error?: { message?: string; fields?: Record<string, string[]> } };
@@ -66,6 +66,6 @@ export const saveQuizResult = (input: { quizId: string; sessionId: string | null
 export const uploadQuizImage = (file: Blob) =>
   call<{ url: string }>("/quiz-media", { method: "POST", headers: { "Content-Type": file.type }, body: file }).then((d) => d.url);
 
-/** Umumiy reyting (har viktorinadagi eng yaxshi ballar yig'indisi). */
-export const fetchQuizLeaderboard = (period: QuizLeaderboardPeriod) =>
-  call<QuizLeaderboard>(`/quizzes/leaderboard?period=${period}`);
+/** Reyting: har viktorinadagi birinchi natija; jamoaviy va yakka alohida. */
+export const fetchQuizLeaderboard = (period: QuizLeaderboardPeriod, mode: QuizResultMode) =>
+  call<QuizLeaderboard>(`/quizzes/leaderboard?period=${period}&mode=${mode}`);

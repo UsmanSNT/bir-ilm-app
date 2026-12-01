@@ -52,7 +52,8 @@ const newId = (prefix: string) =>
 
 /** Server tomonida savol va to'g'ri javoblar (mijozga yuborilmaydi). */
 export async function loadQuestions(db: Database, quizId: string): Promise<{ title: string; timeSeconds: number; questions: GameQuestion[] }> {
-  const quiz = await getQuiz(db, quizId, false);
+  // Savollar serverning o'zida ishlatiladi: har doim to'liq ro'yxat (foydalanuvchiga yopiqligidan qat'i nazar).
+  const quiz = await getQuiz(db, quizId, true);
   return { title: quiz.title, timeSeconds: quiz.timeSeconds, questions: quiz.questions.map((q) => ({ prompt: q.prompt, choices: q.choices, answer: q.answer })) };
 }
 

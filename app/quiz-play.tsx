@@ -174,12 +174,13 @@ export default function QuizPlay({
         cover={cover}
         title={quiz.title}
         author={quiz.author}
-        questions={quiz.questions.length}
+        questions={quiz.questionCount ?? quiz.questions.length}
         minutes={quiz.minutes}
         best={best}
         live={live}
         sessions={live ? [] : quiz.sessions ?? []}
-        soloAllowed={live || quiz.playMode !== "group"}
+        soloAllowed={quiz.soloOpen === true && quiz.questions.length > 0}
+        soloLocked={quiz.playMode === "group_solo" && !quiz.soloOpen ? { opensAt: quiz.soloOpensAt ?? null } : undefined}
         staff={staff}
         onJoinLive={onJoinLive}
         onShare={onShare}

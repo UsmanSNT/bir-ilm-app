@@ -634,6 +634,8 @@ export const quizzes = sqliteTable("quizzes", {
   timeSeconds: integer("time_seconds").notNull().default(20),
   /** `group` — faqat jamoaviy (xona kodi); `group_solo` — jamoaviy va yakka (havola). */
   playMode: text("play_mode", { enum: ["group", "group_solo"] }).notNull().default("group"),
+  /** Yakka yechish ochiladigan vaqt (ISO); null — jamoaviy o'yin o'tgach. */
+  soloOpensAt: text("solo_opens_at"),
   createdBy: text("created_by").notNull(),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),

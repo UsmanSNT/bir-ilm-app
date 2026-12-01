@@ -337,6 +337,13 @@
       "when": 1796114162910,
       "tag": "0047_quiz_session_live",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "6",
+      "when": 1796116166506,
+      "tag": "0048_quiz_solo_opens",
+      "breakpoints": true
     }
   ]
 }

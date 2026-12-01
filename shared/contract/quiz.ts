@@ -76,6 +76,11 @@ export const quizInputSchema = z.object({
   timeSeconds: z.number().int().refine((v) => (QUIZ_TIME_OPTIONS as readonly number[]).includes(v), "Vaqtni ro‘yxatdan tanlang.").default(20),
   /** Kim o'ynaydi: faqat jamoaviy, yoki jamoaviy va yakka. */
   playMode: z.enum(QUIZ_PLAY_MODES).default("group"),
+  /**
+   * Yakka yechish ochiladigan vaqt (ixtiyoriy, faqat «Jamoaviy va yakka»). Bo'sh bo'lsa — jamoaviy o'yin
+   * o'tgach ochiladi. Shaffoflik uchun: jamoaviy bellashuvdan oldin javoblar tarqalmasin.
+   */
+  soloOpensAt: z.string().datetime({ message: "Sana va vaqtni tanlang." }).nullable().default(null),
   questions: z.array(quizQuestionSchema).min(1, "Kamida bitta savol kerak.").max(QUIZ_LIMITS.maxQuestions, `${QUIZ_LIMITS.maxQuestions} tadan ko'p savol bo'lmasin.`),
 });
 export type QuizInput = z.infer<typeof quizInputSchema>;
@@ -129,7 +134,7 @@ export function isQuizSessionLive(
   return quizSessionStatus(session.startsAt, now, session.endedAt ?? null) === "open";
 }
 
-/** Umumiy reyting: har bir foydalanuvchining har bir viktorinadagi eng yaxshi bali yig'indisi. */
+/** Umumiy reyting: har bir foydalanuvchining har bir viktorinadagi BIRINCHI natijasi yig'indisi (jamoaviy va yakka alohida). */
 export const QUIZ_LEADERBOARD_PERIODS = ["week", "all"] as const;
 export type QuizLeaderboardPeriod = (typeof QUIZ_LEADERBOARD_PERIODS)[number];
 export type QuizLeaderboardRow = {
@@ -137,14 +142,14 @@ export type QuizLeaderboardRow = {
   userId: string;
   name: string;
   avatarUrl: string | null;
-  /** Har viktorinadagi eng yaxshi ballar yig'indisi. */
+  /** Har viktorinadagi birinchi natija ballari yig'indisi. */
   score: number;
   /** Nechta viktorinada qatnashgan. */
   quizzes: number;
-  /** Jami to'g'ri javoblar (eng yaxshi urinishlar bo'yicha). */
+  /** Jami to'g'ri javoblar (birinchi urinishlar bo'yicha). */
   correct: number;
 };
-export type QuizLeaderboard = { period: QuizLeaderboardPeriod; rows: QuizLeaderboardRow[]; me: QuizLeaderboardRow | null };
+export type QuizLeaderboard = { period: QuizLeaderboardPeriod; mode: "team" | "solo"; rows: QuizLeaderboardRow[]; me: QuizLeaderboardRow | null };
 
 export type QuizRankRow = { rank: number; userId: string; name: string; score: number; correct: number; total: number };
 export type QuizSessionResults = { sessionId: string; startsAt: string; participants: number; rows: QuizRankRow[] };
@@ -175,7 +180,17 @@ export type Quiz = {
   playMode: QuizPlayMode;
   /** Taxminiy vaqt (daqiqa): savol soniga qarab. */
   minutes: number;
+  /** Savollar soni (savollar yopiq bo'lsa ham ma'lum). */
+  questionCount: number;
+  /**
+   * Savollar va javoblar. Yakka yechish ochilmaguncha oddiy foydalanuvchiga BO'SH keladi
+   * (jonli o'yin savollarni serverdan oladi); admin/moderatorga har doim to'liq.
+   */
   questions: QuizQuestionInput[];
+  /** Admin belgilagan yakka yechish vaqti; `null` — jamoaviy o'yindan keyin. */
+  soloOpensAt: string | null;
+  /** Hozir yakka (mustaqil) yechish mumkinmi. */
+  soloOpen: boolean;
   /** Jonli o'tkazish vaqtlari (boshlanish bo'yicha tartiblangan). */
   sessions: QuizSession[];
   /** Joriy foydalanuvchi shu viktorinani boshqara oladimi (admin — hammasi; moderator — o'zinikini). Ro'yxatda qo'yiladi. */
@@ -185,3 +200,24 @@ export type Quiz = {
 
 export const quizMinutes = (questionCount: number) => Math.max(1, Math.round(questionCount / 2));
 
+
+/**
+ * Yakka yechish ochiqmi. Faqat «Jamoaviy va yakka» viktorinada; ochiladi, agar:
+ *  - jamoaviy o'yin bo'lib o'tgan bo'lsa (tugagan, to'xtatilgan yoki kirish oynasi yopilgan), yoki
+ *  - admin belgilagan vaqt kelgan bo'lsa, yoki
+ *  - jonli vaqt ham, sana ham belgilanmagan bo'lsa (sof yakka viktorina).
+ */
+export function quizSoloOpen(
+  quiz: { playMode: QuizPlayMode; soloOpensAt: string | null; sessions: Array<{ startsAt: string; endedAt?: string | null; finishedAt?: string | null }> },
+  now = Date.now(),
+): boolean {
+  if (quiz.playMode !== "group_solo") return false;
+  const teamDone = quiz.sessions.some((s) => Boolean(s.finishedAt) || quizSessionStatus(s.startsAt, now, s.endedAt ?? null) === "closed");
+  if (teamDone) return true;
+  if (quiz.soloOpensAt) return now >= Date.parse(quiz.soloOpensAt);
+  return quiz.sessions.length === 0;
+}
+
+/** Natija turi: jamoaviy (jonli o'yin) va yakka alohida hisoblanadi. */
+export const QUIZ_RESULT_MODES = ["team", "solo"] as const;
+export type QuizResultMode = (typeof QUIZ_RESULT_MODES)[number];

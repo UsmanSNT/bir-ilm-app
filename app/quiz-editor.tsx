@@ -11,7 +11,8 @@ import DateTimeField, { formatWhen } from "./datetime-field";
 import { localInput } from "./talk-format";
 
 type Question = { key: string; prompt: string; choices: string[]; answer: number };
-type Form = { title: string; bookId: string; image: string | null; timeSeconds: number; playMode: QuizPlayMode; questions: Question[] };
+/** `soloOpensAt` — mahalliy `YYYY-MM-DDTHH:mm` (bo'sh — jamoaviy o'yindan keyin ochiladi). */
+type Form = { title: string; bookId: string; image: string | null; timeSeconds: number; playMode: QuizPlayMode; soloOpensAt: string; questions: Question[] };
 
 const PLAY_MODE_LABEL: Record<QuizPlayMode, string> = { group: "Faqat jamoaviy", group_solo: "Jamoaviy va yakka" };
 
@@ -25,6 +26,7 @@ function formFrom(quiz: Quiz | null, bookId: string | null | undefined): Form {
     image: quiz?.image ?? null,
     timeSeconds: quiz?.timeSeconds ?? 20,
     playMode: quiz?.playMode ?? "group",
+    soloOpensAt: quiz?.soloOpensAt ? localInput(new Date(quiz.soloOpensAt)) : "",
     questions: quiz ? quiz.questions.map((q) => ({ key: crypto.randomUUID(), prompt: q.prompt, choices: [...q.choices], answer: q.answer })) : [blank()],
   };
 }
@@ -35,6 +37,7 @@ const toDraft = (form: Form): QuizDraft => ({
   image: form.image,
   timeSeconds: form.timeSeconds,
   playMode: form.playMode,
+  soloOpensAt: form.soloOpensAt,
   questions: form.questions.map(({ prompt, choices, answer }) => ({ prompt, choices, answer })),
 });
 
@@ -45,6 +48,7 @@ function formFromDraft(draft: QuizDraft): Form {
     image: draft.image,
     timeSeconds: draft.timeSeconds ?? 20,
     playMode: draft.playMode ?? "group",
+    soloOpensAt: draft.soloOpensAt ?? "",
     questions: draft.questions.length
       ? draft.questions.map((q) => ({ key: crypto.randomUUID(), prompt: String(q.prompt ?? ""), choices: [...q.choices], answer: q.answer }))
       : [blank()],
@@ -171,6 +175,7 @@ export default function QuizEditor({ quiz, bookId, onClose }: { quiz: Quiz | nul
       image: form.image,
       timeSeconds: form.timeSeconds,
       playMode: form.playMode,
+      soloOpensAt: form.playMode === "group_solo" && form.soloOpensAt ? new Date(form.soloOpensAt).toISOString() : null,
       questions: form.questions.map((q) => ({ prompt: q.prompt.trim(), choices: q.choices.map((c) => c.trim()), answer: q.answer })),
     };
     try {
@@ -259,6 +264,14 @@ export default function QuizEditor({ quiz, bookId, onClose }: { quiz: Quiz | nul
             {QUIZ_PLAY_MODES.map((mode) => <option key={mode} value={mode}>{PLAY_MODE_LABEL[mode]}</option>)}
           </select>
         </label>
+        {form.playMode === "group_solo" && (
+          <div className="qe-field qe-solo-open">
+            <span>Yakka yechish ochiladigan vaqt</span>
+            <DateTimeField label="Yakka yechish vaqti" value={form.soloOpensAt} disabled={busy} onChange={(when) => update((f) => ({ ...f, soloOpensAt: when }))} placeholder="Jamoaviy o‘yindan keyin (avtomatik)" />
+            {form.soloOpensAt && <button type="button" className="qe-solo-clear" disabled={busy} onClick={() => update((f) => ({ ...f, soloOpensAt: "" }))}>Vaqtni olib tashlash</button>}
+            <small>Shaffoflik uchun yakka yechish jamoaviy viktorina o‘tgach ochiladi. Vaqt belgilansa — shu vaqtda (qaysi biri oldin kelsa).</small>
+          </div>
+        )}
         <label className="qe-field">
           <span>Har bir savolga javob vaqti</span>
           <select aria-label="Javob vaqti" value={form.timeSeconds} disabled={busy} onChange={(e) => update((f) => ({ ...f, timeSeconds: Number(e.target.value) }))}>

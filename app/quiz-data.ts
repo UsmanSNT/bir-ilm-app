@@ -29,6 +29,12 @@ export type Quiz = {
   sessions?: QuizSessionRef[];
   /** Joriy foydalanuvchi shu viktorinani boshqara oladi (admin, yoki o'zi yaratgan moderator). */
   canManage?: boolean;
+  /** Savollar soni (savollar yopiq bo'lsa ham). */
+  questionCount?: number;
+  /** Yakka yechish hozir ochiqmi (server hisoblaydi). */
+  soloOpen?: boolean;
+  /** Admin belgilagan yakka ochilish vaqti (ISO) yoki null. */
+  soloOpensAt?: string | null;
   questions: QuizQuestion[];
 };
 

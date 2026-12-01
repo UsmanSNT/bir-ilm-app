@@ -127,7 +127,17 @@ try {
   const seen = (await call(quizzes.GET, "/api/v1/quizzes", { cookie: g0.cookie })).payload.data.items;
   const mine = seen.find((x) => x.id === made.id);
   assert.ok(mine);
-  assert.deepEqual(mine.questions[1], { prompt: "Odat halqasi necha bosqich?", choices: ["2", "3", "4"], answer: 2 });
+  // Shaffoflik: faqat jamoaviy viktorinaning savollari (va javoblari) oddiy foydalanuvchiga yuborilmaydi.
+  assert.equal(mine.questionCount, 2, "Savollar soni ma'lum");
+  assert.deepEqual(mine.questions, [], "Savollar va javoblar yopiq");
+  assert.equal(mine.soloOpen, false);
+  const adminView = (await call(quizzes.GET, "/api/v1/quizzes", { cookie: admin.cookie })).payload.data.items.find((x) => x.id === made.id);
+  assert.deepEqual(adminView.questions[1], { prompt: "Odat halqasi necha bosqich?", choices: ["2", "3", "4"], answer: 2 }, "Boshqaruvchi savollarni ko'radi");
+  // Jonli vaqtsiz «Jamoaviy va yakka» — sof yakka: savollar ochiq.
+  const soloQuiz = (await call(quizzes.POST, "/api/v1/quizzes", { method: "POST", cookie: admin.cookie, body: { ...valid, title: "Yakka", playMode: "group_solo" }, expect: 201 })).payload.data;
+  const soloSeen = (await call(quizzes.GET, "/api/v1/quizzes", { cookie: g0.cookie })).payload.data.items.find((x) => x.id === soloQuiz.id);
+  assert.equal(soloSeen.soloOpen, true);
+  assert.equal(soloSeen.questions.length, 2, "Yakka ochiq — savollar keladi");
 
   // Kitobga bog'lash
   const bookId = `quiz-book-${suffix}`;
@@ -209,19 +219,37 @@ try {
   assert.equal((await call(joinRoute.POST, "/api/v1/quizzes/join", { method: "POST", body: { code: s2.code } })).payload.data.status, "upcoming");
   await call(joinRoute.POST, "/api/v1/quizzes/join", { method: "POST", body: { code: "000000" }, expect: 404 });
   await call(joinRoute.POST, "/api/v1/quizzes/join", { method: "POST", body: { code: "12ab" }, expect: 422 });
-  // Natija: faqat kirganlar; ishtirokchilar soni
+  // Natija: faqat kirganlar; yakka natija faqat yakka ochiq bo'lsa qabul qilinadi.
   await call(resultsRoute.POST, "/api/v1/quizzes/results", { method: "POST", cookie: g0.cookie, body: { quizId: made.id, sessionId: s1.id, correct: 2, total: 3 }, expect: 401 });
   await call(resultsRoute.POST, "/api/v1/quizzes/results", { method: "POST", cookie: user.cookie, body: { quizId: made.id, sessionId: s1.id, correct: 4, total: 3 }, expect: 422 });
-  const saved = (await call(resultsRoute.POST, "/api/v1/quizzes/results", { method: "POST", cookie: user.cookie, body: { quizId: made.id, sessionId: s1.id, correct: 2, total: 3 }, expect: 201 })).payload.data;
+  await call(resultsRoute.POST, "/api/v1/quizzes/results", { method: "POST", cookie: user.cookie, body: { quizId: made.id, sessionId: s1.id, correct: 2, total: 3 }, expect: 403 }); // faqat jamoaviy
+  const saved = (await call(resultsRoute.POST, "/api/v1/quizzes/results", { method: "POST", cookie: user.cookie, body: { quizId: soloQuiz.id, sessionId: s1.id, correct: 2, total: 3 }, expect: 201 })).payload.data;
   assert.equal(saved.score, 1000, "Ball yuborilmasa (eski ilova) 2 ta to'g'ri javobning eng kami: 2 × 500");
-  const post = (b, expect = 201) => call(resultsRoute.POST, "/api/v1/quizzes/results", { method: "POST", cookie: user.cookie, body: { quizId: made.id, sessionId: s1.id, total: 3, ...b }, expect });
+  const post = (b, expect = 201) => call(resultsRoute.POST, "/api/v1/quizzes/results", { method: "POST", cookie: user.cookie, body: { quizId: soloQuiz.id, sessionId: null, total: 3, ...b }, expect });
   assert.equal((await post({ correct: 2, score: 1700 })).payload.data.score, 1700, "Mijoz balli imkoniyat oralig'ida bo'lsa, o'zgarmaydi");
   assert.equal((await post({ correct: 2, score: 60000 })).payload.data.score, 2050, "Oralig'idan oshgan ball eng ko'p mumkin bo'lganiga tushiriladi (1000 + 1050)");
   assert.equal((await post({ correct: 2, score: 10 })).payload.data.score, 1000, "Juda kam ball ham eng kamiga ko'tariladi");
   assert.equal((await post({ correct: 0, score: 900 })).payload.data.score, 0, "To'g'ri javobsiz ball 0");
   await post({ correct: 2, score: -5 }, 422);
   await post({ correct: 2, score: 1.5 }, 422);
-  await call(resultsRoute.POST, "/api/v1/quizzes/results", { method: "POST", cookie: user.cookie, body: { quizId: made.id, sessionId: s1.id, correct: 3, total: 3 }, expect: 201 }); // qayta o'ynadi
+  assert.equal(sqlite.prepare("SELECT count(*) AS n FROM quiz_results WHERE quiz_id=? AND session_id IS NOT NULL").get(soloQuiz.id).n, 0, "Mijoz yuborgan natija har doim yakka (sessionId e'tiborsiz)");
+  // Kelajakda jonli vaqti bor «Jamoaviy va yakka» — yakka yopiq; admin vaqt belgilasa ochiladi.
+  const locked = (await call(quizzes.POST, "/api/v1/quizzes", { method: "POST", cookie: admin.cookie, body: { ...valid, title: "Yopiq yakka", playMode: "group_solo" }, expect: 201 })).payload.data;
+  await call(sessionsRoute.POST, `/api/v1/quizzes/${locked.id}/sessions`, { method: "POST", cookie: admin.cookie, params: { id: locked.id }, body: { startsAt: new Date(Date.now() + 2 * 86400_000).toISOString() }, expect: 201 });
+  const lockedSeen = (await call(quizzes.GET, "/api/v1/quizzes", { cookie: user.cookie })).payload.data.items.find((x) => x.id === locked.id);
+  assert.equal(lockedSeen.soloOpen, false, "Jamoaviy o'yin hali bo'lmagan");
+  assert.deepEqual(lockedSeen.questions, [], "Savollar yopiq");
+  await call(resultsRoute.POST, "/api/v1/quizzes/results", { method: "POST", cookie: user.cookie, body: { quizId: locked.id, correct: 1, total: 2 }, expect: 403 });
+  await call(quiz.PUT, `/api/v1/quizzes/${locked.id}`, { method: "PUT", cookie: admin.cookie, params: { id: locked.id }, body: { ...valid, title: "Yopiq yakka", playMode: "group_solo", soloOpensAt: new Date(Date.now() - 60_000).toISOString() } });
+  const opened = (await call(quizzes.GET, "/api/v1/quizzes", { cookie: user.cookie })).payload.data.items.find((x) => x.id === locked.id);
+  assert.equal(opened.soloOpen, true, "Admin belgilagan vaqt keldi — yakka ochiq");
+  assert.equal(opened.questions.length, 2);
+  await call(resultsRoute.POST, "/api/v1/quizzes/results", { method: "POST", cookie: user.cookie, body: { quizId: locked.id, correct: 1, total: 2 }, expect: 201 });
+  console.log("PASS: Yakka natija: yopiq bo'lsa rad etiladi, sessionId e'tiborsiz (yakka), admin vaqti kelganda ochiladi; savollar yopiqligida yuborilmaydi.");
+  // Jamoaviy natijalarni jonli o'yin serveri yozadi (bu yerda bazaga to'g'ridan-to'g'ri): birinchisi hisoblanadi.
+  const teamRow = sqlite.prepare("INSERT INTO quiz_results (id, quiz_id, session_id, user_id, correct, total, score, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
+  teamRow.run(`qr_t1_${suffix}`, made.id, s1.id, user.userId, 1, 2, 1200, "2026-01-01 10:00:00");
+  teamRow.run(`qr_t2_${suffix}`, made.id, s1.id, user.userId, 2, 2, 2400, "2026-01-01 11:00:00");
   const counted = (await call(quizzes.GET, "/api/v1/quizzes", { cookie: admin.cookie })).payload.data.items.find((x) => x.id === made.id);
   assert.equal(counted.sessions[0].participants, 1, "Bir foydalanuvchi ikki marta o'ynasa ham bitta ishtirokchi");
   // O'chirish
@@ -229,21 +257,22 @@ try {
   const afterDrop = (await call(sessionRoute.DELETE, `/api/v1/quizzes/${made.id}/sessions/${s2.id}`, { method: "DELETE", cookie: admin.cookie, params: { id: made.id, sid: s2.id } })).payload.data;
   assert.equal(afterDrop.sessions.length, 1);
   await call(joinRoute.POST, "/api/v1/quizzes/join", { method: "POST", body: { code: s2.code }, expect: 404 });
-  console.log("PASS: Jonli vaqtlar: har birining o'z kodi, kod faqat adminga ko'rinadi, kod bo'yicha kirish holatlari, natija va ishtirokchilar soni, o'chirish.");
-  // Natijalar tarixi: faqat kirganlarga; sessiya bo'yicha har bir foydalanuvchi bitta qator (eng yaxshi ball).
+  console.log("PASS: Jonli vaqtlar: har birining o'z kodi, kod faqat adminga ko'rinadi, kod bo'yicha kirish holatlari, ishtirokchilar soni, o'chirish.");
+  // Natijalar tarixi: faqat kirganlarga; har bir foydalanuvchining BIRINCHI natijasi; jamoaviy va yakka alohida.
   const historyRoute = await load("app/api/v1/quizzes/[id]/results/route.ts");
   await call(historyRoute.GET, `/api/v1/quizzes/${made.id}/results`, { params: { id: made.id }, expect: 401 });
   const history = (await call(historyRoute.GET, `/api/v1/quizzes/${made.id}/results`, { cookie: user.cookie, params: { id: made.id } })).payload.data;
   assert.equal(history.sessions.length, 1, "Faqat o'chirilmagan sessiya ko'rinadi");
   const [only] = history.sessions;
   assert.equal(only.sessionId, s1.id);
-  assert.equal(only.participants, 1, "Bir foydalanuvchi ko'p marta o'ynasa ham bitta ishtirokchi");
+  assert.equal(only.participants, 1);
   assert.equal(only.rows.length, 1, "Qayta o'ynash alohida qator bo'lmaydi");
-  assert.equal(only.rows[0].rank, 1);
-  const best = sqlite.prepare("SELECT max(score) AS s FROM quiz_results WHERE quiz_id=? AND session_id=? AND user_id=?").get(made.id, s1.id, user.userId).s;
-  assert.equal(only.rows[0].score, best, "Eng yaxshi urinish olinadi");
-  assert.deepEqual(history.solo.map((r) => r.userId), [], "Mustaqil natija yo'q (hammasi jonli sessiyada)");
-  console.log("PASS: Natijalar tarixi: faqat kirganlarga, sessiya bo'yicha bitta qator (eng yaxshi ball).");
+  assert.equal(only.rows[0].score, 1200, "Birinchi natija hisoblanadi (keyingi 2400 emas)");
+  assert.deepEqual(history.solo, [], "Jamoaviy viktorinada yakka natija yo'q");
+  const soloHistory = (await call(historyRoute.GET, `/api/v1/quizzes/${soloQuiz.id}/results`, { cookie: user.cookie, params: { id: soloQuiz.id } })).payload.data;
+  assert.deepEqual(soloHistory.sessions, [], "Yakka natijalar sessiyalarga aralashmaydi");
+  assert.equal(soloHistory.solo[0].score, 1000, "Yakkada ham birinchi urinish (1000) qoladi");
+  console.log("PASS: Natijalar tarixi: faqat kirganlarga, birinchi natija hisoblanadi, jamoaviy va yakka alohida.");
 
 
   // O'chirish

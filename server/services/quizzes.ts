@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
 import { ApiException, badRequest, forbidden, notFound } from "@/server/http/errors";
-import { quizMinutes, quizScoreBounds, quizSessionStatus, type Quiz, type UserRole, type QuizInput, type QuizJoin, type QuizRankRow, type QuizResultInput, type QuizResultsHistory, type QuizSession } from "@/shared/contract";
+import { quizMinutes, quizScoreBounds, quizSessionStatus, quizSoloOpen, type Quiz, type UserRole, type QuizInput, type QuizJoin, type QuizRankRow, type QuizResultInput, type QuizResultsHistory, type QuizSession } from "@/shared/contract";
 import { removeQuizImage } from "./quiz-media";
 import { getUserRole } from "./roles";
 
@@ -57,11 +57,31 @@ async function withQuestions(db: Database, rows: Array<typeof quizzes.$inferSele
     .from(quizQuestions)
     .where(inArray(quizQuestions.quizId, rows.map((r) => r.id)))
     .orderBy(asc(quizQuestions.quizId), asc(quizQuestions.position));
+  const now = Date.now();
   return rows.map((row) => {
     const own = questions
       .filter((q) => q.quizId === row.id)
       .map((q) => ({ prompt: q.prompt, choices: parseChoices(q.choices), answer: q.answer }));
-    return { id: row.id, title: row.title, bookId: row.bookId, image: row.image ?? null, timeSeconds: row.timeSeconds, playMode: row.playMode, minutes: quizMinutes(own.length), questions: own, sessions: sessions.get(row.id) ?? [], updatedAt: row.updatedAt };
+    const quizSessionsOf = sessions.get(row.id) ?? [];
+    const soloOpensAt = row.soloOpensAt ?? null;
+    const soloOpen = quizSoloOpen({ playMode: row.playMode, soloOpensAt, sessions: quizSessionsOf }, now);
+    return {
+      id: row.id,
+      title: row.title,
+      bookId: row.bookId,
+      image: row.image ?? null,
+      timeSeconds: row.timeSeconds,
+      playMode: row.playMode,
+      minutes: quizMinutes(own.length),
+      questionCount: own.length,
+      // Shaffoflik: yakka yechish ochilmaguncha savollar (va javoblar) oddiy foydalanuvchiga yuborilmaydi.
+      // Jonli o'yin savollarni serverda o'qiydi, shuning uchun bunga muhtoj emas.
+      questions: staff || soloOpen ? own : [],
+      soloOpensAt,
+      soloOpen,
+      sessions: quizSessionsOf,
+      updatedAt: row.updatedAt,
+    };
   });
 }
 
@@ -126,11 +146,16 @@ function questionRows(quizId: string, input: QuizInput) {
   }));
 }
 
+/** Yakka vaqt faqat «Jamoaviy va yakka» uchun ma'noli; ISO ko'rinishda saqlanadi. */
+function soloOpensOf(input: QuizInput): string | null {
+  return input.playMode === "group_solo" && input.soloOpensAt ? new Date(input.soloOpensAt).toISOString() : null;
+}
+
 export async function createQuiz(db: Database, userId: string, input: QuizInput): Promise<Quiz> {
   await checkBook(db, input.bookId);
   const id = newId("qz");
   await db.batch([
-    db.insert(quizzes).values({ id, bookId: input.bookId, title: input.title, image: input.image, timeSeconds: input.timeSeconds, playMode: input.playMode, createdBy: userId }),
+    db.insert(quizzes).values({ id, bookId: input.bookId, title: input.title, image: input.image, timeSeconds: input.timeSeconds, playMode: input.playMode, soloOpensAt: soloOpensOf(input), createdBy: userId }),
     db.insert(quizQuestions).values(questionRows(id, input)),
   ]);
   return getQuiz(db, id);
@@ -141,7 +166,7 @@ export async function updateQuiz(db: Database, id: string, input: QuizInput): Pr
   const before = await getQuiz(db, id);
   await checkBook(db, input.bookId);
   await db.batch([
-    db.update(quizzes).set({ bookId: input.bookId, title: input.title, image: input.image, timeSeconds: input.timeSeconds, playMode: input.playMode, updatedAt: new Date().toISOString() }).where(eq(quizzes.id, id)),
+    db.update(quizzes).set({ bookId: input.bookId, title: input.title, image: input.image, timeSeconds: input.timeSeconds, playMode: input.playMode, soloOpensAt: soloOpensOf(input), updatedAt: new Date().toISOString() }).where(eq(quizzes.id, id)),
     db.delete(quizQuestions).where(eq(quizQuestions.quizId, id)),
     db.insert(quizQuestions).values(questionRows(id, input)),
   ]);
@@ -238,9 +263,11 @@ export async function quizResultsHistory(db: Database, quizId: string, limit = 5
     .from(quizResults)
     .leftJoin(users, eq(users.id, quizResults.userId))
     .leftJoin(quizSessions, eq(quizSessions.id, quizResults.sessionId))
-    .where(eq(quizResults.quizId, quizId));
+    .where(eq(quizResults.quizId, quizId))
+    .orderBy(asc(quizResults.createdAt), asc(sql`${quizResults}.rowid`));
 
-  // Har bir foydalanuvchining eng yaxshi natijasi olinadi: qayta o'ynash ikki qator bo'lib chiqmaydi.
+  // Har bir foydalanuvchining BIRINCHI natijasi hisoblanadi (qayta yechish natijani o'zgartirmaydi).
+  // Jamoaviy (sessiya) va yakka natijalar alohida.
   type Entry = Omit<QuizRankRow, "rank">;
   const bySession = new Map<string, { startsAt: string; best: Map<string, Entry> }>();
   const soloBest = new Map<string, Entry>();
@@ -250,8 +277,7 @@ export async function quizResultsHistory(db: Database, quizId: string, limit = 5
       ? (bySession.get(row.sessionId) ?? { startsAt: row.startsAt ?? "", best: new Map<string, Entry>() }).best
       : soloBest;
     if (row.sessionId && !bySession.has(row.sessionId)) bySession.set(row.sessionId, { startsAt: row.startsAt ?? "", best: bestMap });
-    const prev = bestMap.get(row.userId);
-    if (!prev || entry.score > prev.score) bestMap.set(row.userId, entry);
+    if (!bestMap.has(row.userId)) bestMap.set(row.userId, entry);
   }
 
   const sessions = [...bySession.entries()]
@@ -276,14 +302,14 @@ export async function joinByCode(db: Database, code: string): Promise<QuizJoin> 
  * bilan olish mumkin bo'lgan oraliq»ga keltiradi; ball yuborilmasa (eski ilova) eng kami yoziladi.
  */
 export async function recordResult(db: Database, userId: string, input: QuizResultInput): Promise<{ score: number }> {
-  const quiz = await db.query.quizzes.findFirst({ where: eq(quizzes.id, input.quizId), columns: { id: true } });
-  if (!quiz) throw notFound("Viktorina topilmadi.");
-  if (input.sessionId) {
-    const session = await db.query.quizSessions.findFirst({ where: and(eq(quizSessions.id, input.sessionId), eq(quizSessions.quizId, input.quizId)), columns: { id: true } });
-    if (!session) throw notFound("Viktorina vaqti topilmadi.");
-  }
+  const row = await db.query.quizzes.findFirst({ where: eq(quizzes.id, input.quizId) });
+  if (!row) throw notFound("Viktorina topilmadi.");
+  const quiz = (await withQuestions(db, [row], true))[0];
+  // Yakka yechish yopiq bo'lsa natija qabul qilinmaydi (jamoaviy bellashuvdan oldin javoblar tarqalmasin).
+  if (!quiz.soloOpen) throw forbidden("Yakka yechish hali ochilmagan: jamoaviy viktorinadan keyin ochiladi.");
   const bounds = quizScoreBounds(input.correct);
   const score = Math.min(bounds.max, Math.max(bounds.min, input.score ?? bounds.min));
-  await db.insert(quizResults).values({ id: newId("qr"), quizId: input.quizId, sessionId: input.sessionId, userId, correct: input.correct, total: input.total, score });
+  // Jamoaviy natijalarni faqat jonli o'yin serveri yozadi: mijoz yuborgani har doim yakka natija.
+  await db.insert(quizResults).values({ id: newId("qr"), quizId: input.quizId, sessionId: null, userId, correct: input.correct, total: input.total, score });
   return { score };
 }

@@ -13,6 +13,7 @@ export type QuizDraft = {
   /** Qoralamalar eski versiyada bu maydonlarsiz saqlangan bo'lishi mumkin — ular ixtiyoriy. */
   timeSeconds?: number;
   playMode?: "group" | "group_solo";
+  soloOpensAt?: string;
   questions: QuizDraftQuestion[];
 };
 

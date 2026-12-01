@@ -334,6 +334,9 @@ export default function MobileScreens({
       timeSeconds: q.timeSeconds,
       sessions: q.sessions.map((session) => ({ id: session.id, startsAt: session.startsAt, endedAt: session.endedAt, startedAt: session.startedAt, finishedAt: session.finishedAt, code: session.code, participants: session.participants })),
       canManage: q.canManage,
+      questionCount: q.questionCount,
+      soloOpen: q.soloOpen,
+      soloOpensAt: q.soloOpensAt,
       questions: q.questions.map((qq) => ({ prompt: qq.prompt, choices: qq.choices.map((text, i) => ({ id: String(i), text })), answer: String(qq.answer) })),
     };
   }), [serverQuizzes.items, catalog.items]);
@@ -342,7 +345,8 @@ export default function MobileScreens({
   // Eng yaqin (yoki hozir ochiq) jonli viktorina vaqti.
   const nextLive = useMemo(() => {
     const rows = serverQuizzes.items.flatMap((q) => q.sessions.map((session) => ({ q, session, status: quizSessionStatus(session.startsAt, now, session.endedAt) })))
-      .filter((r) => r.status !== "closed")
+      // Tugagan o'yin (finishedAt) ham hisobga olinmaydi — u endi «ochiq» emas.
+      .filter((r) => r.status !== "closed" && !r.session.finishedAt)
       .sort((a, b) => a.session.startsAt.localeCompare(b.session.startsAt));
     const row = rows[0];
     const quiz = row ? quizzes.find((x) => x.id === row.q.id) : null;
@@ -724,7 +728,7 @@ export default function MobileScreens({
                 cover={<BookCover title={quiz.title} author={quiz.author} tone={quiz.tone} size="sm" image={quiz.image} color={quiz.color} />}
                 title={quiz.title}
                 author={quiz.author}
-                questions={quiz.questions.length}
+                questions={quiz.questionCount ?? quiz.questions.length}
                 minutes={quiz.minutes}
                 best={save.scores[quiz.id] ?? null}
                 onStart={() => startQuiz(quiz)}
@@ -764,7 +768,8 @@ export default function MobileScreens({
             sessionId={room.sessionId}
             quizId={room.quiz.id}
             onBack={() => { setScreen("quizzes"); setRoom(null); }}
-            onSolo={() => { const { quiz, sessionId } = room; setRoom(null); startQuiz(quiz, sessionId); }}
+            // Kutish xonasidan yakka yechishga faqat yakka ochiq bo'lsa o'tiladi (shaffoflik).
+            onSolo={room.quiz.soloOpen ? () => { const { quiz } = room; setRoom(null); startQuiz(quiz); } : undefined}
           />
         </div>
       )}

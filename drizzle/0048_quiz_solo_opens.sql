@@ -1,0 +1,1 @@
+ALTER TABLE `quizzes` ADD `solo_opens_at` text;

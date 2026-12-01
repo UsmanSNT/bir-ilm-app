@@ -1,11 +1,11 @@
 /**
  * Viktorina umumiy reytingi (Kahoot kabi): har bir foydalanuvchi uchun har bir viktorinadagi
- * ENG YAXSHI ball olinadi va qo'shiladi. Shu sababli bitta viktorinani qayta-qayta o'ynab ball yig'ib bo'lmaydi.
+ * BIRINCHI natija olinadi va qo'shiladi. Qayta yechish natijani o'zgartirmaydi.
  */
-import { and, gte, inArray, max, sql } from "drizzle-orm";
+import { asc, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
-import type { QuizLeaderboard, QuizLeaderboardPeriod, QuizLeaderboardRow } from "@/shared/contract";
+import type { QuizLeaderboard, QuizLeaderboardPeriod, QuizLeaderboardRow, QuizResultMode } from "@/shared/contract";
 
 const { quizResults, users } = schema;
 const WEEK_MS = 7 * 86_400_000;
@@ -37,20 +37,32 @@ export function rankTotals(best: Best[]): Array<Total & { rank: number }> {
   });
 }
 
-export async function quizLeaderboard(db: Database, viewerId: string, period: QuizLeaderboardPeriod, now = Date.now()): Promise<QuizLeaderboard> {
-  const since = period === "week" ? gte(quizResults.createdAt, sqliteStamp(now - WEEK_MS)) : undefined;
-  const best = await db
-    .select({
-      userId: quizResults.userId,
-      quizId: quizResults.quizId,
-      score: sql<number>`${max(quizResults.score)}`,
-      correct: sql<number>`${max(quizResults.correct)}`,
-    })
+/**
+ * `mode` — jamoaviy (jonli o'yin, session_id bor) yoki yakka (session_id yo'q); ular aralashmaydi.
+ * Har (foydalanuvchi, viktorina) uchun BIRINCHI natija olinadi; davr filtri shu birinchi natija vaqtiga qo'llanadi.
+ */
+export async function quizLeaderboard(
+  db: Database,
+  viewerId: string,
+  period: QuizLeaderboardPeriod,
+  mode: QuizResultMode,
+  now = Date.now(),
+): Promise<QuizLeaderboard> {
+  const rows = await db
+    .select({ userId: quizResults.userId, quizId: quizResults.quizId, score: quizResults.score, correct: quizResults.correct, createdAt: quizResults.createdAt })
     .from(quizResults)
-    .where(since ? and(since) : undefined)
-    .groupBy(quizResults.userId, quizResults.quizId);
+    .where(mode === "team" ? isNotNull(quizResults.sessionId) : isNull(quizResults.sessionId))
+    .orderBy(asc(quizResults.createdAt), asc(sql`${quizResults}.rowid`));
 
-  const ranked = rankTotals(best.map((b) => ({ ...b, score: Number(b.score), correct: Number(b.correct) })));
+  const cutoff = period === "week" ? sqliteStamp(now - WEEK_MS) : null;
+  const first = new Map<string, Best & { createdAt: string }>();
+  for (const row of rows) {
+    const key = `${row.userId}\u0000${row.quizId}`;
+    if (!first.has(key)) first.set(key, { userId: row.userId, quizId: row.quizId, score: row.score, correct: row.correct, createdAt: row.createdAt });
+  }
+  const counted = [...first.values()].filter((r) => !cutoff || r.createdAt >= cutoff);
+
+  const ranked = rankTotals(counted);
   const top = ranked.slice(0, LEADERBOARD_LIMIT);
   const mine = ranked.find((r) => r.userId === viewerId) ?? null;
   const ids = [...new Set([...top.map((r) => r.userId), ...(mine ? [mine.userId] : [])])];
@@ -63,5 +75,5 @@ export async function quizLeaderboard(db: Database, viewerId: string, period: Qu
     name: byId.get(r.userId)?.name ?? "Kitobxon",
     avatarUrl: byId.get(r.userId)?.avatarUrl ?? null,
   });
-  return { period, rows: top.map(decorate), me: mine ? decorate(mine) : null };
+  return { period, mode, rows: top.map(decorate), me: mine ? decorate(mine) : null };
 }

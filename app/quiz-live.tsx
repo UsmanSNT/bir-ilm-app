@@ -16,7 +16,7 @@ import { notifyQuizResultSaved } from "./quiz-leaderboard";
 
 type Game = ReturnType<typeof useQuizGame>;
 
-export default function QuizLive({ sessionId, quizId, onBack, onSolo }: { sessionId: string; quizId: string; onBack: () => void; onSolo: () => void }) {
+export default function QuizLive({ sessionId, quizId, onBack, onSolo }: { sessionId: string; quizId: string; onBack: () => void; onSolo?: () => void }) {
   const game = useQuizGame(sessionId);
   const { view, notice } = game;
 
@@ -71,7 +71,7 @@ function Notice({ icon, title, text, busy = false, children }: { icon: ReactNode
 const initial = (name: string) => (name.trim().slice(0, 1) || "K").toUpperCase();
 
 /** Kutish xonasi: boshlovchiga kod va «Boshlash», o'yinchiga kutish. */
-function Lobby({ view, game, onSolo }: { view: GameView; game: Game; onSolo: () => void }) {
+function Lobby({ view, game, onSolo }: { view: GameView; game: Game; onSolo?: () => void }) {
   const more = view.playerCount - view.players.length;
   return (
     <section className="qz-stage qz-lobby" aria-labelledby="qz-lobby-title">
@@ -111,7 +111,7 @@ function Lobby({ view, game, onSolo }: { view: GameView; game: Game; onSolo: () 
             <span className="qz-dots" aria-hidden="true"><i /><i /><i /></span>
             {view.hostOnline ? "Boshlovchi tez orada o‘yinni boshlaydi" : "Boshlovchi hali kirmadi"}
           </p>
-          {!view.hostOnline && (
+          {!view.hostOnline && onSolo && (
             <button type="button" className="qz-ghost" onClick={onSolo}>
               Kutmasdan o‘zim yechaman
             </button>
