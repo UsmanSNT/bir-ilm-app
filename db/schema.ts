@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
+import { check, index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const readingPosts = sqliteTable("reading_posts", {
   id: text("id").primaryKey(),
@@ -303,18 +303,27 @@ export const comments = sqliteTable(
   "comments",
   {
     id: integer("id").primaryKey({ autoIncrement: true }),
-    bookId: text("book_id").notNull(),
+    /** Kitob o'chirilsa, uning izohlari ham o'chadi (yetim izoh qolmaydi). */
+    bookId: text("book_id")
+      .notNull()
+      .references(() => books.id, { onDelete: "cascade" }),
     userId: text("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
+    /** Yozilgan paytdagi ko'rsatiladigan ism (users.name dan olinadi, mijozdan emas). */
     userName: text("user_name").notNull(),
     body: text("body").notNull(),
     demo: integer("demo", { mode: "boolean" }).notNull().default(false),
     createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+    /** Tahrirlangan vaqt; null — izoh o'zgartirilmagan. */
+    editedAt: text("edited_at"),
   },
   (table) => [
-    index("idx_comments_book_created").on(table.bookId, table.createdAt),
-    index("idx_comments_user").on(table.userId),
+    // Sahifalash: kitob bo'yicha id (ketma-ket) tartibi.
+    index("idx_comments_book_id").on(table.bookId, table.id),
+    // Spam chegarasi: foydalanuvchining so'nggi izohlari.
+    index("idx_comments_user_created").on(table.userId, table.createdAt),
+    check("comments_body_length", sql`length(${table.body}) BETWEEN 1 AND 2000`),
   ],
 );
 

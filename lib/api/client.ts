@@ -15,6 +15,7 @@ import {
   type ApiResponse,
   type Book,
   type BookComment,
+  type BookCommentPage,
   type ClientPlatform,
   type CreatePostInput,
   type CreateReplyInput,
@@ -195,15 +196,26 @@ export class ApiClient {
     return this.request("/books");
   }
 
-  comments(bookId: string, limit?: number): Promise<{ items: BookComment[] }> {
-    return this.request(`/books/${encodeURIComponent(bookId)}/comments`, { query: { limit } });
+  comments(bookId: string, options: { before?: number; limit?: number } = {}): Promise<BookCommentPage> {
+    return this.request(`/books/${encodeURIComponent(bookId)}/comments`, { query: options });
   }
 
-  createComment(bookId: string, body: string, name?: string): Promise<BookComment> {
+  createComment(bookId: string, body: string): Promise<BookComment> {
     return this.request<BookComment>(`/books/${encodeURIComponent(bookId)}/comments`, {
       method: "POST",
-      body: { body, name },
+      body: { body },
     });
+  }
+
+  updateComment(bookId: string, commentId: number, body: string): Promise<BookComment> {
+    return this.request<BookComment>(`/books/${encodeURIComponent(bookId)}/comments/${commentId}`, {
+      method: "PATCH",
+      body: { body },
+    });
+  }
+
+  deleteComment(bookId: string, commentId: number): Promise<{ id: number }> {
+    return this.request(`/books/${encodeURIComponent(bookId)}/comments/${commentId}`, { method: "DELETE" });
   }
 
   progress(): Promise<{ items: ReadingProgress[] }> {

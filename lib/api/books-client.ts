@@ -3,7 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { z } from "zod";
-import { BOOK_LIMITS, createBookSchema, type Book, type BookComment, type CreateEbookMarkInput, type Ebook, type EbookMark, type EbookSourceInput, type UpdateBookInput } from "@/shared/contract";
+import { BOOK_LIMITS, createBookSchema, type Book, type BookComment, type BookCommentPage, type CreateEbookMarkInput, type Ebook, type EbookMark, type EbookSourceInput, type UpdateBookInput } from "@/shared/contract";
 import { API_PREFIX, absoluteUrl } from "./config";
 
 type Envelope<T> = { ok?: boolean; data?: T; error?: { message?: string; received?: number } };
@@ -71,43 +71,114 @@ export const updateBook = (id: string, input: UpdateBookInput) =>
 export const deleteBook = (id: string) => call(`/books/${encodeURIComponent(id)}`, { method: "DELETE" });
 
 /** Elektron kitob matni (do'kon kitobida oddiy foydalanuvchiga boshlang'ich qismi). */
-/** Kitob izohlari (eng yangi 60 ta, eskisi birinchi). */
-export const fetchBookComments = (bookId: string) =>
-  call<{ items: BookComment[] }>(`/books/${encodeURIComponent(bookId)}/comments?limit=60`).then((d) => d.items);
+/** Kitob izohlari sahifasi: `before` berilsa undan eskirog'i. */
+export const fetchBookComments = (bookId: string, options: { before?: number; limit?: number } = {}) => {
+  const params = new URLSearchParams();
+  if (options.before !== undefined) params.set("before", String(options.before));
+  if (options.limit !== undefined) params.set("limit", String(options.limit));
+  const query = params.toString();
+  return call<BookCommentPage>(`/books/${encodeURIComponent(bookId)}/comments${query ? `?${query}` : ""}`);
+};
 export const postBookComment = (bookId: string, body: string) =>
   call<BookComment>(`/books/${encodeURIComponent(bookId)}/comments`, { method: "POST", body: JSON.stringify({ body }) });
+export const editBookComment = (bookId: string, commentId: number, body: string) =>
+  call<BookComment>(`/books/${encodeURIComponent(bookId)}/comments/${commentId}`, { method: "PATCH", body: JSON.stringify({ body }) });
+export const removeBookComment = (bookId: string, commentId: number) =>
+  call<{ id: number }>(`/books/${encodeURIComponent(bookId)}/comments/${commentId}`, { method: "DELETE" });
 
-type CommentsState = { bookId: string; items: BookComment[]; error: string };
+export type BookCommentsView = {
+  items: BookComment[];
+  total: number;
+  /** Eskiroq izohlar bormi (keyingi sahifa `before` qiymati); null — yo'q. */
+  nextBefore: number | null;
+  loading: boolean;
+  loadingOlder: boolean;
+  error: string;
+};
+
+type CommentsState = { bookId: string; items: BookComment[]; total: number; nextBefore: number | null; loadingOlder: boolean; error: string };
 
 /**
- * Bitta kitobning izohlari. Kitob almashsa, eski kitobning javobi yangi ro'yxatga tushmaydi
- * (natija `bookId` bilan saqlanadi va faqat joriy kitob uchun o'qiladi).
+ * Bitta kitobning izohlari. Kitob almashsa, eski kitobning javobi yangi ro'yxatga tushmaydi:
+ * holat `bookId` bilan saqlanadi va faqat joriy kitob uchun o'qiladi.
  */
-export function useBookComments(bookId: string): { items: BookComment[]; loading: boolean; error: string; add: (body: string) => Promise<BookComment> } {
+export function useBookComments(bookId: string) {
   const [state, setState] = useState<CommentsState | null>(null);
 
   useEffect(() => {
     let alive = true;
     fetchBookComments(bookId).then(
-      (items) => alive && setState({ bookId, items, error: "" }),
-      (e: Error) => alive && setState({ bookId, items: [], error: e.message }),
+      (page) => alive && setState({ bookId, items: page.items, total: page.total, nextBefore: page.nextBefore, loadingOlder: false, error: "" }),
+      (e: Error) => alive && setState({ bookId, items: [], total: 0, nextBefore: null, loadingOlder: false, error: e.message }),
     );
     return () => {
       alive = false;
     };
   }, [bookId]);
 
+  const current = state?.bookId === bookId ? state : null;
+  const view: BookCommentsView = {
+    items: current?.items ?? [],
+    total: current?.total ?? 0,
+    nextBefore: current?.nextBefore ?? null,
+    loading: current === null,
+    loadingOlder: current?.loadingOlder ?? false,
+    error: current?.error ?? "",
+  };
+
+  /** Yangi izoh: ro'yxat oxiriga qo'shiladi. */
   const add = useCallback(
-    async (body: string) => {
+    async (body: string): Promise<BookComment> => {
       const created = await postBookComment(bookId, body);
-      setState((prev) => (prev?.bookId === bookId ? { ...prev, items: [...prev.items, created], error: "" } : prev));
+      setState((prev) => (prev?.bookId === bookId ? { ...prev, items: [...prev.items, created], total: prev.total + 1 } : prev));
       return created;
     },
     [bookId],
   );
 
-  const current = state?.bookId === bookId ? state : null;
-  return { items: current?.items ?? [], loading: current === null, error: current?.error ?? "", add };
+  /** Tahrir: izoh joyida yangilanadi. */
+  const edit = useCallback(
+    async (commentId: number, body: string): Promise<BookComment> => {
+      const updated = await editBookComment(bookId, commentId, body);
+      setState((prev) =>
+        prev?.bookId === bookId ? { ...prev, items: prev.items.map((item) => (item.id === commentId ? updated : item)) } : prev,
+      );
+      return updated;
+    },
+    [bookId],
+  );
+
+  /** O'chirish: izoh ro'yxatdan olinadi. */
+  const remove = useCallback(
+    async (commentId: number): Promise<void> => {
+      await removeBookComment(bookId, commentId);
+      setState((prev) =>
+        prev?.bookId === bookId ? { ...prev, items: prev.items.filter((item) => item.id !== commentId), total: Math.max(0, prev.total - 1) } : prev,
+      );
+    },
+    [bookId],
+  );
+
+  /** Eskiroq sahifani oldiga qo'shadi (takrorlanmasdan). */
+  const loadOlder = useCallback(async (): Promise<void> => {
+    const before = state?.bookId === bookId ? state.nextBefore : null;
+    if (before === null) return;
+    setState((prev) => (prev?.bookId === bookId ? { ...prev, loadingOlder: true, error: "" } : prev));
+    try {
+      const page = await fetchBookComments(bookId, { before });
+      setState((prev) => {
+        if (prev?.bookId !== bookId) return prev;
+        const known = new Set(prev.items.map((item) => item.id));
+        const older = page.items.filter((item) => !known.has(item.id));
+        return { ...prev, items: [...older, ...prev.items], total: page.total, nextBefore: page.nextBefore, loadingOlder: false };
+      });
+    } catch (e) {
+      setState((prev) => (prev?.bookId === bookId ? { ...prev, loadingOlder: false, error: e instanceof Error ? e.message : "Izohlar yuklanmadi." } : prev));
+      throw e;
+    }
+  }, [bookId, state]);
+
+  return { ...view, add, edit, remove, loadOlder };
 }
 
 export const fetchEbook = (id: string, signal?: AbortSignal) => call<Ebook>(`/books/${encodeURIComponent(id)}/ebook`, { signal });

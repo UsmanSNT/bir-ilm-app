@@ -6,12 +6,63 @@ import type { EbookInfo } from "./ebook";
 export const LIBRARY_LIMITS = {
   commentBody: 2000,
   maxPages: 5000,
+  /** Kitob izohlari: bir sahifadagi va umumiy eng ko'p soni. */
+  commentsPageDefault: 30,
+  commentsPageMax: 100,
+  /** Kitob identifikatori (serverdagi `books.id`) uzunligi chegarasi. */
+  bookId: 96,
 } as const;
 
+/**
+ * Izoh matnini tozalaydi: satr oxirlari birxil (\n), boshqaruv belgilari olib tashlanadi,
+ * qatorlar oxiridagi bo'shliqlar va ortiqcha bo'sh qatorlar kesiladi.
+ */
+export function normalizeCommentBody(value: string): string {
+  return value
+    .replace(/\r\n?/g, "\n")
+    // Tab va yangi qator qoladi; qolgan boshqaruv belgilari (NUL, ESC, DEL …) olib tashlanadi.
+    .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+const commentBodySchema = z
+  .string()
+  .transform(normalizeCommentBody)
+  .pipe(
+    z
+      .string()
+      .min(1, "Izoh matni kerak.")
+      .max(LIBRARY_LIMITS.commentBody, `Izoh ${LIBRARY_LIMITS.commentBody} belgidan oshmasin.`),
+  );
+
+/**
+ * Izoh yozish. Muallif ismi mijoz yuborgan qiymatdan OLINMAYDI — serverdagi profil ismi ishlatiladi.
+ * Noma'lum maydonlar (masalan, `name`) jimgina e'tiborsiz qoldiriladi.
+ */
 export const createCommentSchema = z.object({
-  bookId: z.string().trim().min(1).max(96),
-  body: z.string().trim().min(1, "Izoh matni kerak.").max(LIBRARY_LIMITS.commentBody),
+  body: commentBodySchema,
 });
+export type CreateCommentInput = z.infer<typeof createCommentSchema>;
+
+/** Izohni tahrirlash — faqat muallif. */
+export const updateCommentSchema = z.object({
+  body: commentBodySchema,
+});
+export type UpdateCommentInput = z.infer<typeof updateCommentSchema>;
+
+/** Sahifalash: `before` — shu id'dan oldingi (eskiroq) izohlar. */
+export const listCommentsQuerySchema = z.object({
+  limit: z.coerce
+    .number()
+    .int("Limit butun son bo'lsin.")
+    .min(1)
+    .max(LIBRARY_LIMITS.commentsPageMax)
+    .default(LIBRARY_LIMITS.commentsPageDefault),
+  before: z.coerce.number().int("Kursor butun son bo'lsin.").positive("Kursor musbat bo'lsin.").optional(),
+});
+export type ListCommentsQuery = z.infer<typeof listCommentsQuerySchema>;
 
 export const updateProgressSchema = z.object({
   bookId: z.string().trim().min(1).max(96),
@@ -19,7 +70,6 @@ export const updateProgressSchema = z.object({
   total: z.coerce.number().int().min(1).max(LIBRARY_LIMITS.maxPages),
 });
 
-export type CreateCommentInput = z.infer<typeof createCommentSchema>;
 export type UpdateProgressInput = z.infer<typeof updateProgressSchema>;
 
 export type Book = {
@@ -120,14 +170,29 @@ export const reorderTracksSchema = z.object({
 });
 export type ReorderTracksInput = z.infer<typeof reorderTracksSchema>;
 
+/** Kitob izohi. Muallifning identifikatori (userId) ochiq berilmaydi — faqat `mine`. */
 export type BookComment = {
   id: number;
   bookId: string;
-  userId: string;
+  /** Ko'rsatiladigan ism (yozilgan paytdagi profil ismi). */
   name: string;
   body: string;
-  demo: boolean;
   createdAt: string;
+  /** Tahrirlangan vaqt; null — o'zgartirilmagan. */
+  editedAt: string | null;
+  /** So'rovchi shu izohning muallifimi. */
+  mine: boolean;
+  /** So'rovchi izohni o'chira oladimi (muallif yoki moderator/admin). */
+  canDelete: boolean;
+};
+
+export type BookCommentPage = {
+  /** Eng eskisi birinchi — suhbat tabiiy tartibda o'qiladi. */
+  items: BookComment[];
+  /** Kitobdagi izohlarning umumiy soni. */
+  total: number;
+  /** Keyingi (eskiroq) sahifa uchun `before` qiymati; null — boshqa izoh yo'q. */
+  nextBefore: number | null;
 };
 
 export type ReadingProgress = {

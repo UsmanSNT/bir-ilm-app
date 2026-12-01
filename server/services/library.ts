@@ -1,5 +1,6 @@
 /**
- * Kutubxona domen mantiqi: kitoblar, izohlar, o'qish jarayoni va reyting.
+ * Kutubxona domen mantiqi: kitoblar, o'qish jarayoni va reyting.
+ * Kitob izohlari alohida modulda: `./book-comments`.
  *
  * Kitoblar katalogi BAZADAN o'qiladi. Bu mobil uchun muhim: App Store va
  * Play Store yangilanishini kutmasdan katalogni o'zgartirish mumkin.
@@ -8,24 +9,16 @@
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
-import { ApiException, notFound } from "@/server/http/errors";
 import { listCatalog } from "./books";
-import { requireSignedIn } from "./community";
 import type {
   Book,
-  BookComment,
-  CreateCommentInput,
   LeaderboardEntry,
   ReadingProgress,
   UpdateProgressInput,
 } from "@/shared/contract";
 import { ensureUser } from "./social";
 
-const { books, comments, readingProgress, userActivity, users } = schema;
-
-/** Spamdan himoya: bir foydalanuvchi shu oynada (daqiqa) ko'pi bilan shuncha izoh yozadi. */
-const COMMENT_RATE_WINDOW_MINUTES = 10;
-const COMMENT_RATE_LIMIT = 20;
+const { comments, readingProgress, userActivity, users } = schema;
 
 /** Katalog faqat bazadan: admin/moderator qo'shgan kitoblar (namuna kitoblar yo'q). */
 export async function listBooks(db: Database): Promise<Book[]> {
@@ -36,85 +29,6 @@ export async function listBooks(db: Database): Promise<Book[]> {
 export async function getActiveBook(db: Database): Promise<Book | null> {
   const catalog = await listCatalog(db);
   return catalog.find((book) => book.active) ?? catalog[0] ?? null;
-}
-
-export async function listComments(
-  db: Database,
-  bookId: string,
-  limit = 60,
-): Promise<BookComment[]> {
-  const rows = await db
-    .select({
-      id: comments.id,
-      bookId: comments.bookId,
-      userId: comments.userId,
-      name: comments.userName,
-      body: comments.body,
-      demo: comments.demo,
-      createdAt: comments.createdAt,
-    })
-    .from(comments)
-    .where(eq(comments.bookId, bookId))
-    .orderBy(desc(comments.createdAt), desc(comments.id))
-    .limit(limit);
-
-  // Eng eskisi birinchi — suhbat tabiiy tartibda o'qilsin.
-  return rows.reverse();
-}
-
-export async function createComment(
-  db: Database,
-  userId: string,
-  name: string,
-  input: CreateCommentInput,
-): Promise<BookComment> {
-  await requireSignedIn(db, userId, "Izoh yozish");
-  await assertBookExists(db, input.bookId);
-  await assertCommentRate(db, userId);
-  await ensureUser(db, userId, name);
-
-  const [created] = await db
-    .insert(comments)
-    .values({
-      bookId: input.bookId,
-      userId,
-      userName: name,
-      body: input.body,
-      demo: false,
-    })
-    .returning();
-
-  await touchActivity(db, userId, name);
-
-  return {
-    id: created.id,
-    bookId: created.bookId,
-    userId: created.userId,
-    name: created.userName,
-    body: created.body,
-    demo: created.demo,
-    createdAt: created.createdAt,
-  };
-}
-
-async function assertBookExists(db: Database, bookId: string): Promise<void> {
-  const [book] = await db.select({ id: books.id }).from(books).where(eq(books.id, bookId)).limit(1);
-  if (!book) throw notFound("Kitob topilmadi.");
-}
-
-async function assertCommentRate(db: Database, userId: string): Promise<void> {
-  const [recent] = await db
-    .select({ n: sql<number>`count(*)` })
-    .from(comments)
-    .where(
-      and(
-        eq(comments.userId, userId),
-        sql`${comments.createdAt} > datetime('now', ${`-${COMMENT_RATE_WINDOW_MINUTES} minutes`})`,
-      ),
-    );
-  if ((recent?.n ?? 0) >= COMMENT_RATE_LIMIT) {
-    throw new ApiException("rate_limited", "Juda tez izoh yozyapsiz. Birozdan keyin urinib ko'ring.", 429);
-  }
 }
 
 export async function getProgress(

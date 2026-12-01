@@ -1031,3 +1031,59 @@
   overflow-wrap: anywhere;
 }
 
+
+/* Izoh amallari: tahrirlash, o'chirish (tasdiq bilan), eskiroq izohlar. */
+.lib-edited {
+  color: var(--siyoh-3);
+  font-size: 13px;
+}
+
+.lib-comment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 14px;
+}
+
+.lib-text-btn {
+  min-height: 36px;
+  padding: 0 2px;
+  border: 0;
+  background: none;
+  color: var(--firuza-ink);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 750;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+.lib-text-btn.is-danger {
+  color: var(--anor);
+}
+
+.lib-text-btn:disabled {
+  opacity: 0.5;
+}
+
+.lib-confirm {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 12px;
+}
+
+.lib-confirm-q {
+  color: var(--siyoh-2);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.lib-older {
+  justify-self: start;
+}
+
+.lib-edit {
+  margin-top: 6px;
+}

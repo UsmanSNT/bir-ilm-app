@@ -5,7 +5,8 @@ export function parseServerTime(value: string): number {
   return new Date(hasZone ? iso : `${iso}Z`).getTime();
 }
 
-const MONTHS_UZ = ["yan", "fev", "mar", "apr", "may", "iyun", "iyul", "avg", "sen", "okt", "noy", "dek"] as const;
+/** Oy qisqartmalari (talk-format bilan bir xil). */
+export const MONTHS_UZ = ["yan", "fev", "mar", "apr", "may", "iyun", "iyul", "avg", "sent", "okt", "noy", "dek"] as const;
 
 /**
  * Izoh vaqti: yaqinda bo'lsa «5 daqiqa oldin», bir kundan keyin «13-okt».
@@ -15,7 +16,7 @@ export function relativeTimeUz(value: string, now: number = Date.now()): string 
   const when = parseServerTime(value);
   if (Number.isNaN(when)) return "";
   const minutes = Math.max(0, Math.round((now - when) / 60_000));
-  if (minutes < 1) return "hozirgina";
+  if (minutes <= 1) return "Hozirgina";
   if (minutes < 60) return `${minutes} daqiqa oldin`;
   if (minutes < 24 * 60) return `${Math.round(minutes / 60)} soat oldin`;
   const date = new Date(when);

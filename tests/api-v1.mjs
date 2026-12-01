@@ -121,6 +121,16 @@ async function call(handler, path, { params, expect = 200, ...options } = {}) {
   return { response, payload };
 }
 
+/** Bir xil so'rovni parallel yuboradigan funksiya (har chaqiruvda javob kodi qaytadi). */
+async function signedBurstClient(handler, path, bookId) {
+  const { cookie, userId } = await webClient();
+  signIn(userId);
+  return () =>
+    handler(request(path, { method: "POST", body: { body: "parallel" }, headers: { Cookie: cookie, Origin: ORIGIN } }), {
+      params: Promise.resolve({ id: bookId }),
+    }).then((response) => response.status);
+}
+
 /** Rol beradi. Akkaunt hali yo'q bo'lsa yaratadi (haqiqiy adminlar ham mavjud akkaunt). */
 function promote(userId, role) {
   sqlite
@@ -751,9 +761,10 @@ try {
     console.log("PASS: kitobni admin/moderator qo'shadi, audio bo'laklab yuklanadi va davom ettiriladi, Range bilan tinglanadi.");
   }
 
-  // --- Kitob izohlari: faqat ro'yxatdan o'tganlar yozadi, mavjud kitobga, tezlik chegarasi bilan ---
+  // --- Kitob izohlari: yozish, sahifalash, tahrir, o'chirish, tezlik va DB qoidalari ---
   {
     const bookComments = await load("app/api/v1/books/[id]/comments/route.ts");
+    const bookComment = await load("app/api/v1/books/[id]/comments/[commentId]/route.ts");
     const curator = await webClient();
     promote(curator.userId, "admin");
     const { payload: madeBook } = await curator.call(books.POST, "/api/v1/books", {
@@ -764,26 +775,117 @@ try {
     const bookId = madeBook.data.id;
     createdBooks.push(bookId);
     const path = `/api/v1/books/${bookId}/comments`;
+    const params = { id: bookId };
+    const itemPath = (commentId) => `${path}/${commentId}`;
+    const itemParams = (commentId) => ({ id: bookId, commentId: String(commentId) });
 
+    // Mehmon yoza olmaydi, o'qiy oladi; javobda muallif identifikatori bo'lmaydi.
     const guest = await webClient();
-    await guest.call(bookComments.POST, path, { method: "POST", body: { body: "mehmon izohi" }, params: { id: bookId }, expect: 401 });
-    const { payload: empty } = await guest.call(bookComments.GET, path, { params: { id: bookId } });
-    assert.deepEqual(empty.data.items, [], "Mehmon yozolmagan bo'lsa, ro'yxat bo'sh bo'lishi kerak");
+    await guest.call(bookComments.POST, path, { method: "POST", body: { body: "mehmon izohi" }, params, expect: 401 });
+    const { payload: empty } = await guest.call(bookComments.GET, path, { params });
+    assert.deepEqual(empty.data, { items: [], total: 0, nextBefore: null });
 
+    // Ism mijozdan olinmaydi: `name` e'tiborsiz qoldiriladi, profil ismi ishlatiladi.
     signIn(guest.userId);
+    sqlite.prepare("UPDATE users SET name = 'Haqiqiy Ism' WHERE id = ?").run(guest.userId);
     await guest.call(bookComments.POST, "/api/v1/books/yoq-kitob/comments", { method: "POST", body: { body: "x" }, params: { id: "yoq-kitob" }, expect: 404 });
-    const { payload: created } = await guest.call(bookComments.POST, path, { method: "POST", body: { body: "Juda foydali" }, params: { id: bookId }, expect: 201 });
+    const { payload: created } = await guest.call(bookComments.POST, path, {
+      method: "POST",
+      body: { body: "  Juda\u0007 foydali\r\n\r\n\r\n\r\nkitob  ", name: "Soxta Admin" },
+      params,
+      expect: 201,
+    });
     assert.equal(created.data.bookId, bookId);
-    assert.equal(created.data.userId, guest.userId, "Muallif sessiyadan olinishi kerak");
+    assert.equal(created.data.name, "Haqiqiy Ism", "Ism profildan olinishi kerak");
+    assert.equal(created.data.body, "Juda foydali\n\nkitob", "Boshqaruv belgilari olinib, bo'sh qatorlar ixchamlanishi kerak");
+    assert.equal(created.data.mine, true);
+    assert.equal(created.data.canDelete, true);
+    assert.equal(created.data.editedAt, null);
+    assert.equal("userId" in created.data, false, "Muallif identifikatori ochiq berilmasligi kerak");
 
+    // Mehmon ko'radi, lekin o'zgartira olmaydi; boshqa foydalanuvchi uchun mine/canDelete = false.
+    const { payload: asGuest } = await guest.call(bookComments.GET, path, { params });
+    assert.equal(asGuest.data.total, 1);
+    const viewer = await webClient();
+    const { payload: asViewer } = await viewer.call(bookComments.GET, path, { params });
+    assert.equal(asViewer.data.items[0].mine, false);
+    assert.equal(asViewer.data.items[0].canDelete, false);
+    await viewer.call(bookComment.PATCH, itemPath(created.data.id), { method: "PATCH", body: { body: "o'zgartirish" }, params: itemParams(created.data.id), expect: 401 });
+
+    // Tahrir: faqat muallif; editedAt qo'yiladi.
+    const edited = await guest.call(bookComment.PATCH, itemPath(created.data.id), { method: "PATCH", body: { body: "Tahrirlangan izoh" }, params: itemParams(created.data.id) });
+    assert.equal(edited.payload.data.body, "Tahrirlangan izoh");
+    assert.notEqual(edited.payload.data.editedAt, null);
+    signIn(viewer.userId);
+    await viewer.call(bookComment.PATCH, itemPath(created.data.id), { method: "PATCH", body: { body: "begona" }, params: itemParams(created.data.id), expect: 403 });
+    const moderator = await webClient();
+    promote(moderator.userId, "moderator");
+    await moderator.call(bookComment.PATCH, itemPath(created.data.id), { method: "PATCH", body: { body: "moderator" }, params: itemParams(created.data.id), expect: 403 });
+    await guest.call(bookComment.PATCH, itemPath(created.data.id), { method: "PATCH", body: { body: "   " }, params: itemParams(created.data.id), expect: 422 });
+
+    // Tezlik chegarasi: 19 ta qo'shimcha (jami 20), keyingisi 429; parallel so'rovlar ham chegarani buzmaydi.
     for (let i = 1; i < 20; i++) {
-      await guest.call(bookComments.POST, path, { method: "POST", body: { body: `izoh ${i}` }, params: { id: bookId }, expect: 201 });
+      await guest.call(bookComments.POST, path, { method: "POST", body: { body: `izoh ${i}` }, params, expect: 201 });
     }
-    const { payload: limited } = await guest.call(bookComments.POST, path, { method: "POST", body: { body: "ortiqcha" }, params: { id: bookId }, expect: 429 });
+    const { payload: limited } = await guest.call(bookComments.POST, path, { method: "POST", body: { body: "ortiqcha" }, params, expect: 429 });
     assert.equal(limited.error.code, "rate_limited");
-    const { payload: listed } = await guest.call(bookComments.GET, path, { params: { id: bookId } });
-    assert.equal(listed.data.items.length, 20, "Rad etilgan izoh saqlanmasligi kerak");
-    console.log("PASS: kitob izohlari — mehmon yozmaydi, kitob tekshiriladi, tezlik chegaralanadi.");
+
+    const burst = await signedBurstClient(bookComments.POST, path, bookId);
+    const burstStatuses = await Promise.all(Array.from({ length: 25 }, () => burst()));
+    assert.equal(burstStatuses.filter((code) => code === 201).length, 20, "Parallel so'rovlar 20 tadan ko'p izoh yozmasligi kerak");
+    assert.equal(burstStatuses.filter((code) => code === 429).length, 5);
+
+    // Sahifalash: kitobga ko'p izoh qo'shamiz (to'g'ridan-to'g'ri baza), so'ng barchasini kursor bilan yig'amiz.
+    for (let i = 0; i < 45; i++) {
+      sqlite.prepare("INSERT INTO comments (book_id, user_id, user_name, body) VALUES (?, ?, 'Bulk', ?)").run(bookId, moderator.userId, `bulk ${i}`);
+    }
+    const totalExpected = sqlite.prepare("SELECT COUNT(*) n FROM comments WHERE book_id = ?").get(bookId).n;
+    const seen = [];
+    let before = null;
+    let pages = 0;
+    do {
+      const query = before === null ? "?limit=20" : `?limit=20&before=${before}`;
+      const { payload: page } = await guest.call(bookComments.GET, `${path}${query}`, { params });
+      assert.equal(page.data.total, totalExpected, "total — kitobdagi umumiy soni bo'lishi kerak");
+      assert.ok(page.data.items.length <= 20);
+      if (seen.length && page.data.items.length) {
+        assert.ok(page.data.items.at(-1).id < seen[0], "Eskiroq sahifa yangilarini takrorlamasligi kerak");
+      }
+      seen.unshift(...page.data.items.map((item) => item.id));
+      before = page.data.nextBefore;
+      pages++;
+    } while (before !== null);
+    assert.equal(seen.length, totalExpected, "Kursor orqali barcha izohlar chiqishi kerak");
+    assert.equal(new Set(seen).size, seen.length, "Sahifalar takrorlanmasligi kerak");
+    assert.deepEqual(seen, [...seen].sort((a, b) => a - b), "Tartib eskidan yangiga bo'lishi kerak");
+    assert.ok(pages >= 3);
+    await guest.call(bookComments.GET, `${path}?before=0`, { params, expect: 422 });
+    await guest.call(bookComments.GET, `${path}?limit=101`, { params, expect: 422 });
+    await guest.call(bookComments.GET, "/api/v1/books/yoq-kitob/comments", { params: { id: "yoq-kitob" }, expect: 404 });
+
+    // O'chirish: begona oddiy foydalanuvchi — yo'q; muallif — ha; moderator — boshqa birovnikini o'chiradi.
+    await viewer.call(bookComment.DELETE, itemPath(created.data.id), { method: "DELETE", params: itemParams(created.data.id), expect: 403 });
+    const { payload: removed } = await guest.call(bookComment.DELETE, itemPath(created.data.id), { method: "DELETE", params: itemParams(created.data.id) });
+    assert.equal(removed.data.id, created.data.id);
+    await guest.call(bookComment.DELETE, itemPath(created.data.id), { method: "DELETE", params: itemParams(created.data.id), expect: 404 });
+    const someoneElses = sqlite.prepare("SELECT id FROM comments WHERE book_id = ? AND user_id = ? LIMIT 1").get(bookId, guest.userId);
+    await moderator.call(bookComment.DELETE, itemPath(someoneElses.id), { method: "DELETE", params: itemParams(someoneElses.id) });
+    assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM comments WHERE id = ?").get(someoneElses.id).n, 0);
+
+    // Yomon yo'l: noto'g'ri izoh identifikatori va boshqa kitobning izohi.
+    await guest.call(bookComment.DELETE, `${path}/abc`, { method: "DELETE", params: { id: bookId, commentId: "abc" }, expect: 404 });
+    const otherBookId = "izoh-boshqa";
+    sqlite.prepare("INSERT INTO books (id,title,author,summary,color,pages,active,audio_bytes,audio_seconds,updated_at,price,category,kind,audio_link) VALUES (?,'B','A','','#000000',0,0,0,0,CURRENT_TIMESTAMP,0,'','library','')").run(otherBookId);
+    createdBooks.push(otherBookId);
+    const foreign = sqlite.prepare("INSERT INTO comments (book_id, user_id, user_name, body) VALUES (?, ?, 'X', 'boshqa')").run(otherBookId, guest.userId);
+    await moderator.call(bookComment.DELETE, itemPath(foreign.lastInsertRowid), { method: "DELETE", params: itemParams(foreign.lastInsertRowid), expect: 404 });
+
+    // Baza qoidalari: bo'sh matn rad etiladi; kitob o'chsa izohlari ham (cascade) o'chadi.
+    assert.throws(() => sqlite.prepare("INSERT INTO comments (book_id, user_id, user_name, body) VALUES (?, ?, 'X', '')").run(otherBookId, guest.userId), /CHECK constraint/);
+    sqlite.prepare("DELETE FROM books WHERE id = ?").run(otherBookId);
+    assert.equal(sqlite.prepare("SELECT COUNT(*) n FROM comments WHERE book_id = ?").get(otherBookId).n, 0, "Kitob o'chsa izohlar ham o'chishi kerak");
+
+    console.log("PASS: kitob izohlari — ism profildan, muallif yashirin, sahifalash, tahrir/o'chirish huquqlari, tezlik parallelda ham chegaralanadi.");
   }
 
   // --- Suhbat yozuvi: faqat admin yozadi, tugagan suhbat audio joylanguncha yashirin --
@@ -949,6 +1051,9 @@ try {
   {
     const victim = await webClient();
     const attacker = await webClient();
+    // Eski ilova hard-code qilingan kitobga yozadi: u katalogda bo'lishi kerak.
+    sqlite.prepare("INSERT OR IGNORE INTO books (id,title,author,summary,color,pages,active,audio_bytes,audio_seconds,updated_at,price,category,kind,audio_link) VALUES ('atomic-habits','Atomic Habits','James Clear','','#0f4f45',0,0,0,0,CURRENT_TIMESTAMP,0,'','library','')").run();
+    createdBooks.push("atomic-habits");
     const res = await legacyAppState.POST(request("/api/app-state", {
       method: "POST",
       body: { type: "comment", userId: victim.userId, name: "Buzg'unchi", text: "soxta izoh" },

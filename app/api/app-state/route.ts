@@ -250,12 +250,18 @@ async function handlePost(request: Request, identity: Identity): Promise<Respons
         return Response.json({ error: "Izoh matni kerak." }, { status: 400 });
       }
 
+      // Izoh faqat mavjud kitobga yoziladi (yetim izoh qolmasin; baza FK ham shuni talab qiladi).
+      const book = await db.prepare("SELECT id FROM books WHERE id=?").bind(activeBookId).first<{ id: string }>();
+      if (!book) {
+        return Response.json({ error: "Kitob topilmadi." }, { status: 404 });
+      }
+
       const result = await db
         .prepare(
           `INSERT INTO comments (book_id, user_id, user_name, body)
            VALUES (?, ?, ?, ?)`,
         )
-        .bind(activeBookId, userId, name, text)
+        .bind(book.id, userId, name, text)
         .run();
 
       await upsertActivity(db, userId, name, payload.activity);

@@ -58,6 +58,7 @@ import BookEditor from "./book-editor";
 import { fetchLiveSessions } from "@/lib/api/live-client";
 import type { LiveSession } from "@/shared/contract/live";
 import { TALKS_CHANGED, WEEKDAYS, clock, countdown, dayMonth, nextTalk, toggleTalkReminder, useTalkReminders } from "./talk-format";
+import { parseServerTime, relativeTimeUz } from "@/lib/format-time";
 import type { Book, MediaItem } from "@/shared/contract";
 import { absoluteUrl } from "@/lib/api/config";
 import { uzMonths } from "./uz-date";
@@ -885,17 +886,6 @@ function NewsCard({
  */
 export type Announcement = { id: string; title: string; body: string; time: string; at: number; image: string | null; book: string };
 type AnnouncementPost = { id: string; title?: string; book: string; body: string; createdAt: string; media?: MediaItem[]; attachments?: string[] };
-const parseTime = (iso: string) => new Date(iso.replace(" ", "T") + (iso.endsWith("Z") ? "" : "Z")).getTime();
-
-function relativeTime(iso: string): string {
-  const when = parseTime(iso);
-  const minutes = Math.max(0, Math.round((Date.now() - when) / 60000));
-  if (minutes < 60) return minutes <= 1 ? "Hozirgina" : `${minutes} daqiqa oldin`;
-  if (minutes < 24 * 60) return `${Math.round(minutes / 60)} soat oldin`;
-  // Brauzerning "uz" lokali ba'zan "M10 13" deb chiqaradi — o'zimizning "13-okt" ko'rinishi.
-  return dayMonth(new Date(when));
-}
-
 function announcementImage(post: AnnouncementPost): string | null {
   const media = post.media ?? [];
   const album = (post.attachments ?? []).flatMap((id) => media.filter((item) => item.id === id));
@@ -911,7 +901,7 @@ export function useAnnouncements(): Announcement[] {
     const load = () => fetch("/api/social?scope=announcements", { signal: ctrl.signal })
       .then((r) => (r.ok ? (r.json() as Promise<{ posts?: AnnouncementPost[] }>) : null))
       .then((data) => {
-        setItems((data?.posts ?? []).map((p) => ({ id: p.id, title: p.title || p.book, body: p.body, time: relativeTime(p.createdAt), at: parseTime(p.createdAt), image: announcementImage(p), book: p.book ?? "" })));
+        setItems((data?.posts ?? []).map((p) => ({ id: p.id, title: p.title || p.book, body: p.body, time: relativeTimeUz(p.createdAt), at: parseServerTime(p.createdAt), image: announcementImage(p), book: p.book ?? "" })));
       })
       .catch(() => {});
     load();
