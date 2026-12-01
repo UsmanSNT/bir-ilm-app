@@ -632,8 +632,8 @@ export default function About({ onBack, onOpenTalks }: { onBack: () => void; onO
       {donationAvailable && (
         <section className="ab-donate" aria-labelledby="ab-donate-title">
           <span className="ab-eyebrow">Qo‘llab-quvvatlash</span>
-          <h3 id="ab-donate-title">Bir Ilm’ga yordam bering</h3>
-          <p>Loyiha kitobxonlar bilan birga o‘sadi. Imkoniyatingiz bo‘lsa, uni qo‘llab-quvvatlang.</p>
+          <h3 id="ab-donate-title">Noyob ijtimoiy loyihani qo‘llab-quvvatlang</h3>
+          <p>Bir Ilm — noyob ijtimoiy loyiha. Uni ko‘ngildan chiqarib qo‘llab-quvvatlashingiz mumkin: O‘zbekistondan ham, Koreyadan ham.</p>
           <button type="button" className="ab-donate-btn" onClick={() => setDonateOpen(true)}><HeartHandshake size={18} aria-hidden="true" /> Qo‘llab-quvvatlash</button>
         </section>
       )}
@@ -641,7 +641,7 @@ export default function About({ onBack, onOpenTalks }: { onBack: () => void; onO
         <section className="ab-donate is-unset" aria-labelledby="ab-donate-unset">
           <span className="ab-eyebrow">Faqat admin ko‘radi</span>
           <h3 id="ab-donate-unset">Donat hali sozlanmagan</h3>
-          <p>Karta raqami yoki Click/Payme havolasini Profil → Boshqaruv → «Ijtimoiy tarmoqlar va donat» bo‘limida kiriting. Shundan keyin bu yerda hamma uchun «Qo‘llab-quvvatlash» tugmasi chiqadi.</p>
+          <p>Karta raqami, Click/Payme havolasi yoki Koreya bank hisobini Profil → Boshqaruv → «Ijtimoiy tarmoqlar va donat» bo‘limida kiriting. Shundan keyin bu yerda hamma uchun «Qo‘llab-quvvatlash» tugmasi chiqadi.</p>
         </section>
       )}
       <DonationDialog open={donateOpen} onOpenChange={setDonateOpen} />

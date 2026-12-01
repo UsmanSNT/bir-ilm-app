@@ -7,6 +7,7 @@ import {
   DONATION_LIMITS,
   EMPTY_DONATION,
   normalizeCardNumber,
+  normalizeKrAccount,
   normalizePaymentUrl,
   type DonationInput,
   type DonationSettings,
@@ -87,7 +88,16 @@ const DONATION_ROW = "main";
 export async function getDonation(db: Database): Promise<DonationSettings> {
   const row = await db.query.siteDonation.findFirst({ where: eq(siteDonation.id, DONATION_ROW) });
   if (!row) return EMPTY_DONATION;
-  return { cardNumber: row.cardNumber, cardHolder: row.cardHolder, clickUrl: row.clickUrl, paymeUrl: row.paymeUrl, note: row.note };
+  return {
+    cardNumber: row.cardNumber,
+    cardHolder: row.cardHolder,
+    clickUrl: row.clickUrl,
+    paymeUrl: row.paymeUrl,
+    krBank: row.krBank,
+    krAccount: row.krAccount,
+    krHolder: row.krHolder,
+    note: row.note,
+  };
 }
 
 /** Butun forma bir vaqtda saqlanadi: bo'sh maydon — o'sha usul o'chadi. Noto'g'ri qiymat bo'lsa hech narsa yozilmaydi. */
@@ -102,6 +112,12 @@ export async function saveDonation(db: Database, input: DonationInput): Promise<
   const cardHolder = input.cardHolder.trim().replace(/\s+/g, " ").slice(0, DONATION_LIMITS.holder);
   const note = input.note.trim().slice(0, DONATION_LIMITS.note);
   if (cardHolder && !cardNumber) errors.cardNumber = ["Karta egasi yozilgan bo'lsa, karta raqamini ham kiriting."];
+  const krAccount = normalizeKrAccount(input.krAccount);
+  if (krAccount === null) errors.krAccount = ["Koreya hisob raqami 10–16 ta raqamdan iborat bo'lsin (chiziqcha mumkin)."];
+  const krBank = input.krBank.trim().replace(/\s+/g, " ").slice(0, DONATION_LIMITS.bank);
+  const krHolder = input.krHolder.trim().replace(/\s+/g, " ").slice(0, DONATION_LIMITS.holder);
+  if (krAccount && !krBank) errors.krBank = ["Koreya hisob raqami uchun bank nomini yozing."];
+  if ((krBank || krHolder) && !krAccount && krAccount !== null) errors.krAccount = ["Bank yoki egasi yozilgan bo'lsa, hisob raqamini ham kiriting."];
   if (Object.keys(errors).length) throw validationFailed(errors);
 
   const values = {
@@ -109,6 +125,9 @@ export async function saveDonation(db: Database, input: DonationInput): Promise<
     cardHolder: cardHolder || null,
     clickUrl: clickUrl || null,
     paymeUrl: paymeUrl || null,
+    krBank: krBank || null,
+    krAccount: krAccount || null,
+    krHolder: krHolder || null,
     note: note || null,
     updatedAt: new Date().toISOString(),
   };

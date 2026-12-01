@@ -975,3 +975,9 @@ button.m-listen-soon:focus-visible { outline: 3px solid var(--firuza-2); outline
 .admin-donation-hint { margin: 0 0 4px; color: var(--siyoh-3); font-size: 13px; }
 .admin-donation textarea { width: 100%; min-width: 0; padding: 10px 12px; border: 1.5px solid var(--chiziq); border-radius: var(--r-sm); background: var(--sahifa); font: inherit; resize: vertical; }
 .ab-donate.is-unset { background: var(--qogoz-2); box-shadow: inset 0 0 0 1.5px var(--chiziq); border: 1.5px dashed #c08a2e66; }
+/* Bosh sahifadagi post muqovasi: rasmli postlar rasmi bilan (Instagram kabi keng). */
+.h-post-cover { position: relative; display: block; margin: -14px -14px 2px; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--r-md) var(--r-md) 0 0; background: var(--qogoz-2); }
+.h-post-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.h-post-count { position: absolute; top: 8px; right: 8px; padding: 2px 8px; border-radius: 999px; background: #1b1a2ebf; color: #fff; font-size: 11.5px; font-style: normal; font-weight: 800; font-variant-numeric: tabular-nums; }
+.admin-donation-group { margin: 8px 0 0; color: var(--tilla); font-size: 12px; font-weight: 800; letter-spacing: .12em; text-transform: uppercase; }
+.donate-card.is-kr { background: linear-gradient(135deg, #0d7a79, #07302f); }

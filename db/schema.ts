@@ -577,6 +577,10 @@ export const siteDonation = sqliteTable("site_donation", {
   cardHolder: text("card_holder"),
   clickUrl: text("click_url"),
   paymeUrl: text("payme_url"),
+  /** Koreya bank hisobi (bank nomi, raqam, egasi). */
+  krBank: text("kr_bank"),
+  krAccount: text("kr_account"),
+  krHolder: text("kr_holder"),
   note: text("note"),
   updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });

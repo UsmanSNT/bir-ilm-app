@@ -13,6 +13,14 @@ function likesOf(post: ReadingPost): number {
   return post.reactions.reduce((sum, reaction) => sum + reaction.count, 0);
 }
 
+/** Muqova: albomdagi birinchi rasm, albom bo'lmasa — matn ichidagi birinchi rasm. Video muqova qilinmaydi. */
+function coverOf(post: ReadingPost): { url: string; count: number } | null {
+  const album = post.attachments.flatMap((id) => post.media.filter((item) => item.id === id));
+  const images = (album.length ? album : post.media).filter((item) => item.kind === "image");
+  const first = images[0];
+  return first ? { url: absoluteUrl(first.url), count: album.length } : null;
+}
+
 /** Bosh sahifada Gurungning eng ommabop postlari (lenta bilan bir xil saralash). Bosilsa — o'sha post ochiladi. */
 export function HomeFeedPreview({ onOpenPost, onOpenCommunity }: {
   onOpenPost: (postId: string) => void;
@@ -49,6 +57,16 @@ export function HomeFeedPreview({ onOpenPost, onOpenCommunity }: {
         <div className="h-feed-list">
           {state.posts.map((post) => (
             <button key={post.id} type="button" className="h-post" onClick={() => onOpenPost(post.id)}>
+              {(() => {
+                const cover = coverOf(post);
+                return cover && (
+                  <span className="h-post-cover">
+                    {/* eslint-disable-next-line @next/next/no-img-element -- foydalanuvchi yuklagan rasm, server o'zi beradi */}
+                    <img src={cover.url} alt="" loading="lazy" decoding="async" />
+                    {cover.count > 1 && <em className="h-post-count">1/{cover.count}</em>}
+                  </span>
+                );
+              })()}
               <span className="h-post-who">
                 <span className="reader-avatar h-post-avatar">
                   {post.avatarUrl

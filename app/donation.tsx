@@ -6,16 +6,23 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { useDonation } from "@/lib/api/site-client";
 import { formatCardNumber, hasDonation, type DonationSettings } from "@/shared/contract";
 
-const DEFAULT_NOTE = "Har qanday miqdordagi yordamingiz uchun rahmat.";
+const DEFAULT_NOTE = "Ushbu noyob ijtimoiy loyihani ko‘ngildan chiqarib qo‘llab-quvvatlashingiz mumkin.";
 
-function CardNumber({ digits, holder }: { digits: string; holder: string | null }) {
+/** Rekvizit kartasi: ko'rinadigan matn va nusxalanadigan qiymat alohida (masalan, bo'shliqsiz raqam). */
+function CopyCard({ id, label, shown, copyValue, lines, tone }: {
+  id: string;
+  label: string;
+  shown: string;
+  copyValue: string;
+  lines: (string | null)[];
+  tone: "uz" | "kr";
+}) {
   const [copied, setCopied] = useState(false);
   const field = useRef<HTMLInputElement>(null);
-  const shown = formatCardNumber(digits);
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(digits);
+      await navigator.clipboard.writeText(copyValue);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -26,15 +33,15 @@ function CardNumber({ digits, holder }: { digits: string; holder: string | null 
   };
 
   return (
-    <div className="donate-card">
-      <span className="donate-card-label">Karta raqami</span>
+    <div className={`donate-card is-${tone}`}>
+      <span className="donate-card-label">{label}</span>
       <div className="donate-card-row">
-        <input ref={field} id="donate-card-number" className="donate-card-number" readOnly value={shown} aria-label="Karta raqami" onFocus={(e) => e.currentTarget.select()} />
+        <input ref={field} id={id} className="donate-card-number" readOnly value={shown} aria-label={label} onFocus={(e) => e.currentTarget.select()} />
         <button type="button" className="donate-copy" onClick={() => void copy()} aria-live="polite">
           {copied ? <><Check size={16} aria-hidden="true" /> Nusxalandi</> : <><Copy size={16} aria-hidden="true" /> Nusxalash</>}
         </button>
       </div>
-      {holder && <span className="donate-card-holder">{holder}</span>}
+      {lines.filter(Boolean).map((line) => <span key={line} className="donate-card-holder">{line}</span>)}
     </div>
   );
 }
@@ -42,7 +49,9 @@ function CardNumber({ digits, holder }: { digits: string; holder: string | null 
 function DonationBody({ donation }: { donation: DonationSettings }) {
   return (
     <div className="donate-methods">
-      {donation.cardNumber && <CardNumber digits={donation.cardNumber} holder={donation.cardHolder} />}
+      {donation.cardNumber && (
+        <CopyCard id="donate-card-number" tone="uz" label="O‘zbekiston · karta raqami" shown={formatCardNumber(donation.cardNumber)} copyValue={donation.cardNumber} lines={[donation.cardHolder]} />
+      )}
       {(donation.clickUrl || donation.paymeUrl) && (
         <div className="donate-links">
           {donation.clickUrl && (
@@ -57,7 +66,11 @@ function DonationBody({ donation }: { donation: DonationSettings }) {
           )}
         </div>
       )}
-      <p className="donate-fine">To‘lov to‘g‘ridan-to‘g‘ri karta yoki to‘lov xizmatiga o‘tadi. Bir Ilm to‘lov ma’lumotlaringizni saqlamaydi.</p>
+      {donation.krAccount && (
+        // Koreya bank ilovalari raqamni chiziqchasiz ham qabul qiladi: nusxada faqat raqamlar.
+        <CopyCard id="donate-kr-account" tone="kr" label="Koreya · bank hisobi" shown={donation.krAccount} copyValue={donation.krAccount.replace(/-/g, "")} lines={[donation.krBank, donation.krHolder]} />
+      )}
+      <p className="donate-fine">To‘lov to‘g‘ridan-to‘g‘ri karta, bank hisobi yoki to‘lov xizmatiga o‘tadi. Bir Ilm to‘lov ma’lumotlaringizni saqlamaydi.</p>
     </div>
   );
 }
@@ -72,7 +85,7 @@ export function DonationDialog({ open, onOpenChange }: { open: boolean; onOpenCh
           <span className="auth-seal donate-seal"><HeartHandshake size={30} strokeWidth={1.8} /></span>
         </div>
         <div className="auth-body">
-          <DialogTitle className="auth-title">Bir Ilm’ni qo‘llab-quvvatlang</DialogTitle>
+          <DialogTitle className="auth-title">Noyob ijtimoiy loyihani qo‘llab-quvvatlang</DialogTitle>
           <DialogDescription className="auth-sub">{donation.note || DEFAULT_NOTE}</DialogDescription>
           {hasDonation(donation)
             ? <DonationBody donation={donation} />

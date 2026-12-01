@@ -32,6 +32,9 @@ function DonationForm({ initial }: { initial: DonationSettings }) {
     cardHolder: initial.cardHolder ?? "",
     clickUrl: initial.clickUrl ?? "",
     paymeUrl: initial.paymeUrl ?? "",
+    krBank: initial.krBank ?? "",
+    krAccount: initial.krAccount ?? "",
+    krHolder: initial.krHolder ?? "",
     note: initial.note ?? "",
   });
   const [busy, setBusy] = useState(false);
@@ -58,6 +61,7 @@ function DonationForm({ initial }: { initial: DonationSettings }) {
     <form className="admin-panel admin-site admin-donation" onSubmit={(e) => void submit(e)}>
       <h3 className="admin-donation-title">Donat (loyihani qo‘llab-quvvatlash)</h3>
       <p className="admin-donation-hint">Faqat to‘ldirilgan usullar foydalanuvchiga ko‘rinadi. Hammasi bo‘sh bo‘lsa, donat tugmasi chiqmaydi.</p>
+      <h4 className="admin-donation-group">O‘zbekiston</h4>
       <label className="device-field"><span>Karta raqami (Uzcard / Humo / Visa)</span>
         <input id="donation-card" value={form.cardNumber} onChange={(e) => set("cardNumber")(e.target.value)} placeholder="8600 0000 0000 0000" inputMode="numeric" autoComplete="off" maxLength={DONATION_LIMITS.card} /></label>
       <label className="device-field"><span>Karta egasi</span>
@@ -66,6 +70,13 @@ function DonationForm({ initial }: { initial: DonationSettings }) {
         <input id="donation-click" value={form.clickUrl} onChange={(e) => set("clickUrl")(e.target.value)} placeholder="https://my.click.uz/…" inputMode="url" autoComplete="off" maxLength={DONATION_LIMITS.url} /></label>
       <label className="device-field"><span>Payme to‘lov havolasi</span>
         <input id="donation-payme" value={form.paymeUrl} onChange={(e) => set("paymeUrl")(e.target.value)} placeholder="https://payme.uz/…" inputMode="url" autoComplete="off" maxLength={DONATION_LIMITS.url} /></label>
+      <h4 className="admin-donation-group">Koreya</h4>
+      <label className="device-field"><span>Bank nomi</span>
+        <input id="donation-kr-bank" value={form.krBank} onChange={(e) => set("krBank")(e.target.value)} placeholder="Masalan: KB Kookmin, Shinhan, KakaoBank" autoComplete="off" maxLength={DONATION_LIMITS.bank} /></label>
+      <label className="device-field"><span>Hisob raqami</span>
+        <input id="donation-kr-account" value={form.krAccount} onChange={(e) => set("krAccount")(e.target.value)} placeholder="110-123-456789" inputMode="numeric" autoComplete="off" maxLength={DONATION_LIMITS.account} /></label>
+      <label className="device-field"><span>Hisob egasi</span>
+        <input id="donation-kr-holder" value={form.krHolder} onChange={(e) => set("krHolder")(e.target.value)} placeholder="Ism Familiya (bankdagidek)" autoComplete="off" maxLength={DONATION_LIMITS.holder} /></label>
       <label className="device-field"><span>Qisqa izoh (oynada chiqadi)</span>
         <textarea id="donation-note" rows={3} value={form.note} onChange={(e) => set("note")(e.target.value)} placeholder="Masalan: yordamingiz nimaga ishlatilishi" maxLength={DONATION_LIMITS.note} /></label>
       {error && <p className="admin-error" role="alert">{error}</p>}

@@ -163,22 +163,30 @@ export const wisdomIndex = (count: number, now: number = Date.now()) => (count >
  * To'lov rekvizitlari admin tomonidan kiritiladi (kodda hech qanday rekvizit yo'q).
  * Bo'sh qoldirilgan usul ilovada ko'rinmaydi; hammasi bo'sh bo'lsa — donat tugmasi ham yo'q.
  */
-export const DONATION_LIMITS = { holder: 60, note: 300, url: 300, card: 40 } as const;
+export const DONATION_LIMITS = { holder: 60, note: 300, url: 300, card: 40, bank: 40, account: 40 } as const;
 export type DonationSettings = {
   /** Faqat raqamlar (16 ta). Ko'rsatishda 4 tadan guruhlanadi. */
   cardNumber: string | null;
   cardHolder: string | null;
   clickUrl: string | null;
   paymeUrl: string | null;
+  /** Koreya bank hisobi: bank nomi, raqam (chiziqchalar bilan, masalan 110-123-456789), egasi. */
+  krBank: string | null;
+  krAccount: string | null;
+  krHolder: string | null;
   note: string | null;
 };
-export const EMPTY_DONATION: DonationSettings = { cardNumber: null, cardHolder: null, clickUrl: null, paymeUrl: null, note: null };
+export const EMPTY_DONATION: DonationSettings = { cardNumber: null, cardHolder: null, clickUrl: null, paymeUrl: null, krBank: null, krAccount: null, krHolder: null, note: null };
 
 export const donationInputSchema = z.object({
   cardNumber: z.string().max(DONATION_LIMITS.card),
   cardHolder: z.string().max(DONATION_LIMITS.holder),
   clickUrl: z.string().max(DONATION_LIMITS.url),
   paymeUrl: z.string().max(DONATION_LIMITS.url),
+  // Eski mijozlar bu maydonlarni yubormasa ham saqlash ishlasin.
+  krBank: z.string().max(DONATION_LIMITS.bank).default(""),
+  krAccount: z.string().max(DONATION_LIMITS.account).default(""),
+  krHolder: z.string().max(DONATION_LIMITS.holder).default(""),
   note: z.string().max(DONATION_LIMITS.note),
 });
 export type DonationInput = z.infer<typeof donationInputSchema>;
@@ -210,5 +218,17 @@ export function normalizePaymentUrl(kind: "click" | "payme", input: string): str
   return PAYMENT_HOSTS[kind].some((allowed) => host === allowed || host.endsWith(`.${allowed}`)) ? url.toString() : null;
 }
 
+/**
+ * Koreya bank hisob raqami: faqat raqamlar va chiziqcha, 10–16 ta raqam.
+ * "" — bo'sh; null — noto'g'ri; aks holda bo'shliqlarsiz, ortiqcha chiziqchalarsiz ko'rinish.
+ */
+export function normalizeKrAccount(input: string): string | null {
+  const compact = input.replace(/\s+/g, "").replace(/-{2,}/g, "-").replace(/^-|-$/g, "");
+  if (!compact) return "";
+  if (!/^[0-9-]+$/.test(compact)) return null;
+  const digits = compact.replace(/-/g, "").length;
+  return digits >= 10 && digits <= 16 ? compact : null;
+}
+
 export const formatCardNumber = (digits: string): string => digits.replace(/(\d{4})(?=\d)/g, "$1 ");
-export const hasDonation = (d: DonationSettings): boolean => Boolean(d.cardNumber || d.clickUrl || d.paymeUrl);
+export const hasDonation = (d: DonationSettings): boolean => Boolean(d.cardNumber || d.clickUrl || d.paymeUrl || d.krAccount);
