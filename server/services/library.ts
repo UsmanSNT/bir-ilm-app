@@ -17,6 +17,7 @@ import type {
   UpdateProgressInput,
 } from "@/shared/contract";
 import { ensureUser } from "./social";
+import { quizActivityPoints } from "@/shared/contract";
 
 const { comments, readingProgress, userActivity, users } = schema;
 
@@ -145,7 +146,8 @@ export async function touchActivity(
   const pages = totals?.pages ?? 0;
   const booksFinished = totals?.finished ?? 0;
   const commentsCount = commentTotals?.total ?? 0;
-  const score = computeScore({ pages, booksFinished, commentsCount, streak });
+  const quizActivity = await quizActivityOf(db, userId);
+  const score = computeScore({ pages, booksFinished, commentsCount, streak, quizActivity });
 
   await db
     .insert(userActivity)
@@ -214,13 +216,39 @@ export function computeScore(input: {
   booksFinished: number;
   commentsCount: number;
   streak: number;
+  /** Viktorina ulushi (faollik ballida; `quizActivityPoints` bilan hisoblanadi). */
+  quizActivity: number;
 }): number {
   return (
     input.pages +
     input.booksFinished * 100 +
     input.commentsCount * 10 +
-    input.streak * 25
+    input.streak * 25 +
+    input.quizActivity
   );
+}
+
+/**
+ * Foydalanuvchining viktorina ballari faollikka: har (viktorina, rejim) juftligining BIRINCHI natijasi
+ * (ball + o'rin bonusi) yig'indisi. Jamoaviy va yakka alohida: bir viktorinani ikki rejimda yechish ikki marta sanaladi.
+ */
+export async function quizActivityOf(db: Database, userId: string): Promise<number> {
+  const rows = await db.all<{ points: number }>(sql`
+    SELECT COALESCE(SUM(score + bonus), 0) AS points
+    FROM quiz_results
+    WHERE rowid IN (
+      SELECT MIN(rowid) FROM quiz_results
+      WHERE user_id = ${userId}
+      GROUP BY quiz_id, session_id IS NULL
+    )
+  `);
+  return quizActivityPoints(Number(rows[0]?.points ?? 0));
+}
+
+/** Viktorina natijasidan keyin faollik qatorini bazadagi haqiqiy ma'lumotdan qayta hisoblaydi. */
+export async function refreshUserActivity(db: Database, userId: string): Promise<void> {
+  const name = await resolveName(db, userId);
+  await touchActivity(db, userId, name);
 }
 
 export function todayKey(date = new Date()): string {

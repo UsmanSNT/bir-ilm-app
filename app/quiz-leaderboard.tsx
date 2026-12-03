@@ -63,6 +63,18 @@ function Row({ row, me }: { row: QuizLeaderboardRow; me: boolean }) {
   );
 }
 
+/** Bo'sh reytingda sabab: jamoaviy o'yin bo'lmagan yoki hech kim yechmagan. */
+function emptyText(mode: QuizResultMode, period: QuizLeaderboardPeriod): string {
+  if (mode === "team") {
+    return period === "week"
+      ? "Bu hafta jamoaviy viktorina bo‘lmagan. «Umumiy»ni tanlang yoki jonli viktorina tugagach natijalar shu yerda chiqadi."
+      : "Hali jamoaviy viktorina natijasi yo‘q.";
+  }
+  return period === "week"
+    ? "Bu hafta hali yakka natija yo‘q. Viktorinani yeching — ball shu yerda chiqadi."
+    : "Hali yakka natija yo‘q.";
+}
+
 /**
  * Bilimdonlar reytingi (serverdan): har bir viktorinadagi eng yaxshi ballar yig'indisi.
  * «7 kun» — so'nggi hafta natijalari; «Umumiy» — barcha vaqt.
@@ -118,12 +130,15 @@ export function QuizLeaderboardPanel() {
           ))}
         </div>
       </div>
-      <p className="qb-note">Har bir viktorinadagi birinchi natijangiz hisoblanadi, qayta yechish uni o‘zgartirmaydi. Jamoaviy va yakka natijalar alohida.</p>
+      <p className="qb-note">
+        Har bir viktorinadagi birinchi natijangiz hisoblanadi. Jamoaviy va yakka natijalar alohida.
+        Jamoaviy o‘yinda 1–3-o‘rin egalariga qo‘shimcha ball beriladi. Barcha ballar faollar reytingiga qo‘shiladi.
+      </p>
 
       {error && <p className="qb-empty" role="alert">Reytingni yuklab bo‘lmadi. Internetni tekshiring.</p>}
       {!error && !data && <p className="qb-empty" role="status">Yuklanmoqda…</p>}
       {!error && current && rows.length === 0 && (
-        <p className="qb-empty">{period === "week" ? "Bu hafta hali natija yo‘q." : "Hali natija yo‘q."} {mode === "team" ? "Jonli viktorinaga qo‘shiling!" : "Birinchi bo‘ling!"}</p>
+        <p className="qb-empty">{emptyText(mode, period)}</p>
       )}
 
       {rows.length > 0 && <Podium rows={rows.slice(0, 3)} meId={me?.userId ?? null} />}

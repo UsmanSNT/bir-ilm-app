@@ -43,7 +43,8 @@ export const realClock: Clock = {
 };
 
 export type GameQuestion = { prompt: string; choices: string[]; answer: number };
-export type GameResult = { userId: string; score: number; correct: number };
+/** Yakuniy natija: o‘rin (teng ballda bir xil) — jamoaviy g‘olib bonusi shu bo‘yicha beriladi. */
+export type GameResult = { userId: string; score: number; correct: number; rank: number };
 
 export type GameHooks = {
   /** Bosqich o'zgardi (savol, natija, yakun): hamma ulanuvchiga yangi holat yuboriladi. */
@@ -410,7 +411,9 @@ export class QuizGame {
   private sendResults() {
     if (this.resultsSent) return;
     this.resultsSent = true;
-    const results = [...this.players.values()].map((p) => ({ userId: p.userId, score: p.score, correct: p.correct }));
+    // Admin o'yinni to'xtatganda o'rinlar oxirgi savoldan keyin qayta hisoblanmagan bo'lishi mumkin.
+    this.rank();
+    const results = [...this.players.values()].map((p) => ({ userId: p.userId, score: p.score, correct: p.correct, rank: this.ranks.get(p.userId) ?? 0 }));
     this.hooks.onResults(results, this.questions.length);
   }
 }

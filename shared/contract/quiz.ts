@@ -151,7 +151,8 @@ export type QuizLeaderboardRow = {
 };
 export type QuizLeaderboard = { period: QuizLeaderboardPeriod; mode: "team" | "solo"; rows: QuizLeaderboardRow[]; me: QuizLeaderboardRow | null };
 
-export type QuizRankRow = { rank: number; userId: string; name: string; score: number; correct: number; total: number };
+/** `score` — o'yin balli; `bonus` — jamoaviy 1–3-o'rin bonusi (yakkada 0). */
+export type QuizRankRow = { rank: number; userId: string; name: string; score: number; bonus: number; correct: number; total: number };
 export type QuizSessionResults = { sessionId: string; startsAt: string; participants: number; rows: QuizRankRow[] };
 export type QuizResultsHistory = { sessions: QuizSessionResults[]; solo: QuizRankRow[] };
 
@@ -216,6 +217,24 @@ export function quizSoloOpen(
   if (teamDone) return true;
   if (quiz.soloOpensAt) return now >= Date.parse(quiz.soloOpensAt);
   return quiz.sessions.length === 0;
+}
+
+/**
+ * Jamoaviy o'yin g'oliblari uchun qo'shimcha ball (o'yin ballidan tashqari): 1-, 2- va 3-o'rin.
+ * Teng ball bo'lsa, bir xil o'rin egalari bir xil bonusni oladi. Qiymatlar — loyiha sozlamasi.
+ */
+export const QUIZ_PLACE_BONUS = { 1: 1000, 2: 600, 3: 300 } as const;
+
+/** `rank` — jamoaviy o'yindagi o'rin (1 dan boshlab). 1–3 dan tashqarisi — bonus yo'q. */
+export function placeBonus(rank: number): number {
+  return rank >= 1 && rank <= 3 ? QUIZ_PLACE_BONUS[rank as 1 | 2 | 3] : 0;
+}
+
+/** Viktorina ballarining faollar (user_activity) ballidagi ulushi: 10 viktorina balli = 1 faollik balli. */
+export const QUIZ_ACTIVITY_DIVISOR = 10;
+
+export function quizActivityPoints(points: number): number {
+  return Math.max(0, Math.floor(points / QUIZ_ACTIVITY_DIVISOR));
 }
 
 /** Natija turi: jamoaviy (jonli o'yin) va yakka alohida hisoblanadi. */

@@ -246,12 +246,14 @@ try {
   assert.equal(opened.questions.length, 2);
   await call(resultsRoute.POST, "/api/v1/quizzes/results", { method: "POST", cookie: user.cookie, body: { quizId: locked.id, correct: 1, total: 2 }, expect: 201 });
   console.log("PASS: Yakka natija: yopiq bo'lsa rad etiladi, sessionId e'tiborsiz (yakka), admin vaqti kelganda ochiladi; savollar yopiqligida yuborilmaydi.");
-  // Jamoaviy natijalarni jonli o'yin serveri yozadi (bu yerda bazaga to'g'ridan-to'g'ri): birinchisi hisoblanadi.
+  // Jamoaviy natijalarni jonli o'yin serveri yozadi (bu yerda bazaga to'g'ridan-to'g'ri). Bir sessiyada bir natija.
   const teamRow = sqlite.prepare("INSERT INTO quiz_results (id, quiz_id, session_id, user_id, correct, total, score, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
   teamRow.run(`qr_t1_${suffix}`, made.id, s1.id, user.userId, 1, 2, 1200, "2026-01-01 10:00:00");
-  teamRow.run(`qr_t2_${suffix}`, made.id, s1.id, user.userId, 2, 2, 2400, "2026-01-01 11:00:00");
+  assert.throws(() => teamRow.run(`qr_t2_${suffix}`, made.id, s1.id, user.userId, 2, 2, 2400, "2026-01-01 11:00:00"), /UNIQUE/, "Bir sessiyada ikkinchi jamoaviy natija yozilmaydi");
   const counted = (await call(quizzes.GET, "/api/v1/quizzes", { cookie: admin.cookie })).payload.data.items.find((x) => x.id === made.id);
-  assert.equal(counted.sessions[0].participants, 1, "Bir foydalanuvchi ikki marta o'ynasa ham bitta ishtirokchi");
+  assert.equal(counted.sessions[0].participants, 1, "Bir foydalanuvchi — bitta ishtirokchi");
+  await call(sessionRoute.DELETE, `/api/v1/quizzes/${made.id}/sessions/${s1.id}`, { method: "DELETE", cookie: admin.cookie, params: { id: made.id, sid: s1.id }, expect: 400 });
+  assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM quiz_results WHERE session_id = ?").get(s1.id).n, 1, "Natijasi bor vaqt o'chirilmaydi");
   // O'chirish
   await call(sessionRoute.DELETE, `/api/v1/quizzes/${made.id}/sessions/${s2.id}`, { method: "DELETE", cookie: user.cookie, params: { id: made.id, sid: s2.id }, expect: 403 });
   const afterDrop = (await call(sessionRoute.DELETE, `/api/v1/quizzes/${made.id}/sessions/${s2.id}`, { method: "DELETE", cookie: admin.cookie, params: { id: made.id, sid: s2.id } })).payload.data;

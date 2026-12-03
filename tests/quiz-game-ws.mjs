@@ -264,8 +264,10 @@ try {
   assert.equal(isQuizSessionLive(endedList.sessions.find((s) => s.id === open1.id)), false, "Tugagan o'yin jonli emas");
   const board = (await call(leaderboardRoute.GET, "/api/v1/quizzes/leaderboard?period=all", { cookie: ali.cookie })).payload.data;
   const boardScores = Object.fromEntries(board.rows.map((r) => [r.userId, r.score]));
-  assert.equal(boardScores[ali.userId], byUser[ali.userId].score, "Umumiy reytingda Ali bali");
-  assert.equal(boardScores[vali.userId], byUser[vali.userId].score, "Umumiy reytingda Vali bali");
+  // Reytingda ball = o'yin bali + jamoaviy o'rin bonusi (bonus bazada, natija bilan birga yoziladi).
+  const bonusOf = (userId) => sqlite.prepare("SELECT COALESCE(SUM(bonus), 0) AS b FROM quiz_results WHERE session_id = ? AND user_id = ?").get(open1.id, userId).b;
+  assert.equal(boardScores[ali.userId], byUser[ali.userId].score + bonusOf(ali.userId), "Umumiy reytingda Ali bali (o'yin bali + bonus)");
+  assert.equal(boardScores[vali.userId], byUser[vali.userId].score + bonusOf(vali.userId), "Umumiy reytingda Vali bali (o'yin bali + bonus)");
   assert.equal(board.me?.userId, ali.userId, "Reyting so'ragan foydalanuvchining o'z qatori");
   const week = (await call(leaderboardRoute.GET, "/api/v1/quizzes/leaderboard?period=week", { cookie: ali.cookie })).payload.data;
   assert.ok(week.rows.some((r) => r.userId === vali.userId), "Bugungi natija haftalik reytingda ham bor");

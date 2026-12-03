@@ -16,7 +16,10 @@ function Board({ rows, meId }: { rows: QuizRankRow[]; meId: string | null }) {
         <li key={row.userId} className={`${row.rank <= 3 ? `is-top is-${row.rank}` : ""}${row.userId === meId ? " is-me" : ""}`.trim() || undefined}>
           <span className="qr-rank">{row.rank}</span>
           <span className="qr-name">{row.name}{row.userId === meId ? " (siz)" : ""}</span>
-          <span className="qr-score">{row.score} ball</span>
+          <span className="qr-score">
+            {row.score + row.bonus} ball
+            {row.bonus > 0 && <small className="qr-bonus"> (+{row.bonus} o‘rin)</small>}
+          </span>
           <span className="qr-correct">{row.correct}/{row.total}</span>
         </li>
       ))}

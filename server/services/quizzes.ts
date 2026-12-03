@@ -4,6 +4,7 @@ import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
 import { ApiException, badRequest, forbidden, notFound } from "@/server/http/errors";
 import { quizMinutes, quizScoreBounds, quizSessionStatus, quizSoloOpen, type Quiz, type UserRole, type QuizInput, type QuizJoin, type QuizRankRow, type QuizResultInput, type QuizResultsHistory, type QuizSession } from "@/shared/contract";
+import { refreshUserActivity } from "./library";
 import { removeQuizImage } from "./quiz-media";
 import { getUserRole } from "./roles";
 
@@ -203,6 +204,9 @@ export async function addQuizSession(db: Database, userId: string, quizId: strin
 export async function removeQuizSession(db: Database, quizId: string, sessionId: string): Promise<Quiz> {
   const row = await db.query.quizSessions.findFirst({ where: and(eq(quizSessions.id, sessionId), eq(quizSessions.quizId, quizId)) });
   if (!row) throw notFound("Viktorina vaqti topilmadi.");
+  // Natijasi bor vaqt o'chirilmaydi: aks holda jamoaviy natijalar sessiya_id'ni yo'qotib, yakka natijaga aylanardi.
+  const [kept] = await db.select({ n: sql<number>`count(*)` }).from(quizResults).where(eq(quizResults.sessionId, sessionId));
+  if ((kept?.n ?? 0) > 0) throw badRequest("Bu vaqtda natijalar bor, shuning uchun o'chirib bo'lmaydi.");
   await db.delete(quizSessions).where(eq(quizSessions.id, sessionId));
   return getQuiz(db, quizId);
 }
@@ -257,6 +261,7 @@ export async function quizResultsHistory(db: Database, quizId: string, limit = 5
       userId: quizResults.userId,
       name: users.name,
       score: quizResults.score,
+      bonus: quizResults.bonus,
       correct: quizResults.correct,
       total: quizResults.total,
     })
@@ -272,7 +277,7 @@ export async function quizResultsHistory(db: Database, quizId: string, limit = 5
   const bySession = new Map<string, { startsAt: string; best: Map<string, Entry> }>();
   const soloBest = new Map<string, Entry>();
   for (const row of rows) {
-    const entry: Entry = { userId: row.userId, name: row.name ?? "Kitobxon", score: row.score, correct: row.correct, total: row.total };
+    const entry: Entry = { userId: row.userId, name: row.name ?? "Kitobxon", score: row.score, bonus: row.bonus, correct: row.correct, total: row.total };
     const bestMap = row.sessionId
       ? (bySession.get(row.sessionId) ?? { startsAt: row.startsAt ?? "", best: new Map<string, Entry>() }).best
       : soloBest;
@@ -310,6 +315,8 @@ export async function recordResult(db: Database, userId: string, input: QuizResu
   const bounds = quizScoreBounds(input.correct);
   const score = Math.min(bounds.max, Math.max(bounds.min, input.score ?? bounds.min));
   // Jamoaviy natijalarni faqat jonli o'yin serveri yozadi: mijoz yuborgani har doim yakka natija.
-  await db.insert(quizResults).values({ id: newId("qr"), quizId: input.quizId, sessionId: null, userId, correct: input.correct, total: input.total, score });
+  await db.insert(quizResults).values({ id: newId("qr"), quizId: input.quizId, sessionId: null, userId, correct: input.correct, total: input.total, score, bonus: 0 });
+  // Yakka ball faollikka darhol qo'shiladi.
+  await refreshUserActivity(db, userId);
   return { score };
 }

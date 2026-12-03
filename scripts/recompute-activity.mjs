@@ -4,8 +4,9 @@
 //   Yozish:                              node scripts/recompute-activity.mjs --apply
 //
 // Formula server/services/library.ts → computeScore bilan bir xil:
-//   score = sahifalar + tugatilgan kitoblar·100 + izohlar·10 + streak·25
+//   score = sahifalar + tugatilgan kitoblar·100 + izohlar·10 + streak·25 + viktorina ulushi
 // Sahifalar — reading_progress, tugatilgan kitob — page >= total, izohlar — comments.
+// Viktorina ulushi: har (viktorina, rejim) birinchi natijasining (score + bonus) yig'indisi / 10 (quiz-activity).
 // Streak bazada faqat so'nggi qiymat sifatida saqlanadi; u o'zgarmaydi (qayta hisoblab bo'lmaydi).
 //
 // Yozishdan oldin zaxira nusxa oling (deploy paytidagi backup-db.mjs). Yozish bitta tranzaksiyada bajariladi.
@@ -15,6 +16,7 @@ const apply = process.argv.includes("--apply");
 const WEIGHT_BOOK = 100;
 const WEIGHT_COMMENT = 10;
 const WEIGHT_STREAK = 25;
+const QUIZ_DIVISOR = 10;
 
 const rows = sqlite
   .prepare(`
@@ -22,6 +24,7 @@ const rows = sqlite
       SELECT user_id FROM user_activity
       UNION SELECT user_id FROM reading_progress
       UNION SELECT user_id FROM comments
+      UNION SELECT user_id FROM quiz_results
     ),
     progress AS (
       SELECT user_id,
@@ -31,6 +34,12 @@ const rows = sqlite
     ),
     notes AS (
       SELECT user_id, COUNT(*) AS comments FROM comments GROUP BY user_id
+    ),
+    quiz AS (
+      SELECT user_id, COALESCE(SUM(score + bonus), 0) AS points
+      FROM quiz_results
+      WHERE rowid IN (SELECT MIN(rowid) FROM quiz_results GROUP BY user_id, quiz_id, session_id IS NULL)
+      GROUP BY user_id
     )
     SELECT ids.user_id AS id,
            a.display_name AS displayName,
@@ -40,11 +49,13 @@ const rows = sqlite
            COALESCE(a.comments_count, 0) AS oldComments,
            COALESCE(p.pages, 0) AS pages,
            COALESCE(p.books, 0) AS books,
-           COALESCE(n.comments, 0) AS comments
+           COALESCE(n.comments, 0) AS comments,
+           COALESCE(q.points, 0) AS quizPoints
     FROM ids
     LEFT JOIN user_activity a ON a.user_id = ids.user_id
     LEFT JOIN progress p ON p.user_id = ids.user_id
     LEFT JOIN notes n ON n.user_id = ids.user_id
+    LEFT JOIN quiz q ON q.user_id = ids.user_id
   `)
   .all();
 
@@ -55,7 +66,9 @@ const plan = rows.map((row) => ({
   name: row.displayName || accountNames.get(row.id) || "Kitobxon",
   streak: row.streak,
   oldScore: row.oldScore,
-  newScore: row.pages + row.books * WEIGHT_BOOK + row.comments * WEIGHT_COMMENT + row.streak * WEIGHT_STREAK,
+  newScore:
+    row.pages + row.books * WEIGHT_BOOK + row.comments * WEIGHT_COMMENT + row.streak * WEIGHT_STREAK +
+    Math.max(0, Math.floor(Number(row.quizPoints) / QUIZ_DIVISOR)),
   oldPages: row.oldPages,
   pages: row.pages,
   oldComments: row.oldComments,

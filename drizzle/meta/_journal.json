@@ -351,6 +351,13 @@
       "when": 1796150337072,
       "tag": "0049_book_comment_moderation",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "6",
+      "when": 1796288342517,
+      "tag": "0050_quiz_points_team_once",
+      "breakpoints": true
     }
   ]
 }

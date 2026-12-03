@@ -5,12 +5,13 @@
  * xotirasida turadi (server qayta ishga tushsa, boshlanmagan o'yin yo'qoladi); yakuniy natijalar esa
  * `quiz_results` ga yoziladi, shuning uchun «ishtirokchilar soni» o'yindan keyin ham to'g'ri qoladi.
  */
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
 import { badRequest, notFound } from "@/server/http/errors";
-import { QUIZ_SESSION_OPENS_BEFORE_MIN, quizSessionStatus } from "@/shared/contract";
+import { QUIZ_SESSION_OPENS_BEFORE_MIN, placeBonus, quizSessionStatus } from "@/shared/contract";
 import { QuizGame, type Clock, type GameHooks, type GameQuestion, type GameResult } from "./quiz-game-engine";
+import { refreshUserActivity } from "./library";
 import { getQuiz } from "./quizzes";
 
 const { quizSessions, quizResults } = schema;
@@ -112,7 +113,6 @@ export function findGame(sessionId: string): QuizGame | undefined {
   return games.get(sessionId);
 }
 
-/** O'yin natijalarini saqlaydi: har bir o'yinchiga bitta qator (mustaqil rejimdagi natija bilan bir xil jadval). */
 /** Boshlovchi o'yinni boshladi: sessiya «jonli» hisoblanadi (oldingi tugash belgisi tozalanadi). */
 export async function markSessionStarted(db: Database, sessionId: string): Promise<void> {
   await db.update(quizSessions).set({ startedAt: new Date().toISOString(), finishedAt: null }).where(eq(quizSessions.id, sessionId));
@@ -128,8 +128,29 @@ export async function markSessionReset(db: Database, sessionId: string): Promise
   await db.update(quizSessions).set({ startedAt: null, finishedAt: null }).where(eq(quizSessions.id, sessionId));
 }
 
-export async function saveResults(db: Database, quizId: string, sessionId: string, results: GameResult[], total: number): Promise<void> {
+/**
+ * Jamoaviy o'yin natijalarini saqlaydi: har bir o'yinchiga bitta qator, 1–3-o'rin bonusi bilan.
+ *
+ * - Bir sessiyadan natija to'plami faqat bir marta yoziladi: qayta boshlangan o'yin qo'shilmaydi.
+ * - Bonus faqat balli (score > 0) o'yinchilarga beriladi: hech kim javob bermasa, hammasi «1-o'rin» bo'lib qolmasin.
+ * - Yozish muvaffaqiyatsiz bo'lsa qayta urinadi (batch atomik: qisman yozilmaydi).
+ * - Yozilgandan keyin har bir ishtirokchining faollar balli qayta hisoblanadi (xato natijani yozishni bekor qilmaydi).
+ */
+export async function saveResults(
+  db: Database,
+  quizId: string,
+  sessionId: string,
+  results: GameResult[],
+  total: number,
+  retryDelaysMs: number[] = [500, 1500],
+): Promise<void> {
   if (!results.length) return;
+  const [existing] = await db
+    .select({ n: sql<number>`count(*)` })
+    .from(quizResults)
+    .where(eq(quizResults.sessionId, sessionId));
+  if ((existing?.n ?? 0) > 0) return;
+
   const rows = results.map((r) => ({
     id: newId("qr"),
     quizId,
@@ -138,12 +159,31 @@ export async function saveResults(db: Database, quizId: string, sessionId: strin
     correct: Math.min(r.correct, total),
     total,
     score: r.score,
+    bonus: r.score > 0 ? placeBonus(r.rank) : 0,
   }));
   // D1 bitta so'rovda 100 tagacha parametr qabul qiladi: qatorlar bo'laklab yoziladi.
   const CHUNK = 10;
-  const statements = [];
-  for (let i = 0; i < rows.length; i += CHUNK) statements.push(db.insert(quizResults).values(rows.slice(i, i + CHUNK)));
-  await db.batch(statements as [(typeof statements)[number], ...(typeof statements)[number][]]);
+  for (let attempt = 0; ; attempt++) {
+    const statements = [];
+    for (let i = 0; i < rows.length; i += CHUNK) {
+      statements.push(db.insert(quizResults).values(rows.slice(i, i + CHUNK)).onConflictDoNothing());
+    }
+    try {
+      await db.batch(statements as [(typeof statements)[number], ...(typeof statements)[number][]]);
+      break;
+    } catch (error) {
+      if (attempt >= retryDelaysMs.length) throw error;
+      await new Promise((resolve) => setTimeout(resolve, retryDelaysMs[attempt]));
+    }
+  }
+
+  for (const r of results) {
+    try {
+      await refreshUserActivity(db, r.userId);
+    } catch (error) {
+      console.error("[quiz-game] faollik ballini yangilab bo'lmadi", r.userId, error);
+    }
+  }
 }
 
 /** Sinov uchun: xonalarni tozalaydi. */

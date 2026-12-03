@@ -49,7 +49,14 @@ export async function quizLeaderboard(
   now = Date.now(),
 ): Promise<QuizLeaderboard> {
   const rows = await db
-    .select({ userId: quizResults.userId, quizId: quizResults.quizId, score: quizResults.score, correct: quizResults.correct, createdAt: quizResults.createdAt })
+    .select({
+      userId: quizResults.userId,
+      quizId: quizResults.quizId,
+      // Reyting bali: o'yin bali + jamoaviy o'rin bonusi.
+      score: sql<number>`${quizResults.score} + ${quizResults.bonus}`,
+      correct: quizResults.correct,
+      createdAt: quizResults.createdAt,
+    })
     .from(quizResults)
     .where(mode === "team" ? isNotNull(quizResults.sessionId) : isNull(quizResults.sessionId))
     .orderBy(asc(quizResults.createdAt), asc(sql`${quizResults}.rowid`));

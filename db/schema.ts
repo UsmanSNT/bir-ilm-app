@@ -688,9 +688,17 @@ export const quizResults = sqliteTable("quiz_results", {
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   correct: integer("correct").notNull(),
   total: integer("total").notNull(),
+  /** O'yin ballari (savollar bo'yicha yig'indi). */
   score: integer("score").notNull(),
+  /** Jamoaviy o'rin bonusi (1–3-o'rin); yakka natijada 0. Reytingda `score + bonus` hisoblanadi. */
+  bonus: integer("bonus").notNull().default(0),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
-}, (t) => [index("idx_quiz_results_session").on(t.sessionId), index("idx_quiz_results_user").on(t.userId)]);
+}, (t) => [
+  index("idx_quiz_results_session").on(t.sessionId),
+  index("idx_quiz_results_user").on(t.userId),
+  // Bir sessiyada bir foydalanuvchi bir marta (jamoaviy). Yakka natijalar (session_id NULL) cheklanmaydi.
+  uniqueIndex("uniq_quiz_results_team").on(t.sessionId, t.userId).where(sql`${t.sessionId} IS NOT NULL`),
+]);
 
 /** Loyiha jamoasi («Biz haqimizda» sahifasidagi kartalar). `sort_order` — saytdagi tartib, admin o'zgartiradi. */
 export const teamMembers = sqliteTable("team_members", {
