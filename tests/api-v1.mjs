@@ -1066,6 +1066,29 @@ try {
     console.log("PASS: app-state boshqa foydalanuvchi nomidan yozishga yo'l qo'ymaydi.");
   }
 
+  // --- app-state: klient ball yubora olmaydi; ball va sahifalar serverda qayta hisoblanadi ---
+  {
+    const player = await webClient();
+    sqlite.prepare("INSERT OR IGNORE INTO books (id,title,author,summary,color,pages,active,audio_bytes,audio_seconds,updated_at,price,category,kind,audio_link) VALUES ('atomic-habits','Atomic Habits','James Clear','','#0f4f45',0,0,0,0,CURRENT_TIMESTAMP,0,'','library','')").run();
+    const posted = await legacyAppState.POST(request("/api/app-state", {
+      method: "POST",
+      body: { type: "progress", page: 10, total: 320, activity: { score: 999999, pages: 999999, books: 500, comments: 9999, streak: 999 } },
+      headers: { Cookie: player.cookie, Origin: ORIGIN },
+    }));
+    assert.equal(posted.status, 200);
+    const row = sqlite.prepare("SELECT score, pages_read, books_finished, comments_count, streak FROM user_activity WHERE user_id = ?").get(player.userId);
+    assert.equal(row.pages_read, 10, "Sahifalar reading_progress'dan hisoblanishi kerak");
+    assert.equal(row.books_finished, 0);
+    assert.equal(row.comments_count, 0);
+    assert.equal(row.streak, 1);
+    assert.equal(row.score, 10 + 25, "Ball: sahifa + streak·25; klient yuborgan 999999 e'tiborga olinmaydi");
+    const got = await legacyAppState.GET(request("/api/app-state", { headers: { Cookie: player.cookie, Origin: ORIGIN } }));
+    const state = await got.json();
+    assert.equal(state.me.id, player.userId, "Javobda foydalanuvchining o'z qatori bo'lishi kerak");
+    assert.equal(state.me.score, 35);
+    console.log("PASS: app-state — klient ball yubora olmaydi, ball serverda qayta hisoblanadi.");
+  }
+
   // --- Muhim fikr: faqat egasiga qaytadi, reytingga kirmaydi, 5000 belgida kesiladi ---
   {
     const owner = await webClient();

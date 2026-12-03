@@ -69,7 +69,6 @@ type State = {
   talk: boolean;
   onboarded: boolean;
   streak: number;
-  points: number;
   activeDays: number;
   lastActiveDate: string;
 };
@@ -137,7 +136,6 @@ const initial: State = {
   onboarded: true, // Kirishda ism so‘ralmaydi: ism hisobdan (Google/Telegram) yoki profildan olinadi.
   comments: [],
   streak: 0,
-  points: 120,
   activeDays: 0,
   lastActiveDate: "",
 };
@@ -211,53 +209,22 @@ function Brand({ onHome }: { onHome?: () => void }) {
     : <div className="brand">{content}</div>;
 }
 
-function activityFromState(data: State) {
-  const ownComments = data.comments.filter((comment) => !comment.demo).length;
-  const booksFinished = data.page >= data.total ? 1 : 0;
-  const score = data.points + data.page * 2 + ownComments * 35 + data.streak * 25;
-
-  return {
-    score,
-    streak: data.streak,
-    activeDays: data.activeDays,
-    comments: ownComments,
-    books: booksFinished,
-    pages: data.page,
-  };
-}
-
+/**
+ * Faollar doskasi: faqat serverdagi qatorlar (ball serverda hisoblanadi). Joriy foydalanuvchi
+ * `viewerId` bo'yicha belgilanadi va ro'yxatda bir marta chiqadi (mehmon yoki hisobsiz — belgilanmaydi).
+ */
 function mergeLeaders(
-  data: State,
   serverLeaders: LeaderboardMember[],
+  me: LeaderboardMember | null,
+  viewerId: string | null,
 ): Array<LeaderboardMember & { current?: boolean }> {
-  const activity = activityFromState(data);
-  const current: LeaderboardMember & { current: true } = {
-    id: "me",
-    name: data.name || "Kitobxon",
-    pages: activity.pages,
-    books: activity.books,
-    comments: activity.comments,
-    streak: activity.streak,
-    score: activity.score,
-    trend: "siz",
-    current: true,
-  };
-
-  const rows: Array<LeaderboardMember & { current?: boolean }> = [
-    current,
-    ...serverLeaders,
-  ];
-  const unique = new Map<string, LeaderboardMember & { current?: boolean }>();
-  rows.forEach((row) => {
-    const key = row.current ? "me" : row.id;
-    if (!unique.has(key)) unique.set(key, row);
-  });
-
-  return [...unique.values()].sort((a, b) => {
-    if (b.score !== a.score) return b.score - a.score;
-    if (b.streak !== a.streak) return b.streak - a.streak;
-    return b.pages - a.pages;
-  });
+  const byId = new Map<string, LeaderboardMember>();
+  for (const row of me ? [...serverLeaders, me] : serverLeaders) {
+    if (!byId.has(row.id)) byId.set(row.id, row);
+  }
+  return [...byId.values()]
+    .map((row) => ({ ...row, current: viewerId !== null && row.id === viewerId }))
+    .sort((a, b) => b.score - a.score || b.streak - a.streak || b.pages - a.pages);
 }
 
 export default function App() {
@@ -292,6 +259,7 @@ export default function App() {
   const [reading, setReading] = useState<Book | null>(null);
   const [backendMode, setBackendMode] = useState<BackendMode>("local");
   const [serverLeaders, setServerLeaders] = useState<LeaderboardMember[]>([]);
+  const [serverMe, setServerMe] = useState<LeaderboardMember | null>(null);
   const announcements = useAnnouncements();
   const unreadAnnouncements = useUnreadAnnouncements(announcements);
   // Bildirishnoma bosilganda ochiladigan post (va izoh) — Gurung lentasi uni o'qish oynasida ochadi.
@@ -302,9 +270,10 @@ export default function App() {
     if (modal === "notifications") refreshNotifications();
   }, [modal]);
 
+  const viewerId = viewer?.userId ?? null;
   const leaders = useMemo(
-    () => mergeLeaders({ ...data, name: shownName }, serverLeaders),
-    [data, serverLeaders, shownName],
+    () => mergeLeaders(serverLeaders, serverMe, viewerId),
+    [serverLeaders, serverMe, viewerId],
   );
   const myRank = Math.max(1, leaders.findIndex((leader) => leader.current) + 1);
   const streak = currentStreak(data);
@@ -318,13 +287,12 @@ export default function App() {
   const update = (patch: Partial<State>) =>
     setData((value) => ({ ...value, ...patch }));
 
-  const touchActivity = (points = 20) => {
+  const touchActivity = () => {
     setData((value) => {
       const today = todayKey();
       const isNewDay = value.lastActiveDate !== today;
       return {
         ...value,
-        points: value.points + points,
         lastActiveDate: today,
         activeDays: isNewDay ? value.activeDays + 1 : value.activeDays,
         streak: isNewDay
@@ -337,16 +305,13 @@ export default function App() {
   };
 
   /** Serverga holat yuboradi. Muvaffaqiyatli bo'lsa `true`; tarmoq yoki server xatosida `false`. */
-  const postState = async (payload: AppStatePayload, snapshot: typeof data): Promise<boolean> => {
+  const postState = async (payload: AppStatePayload): Promise<boolean> => {
     try {
       const response = await fetch("/api/app-state", {
         method: "POST",
         headers: { "content-type": "application/json" },
         // Ism yuborilmaydi: server uni sessiyadagi akkauntdan oladi (qurilmadagi ism mehmon yozuviga tushmasin).
-        body: JSON.stringify({
-          ...payload,
-          activity: activityFromState(snapshot),
-        }),
+        body: JSON.stringify(payload),
       });
       if (response.ok) {
         setBackendMode("server");
@@ -360,17 +325,17 @@ export default function App() {
   };
 
   // Yuborilmagan holat (progress, profile) turi bo'yicha bitta yozuv bo'lib saqlanadi: keyingisi eskisini almashtiradi.
-  const failedSync = useRef(new Map<string, { payload: AppStatePayload; snapshot: typeof data }>());
+  const failedSync = useRef(new Map<string, AppStatePayload>());
   const syncWarned = useRef(false);
 
-  const syncState = async (payload: AppStatePayload, snapshot = data) => {
+  const syncState = async (payload: AppStatePayload) => {
     const key = payload.type ?? "state";
-    if (await postState(payload, snapshot)) {
+    if (await postState(payload)) {
       failedSync.current.delete(key);
       if (!failedSync.current.size) syncWarned.current = false;
       return;
     }
-    failedSync.current.set(key, { payload, snapshot });
+    failedSync.current.set(key, payload);
     if (!syncWarned.current) {
       syncWarned.current = true;
       toast.error("Internet bilan aloqa yo‘q. O‘zgarishlar aloqa tiklanganda saqlanadi.");
@@ -380,8 +345,8 @@ export default function App() {
   // Yuborilmagan holatni qayta yuborish: internet tiklanganda va har daqiqada (yozuv qolsa).
   useEffect(() => {
     const flush = () => {
-      for (const [key, entry] of [...failedSync.current]) {
-        void postState(entry.payload, entry.snapshot).then((ok) => {
+      for (const [key, payload] of [...failedSync.current]) {
+        void postState(payload).then((ok) => {
           if (!ok) return;
           failedSync.current.delete(key);
           if (!failedSync.current.size) syncWarned.current = false;
@@ -399,8 +364,6 @@ export default function App() {
       window.removeEventListener("online", onOnline);
       window.clearInterval(timer);
     };
-    // postState faqat ref va barqaror setState ishlatadi.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // «Muhim fikr» serverdagi oxirgi (yoki yuborilgan) qiymat. `null` — server javobi hali kelmagan:
@@ -413,7 +376,7 @@ export default function App() {
     const timer = window.setTimeout(() => {
       serverNote.current = data.note;
       // syncState yuborilmagan bo'lsa, qayta urinish navbatiga tushadi.
-      void syncState({ type: "note", note: data.note }, data);
+      void syncState({ type: "note", note: data.note });
     }, NOTE_SYNC_DELAY_MS);
     return () => window.clearTimeout(timer);
     // Faqat eslatma matni yoki yuklanish holati o'zgarganda.
@@ -535,6 +498,7 @@ export default function App() {
           mode?: BackendMode;
           comments?: CommunityComment[];
           leaderboard?: LeaderboardMember[];
+          me?: LeaderboardMember | null;
           note?: string;
         };
         if (appState.mode) setBackendMode(appState.mode);
@@ -544,6 +508,7 @@ export default function App() {
         if (Array.isArray(appState.leaderboard)) {
           setServerLeaders(appState.leaderboard);
         }
+        if (appState.me !== undefined) setServerMe(appState.me);
         if (typeof appState.note === "string") {
           const remote = appState.note;
           serverNote.current = remote;
@@ -617,8 +582,8 @@ export default function App() {
       total,
     };
     setData(next);
-    if (page > data.page) touchActivity(25);
-    void syncState({ type: "progress", page: next.page, total: next.total }, next);
+    if (page > data.page) touchActivity();
+    void syncState({ type: "progress", page: next.page, total: next.total });
   }
 
 
@@ -751,7 +716,7 @@ export default function App() {
               </TabsContent>
 
               <TabsContent value="profile">
-                <ProfileScreens name={data.name} page={data.page} total={data.total} shelfCount={data.shelf.length} streak={streak} rank={myRank} points={activityFromState(data).score} onNavigate={go} onRename={(name) => setData((value) => ({ ...value, name }))} onNotifications={() => setModal("notifications")} onOpenPost={openPost} />
+                <ProfileScreens name={data.name} page={data.page} total={data.total} shelfCount={data.shelf.length} streak={streak} rank={myRank} points={serverMe?.score ?? 0} onNavigate={go} onRename={(name) => setData((value) => ({ ...value, name }))} onNotifications={() => setModal("notifications")} onOpenPost={openPost} />
               </TabsContent>
               <TabsContent value="about">
                 <About onBack={() => go(aboutReturn.current)} onOpenTalks={() => go("talks")} />
@@ -860,7 +825,7 @@ export default function App() {
                     name: data.name.trim() || "Kitobxon",
                   };
                   setData(next);
-                  void syncState({ type: "profile" }, next);
+                  void syncState({ type: "profile" });
                 }}
               >
                 Boshlash <ChevronRight size={18} />
@@ -880,7 +845,7 @@ export default function App() {
                     update({ note: event.target.value });
                   }}
                   onBlur={() => {
-                    if (data.note.trim().length > 8) touchActivity(10);
+                    if (data.note.trim().length > 8) touchActivity();
                   }}
                 />
               )}
@@ -907,7 +872,7 @@ export default function App() {
                       onClick={() => {
                         const isSaved = data.shelf.includes(selected.id);
                         update({ shelf: isSaved ? data.shelf.filter((id) => id !== selected.id) : [...data.shelf, selected.id] });
-                        touchActivity(8);
+                        touchActivity();
                         toast.success(isSaved ? "Javondan olindi" : "Javonga qo'shildi");
                       }}
                     >

@@ -2,6 +2,8 @@ import { env } from "cloudflare:workers";
 // Eski (v1 dan oldingi) izohlar va jarayon bitta "haftalik kitob" kaliti ostida saqlanadi.
 const activeBookId = "atomic-habits";
 import { resolveIdentity, sessionCookie, type Identity } from "@/server/auth/identity";
+import { createDb } from "@/server/db/client";
+import { touchActivity } from "@/server/services/library";
 import { corsHeaders, isAllowedOrigin, parseAllowedOrigins, preflightResponse } from "@/server/http/cors";
 
 export const runtime = "edge";
@@ -38,15 +40,6 @@ export function OPTIONS(request: Request) {
   return preflightResponse(corsContext(request));
 }
 
-type ActivityPayload = {
-  score?: number;
-  streak?: number;
-  activeDays?: number;
-  comments?: number;
-  books?: number;
-  pages?: number;
-};
-
 type AppStatePayload = {
   type?: "comment" | "progress" | "profile" | "note";
   /** «Muhim fikr» — shaxsiy eslatma; faqat egasiga qaytadi. */
@@ -56,7 +49,6 @@ type AppStatePayload = {
   text?: string;
   page?: number;
   total?: number;
-  activity?: ActivityPayload;
 };
 
 type CommentRow = {
@@ -93,53 +85,12 @@ function boundedInt(value: unknown, fallback: number, min: number, max: number) 
   return Math.min(max, Math.max(min, Math.round(number)));
 }
 
-function todayKey() {
-  return new Date().toISOString().slice(0, 10);
-}
 
-async function upsertActivity(
-  db: D1Database,
-  userId: string,
-  name: string,
-  activity: ActivityPayload | undefined,
-) {
-  const score = boundedInt(activity?.score, 0, 0, 1_000_000);
-  const streak = boundedInt(activity?.streak, 0, 0, 10_000);
-  const activeDays = boundedInt(activity?.activeDays, 0, 0, 10_000);
-  const comments = boundedInt(activity?.comments, 0, 0, 100_000);
-  const booksFinished = boundedInt(activity?.books, 0, 0, 10_000);
-  const pages = boundedInt(activity?.pages, 0, 0, 1_000_000);
-
-  await db
-    .prepare(
-      `INSERT INTO user_activity (
-         user_id, display_name, score, streak, active_days,
-         comments_count, books_finished, pages_read, last_active_date, updated_at
-       )
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-       ON CONFLICT(user_id) DO UPDATE SET
-         display_name = excluded.display_name,
-         score = max(user_activity.score, excluded.score),
-         streak = max(user_activity.streak, excluded.streak),
-         active_days = max(user_activity.active_days, excluded.active_days),
-         comments_count = max(user_activity.comments_count, excluded.comments_count),
-         books_finished = max(user_activity.books_finished, excluded.books_finished),
-         pages_read = max(user_activity.pages_read, excluded.pages_read),
-         last_active_date = excluded.last_active_date,
-         updated_at = CURRENT_TIMESTAMP`,
-    )
-    .bind(
-      userId,
-      name,
-      score,
-      streak,
-      activeDays,
-      comments,
-      booksFinished,
-      pages,
-      todayKey(),
-    )
-    .run();
+/**
+ * Faollik qatori serverda qayta hisoblanadi (sahifa, izoh, kitob, streak). Klient yuborgan raqamlarga ishonilmaydi.
+ */
+function refreshActivity(db: D1Database, userId: string, name: string): Promise<void> {
+  return touchActivity(createDb(db), userId, name).then(() => undefined);
 }
 
 async function handleGet(userId: string): Promise<Response> {
@@ -205,11 +156,28 @@ async function handleGet(userId: string): Promise<Response> {
       .bind(userId)
       .first<{ note: string }>();
 
+    const meRow = await db
+      .prepare(
+        `SELECT
+           user_id AS id,
+           display_name AS name,
+           pages_read AS pages,
+           books_finished AS books,
+           comments_count AS comments,
+           streak,
+           score
+         FROM user_activity
+         WHERE user_id = ?`,
+      )
+      .bind(userId)
+      .first<LeaderboardRow>();
+
     return Response.json({
       mode: "server",
       activeBookId,
       comments: comments.filter((comment) => !comment.demo),
       leaderboard,
+      me: meRow ? { ...meRow, trend: "server" } : null,
       note: noteRow?.note ?? "",
     });
   } catch {
@@ -264,7 +232,7 @@ async function handlePost(request: Request, identity: Identity): Promise<Respons
         .bind(book.id, userId, name, text)
         .run();
 
-      await upsertActivity(db, userId, name, payload.activity);
+      await refreshActivity(db, userId, name);
 
       return Response.json(
         {
@@ -296,12 +264,12 @@ async function handlePost(request: Request, identity: Identity): Promise<Respons
         .bind(userId, activeBookId, page, total)
         .run();
 
-      await upsertActivity(db, userId, name, payload.activity);
+      await refreshActivity(db, userId, name);
       return Response.json({ progress: { page, total } });
     }
 
     if (type === "profile") {
-      await upsertActivity(db, userId, name, payload.activity);
+      await refreshActivity(db, userId, name);
       return Response.json({ profile: { userId, name } });
     }
 
