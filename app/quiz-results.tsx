@@ -5,7 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { fetchQuizResults } from "@/lib/api/quiz-client";
 import { useViewer } from "@/lib/api/roles-client";
 import { uzDateTimeTashkent } from "./uz-date";
-import type { QuizRankRow, QuizResultsHistory } from "@/shared/contract";
+import { QUIZ_WINDOW_RUN, type QuizRankRow, type QuizResultsHistory } from "@/shared/contract";
 import "./quiz-results.css";
 
 
@@ -49,7 +49,7 @@ function ResultsBody({ quizId }: { quizId: string }) {
       {data?.sessions.map((session) => (
         <section key={`${session.sessionId}-${session.run}`} className="qr-section">
           <h3>
-            {uzDateTimeTashkent(Date.parse(session.startsAt))} · {session.run}-o‘tkazish · {session.participants} ishtirokchi
+            {uzDateTimeTashkent(Date.parse(session.startsAt))} · {session.run === QUIZ_WINDOW_RUN ? "Vaqt oynasi" : `${session.run}-o‘tkazish`} · {session.participants} ishtirokchi
           </h3>
           <Board rows={session.rows} meId={meId} />
         </section>

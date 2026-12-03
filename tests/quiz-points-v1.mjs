@@ -200,6 +200,33 @@ assert.ok(idleRows.find((r) => r.userId === "pts-ia").score > 0, "javob bergan i
 console.log("PASS: tashlab ketilgan o'yin yo'qolmaydi — natijasi yakunlanib saqlanadi.");
 resetGames();
 
+// 9) Vaqt oynasi (boshlovchisiz): natija jamoaviy sanaladi, 1–3-o'rin bonusi qayta hisoblanadi, oyna yopilgach yakka.
+const { recordResult } = await load("server/services/quizzes.ts");
+sqlite.prepare("INSERT OR IGNORE INTO quizzes (id, title, time_seconds, play_mode, created_by) VALUES ('pts-win-q', 'Oyna', 20, 'group_solo', 'pts-host')").run();
+sqlite.prepare("INSERT OR IGNORE INTO quiz_sessions (id, quiz_id, starts_at, code, created_by) VALUES ('pts-win-s', 'pts-win-q', ?, '666666', 'pts-host')").run(new Date().toISOString());
+for (const [id, name] of [["pts-w1", "W1"], ["pts-w2", "W2"], ["pts-w3", "W3"], ["pts-w4", "W4"], ["pts-w5", "W5"]]) {
+  sqlite.prepare("INSERT OR IGNORE INTO users (id, name) VALUES (?, ?)").run(id, name);
+}
+const submit = (userId, correct, score, sessionId = "pts-win-s") => recordResult(db, userId, { quizId: "pts-win-q", sessionId, correct, total: 3, score });
+await submit("pts-w1", 3, 3000);
+await submit("pts-w2", 2, 2000);
+await submit("pts-w3", 1, 1000);
+await submit("pts-w4", 1, 600);
+const windowBonus = Object.fromEntries(sqlite.prepare("SELECT user_id AS userId, bonus FROM quiz_results WHERE session_id = 'pts-win-s' AND run = 0").all().map((r) => [r.userId, r.bonus]));
+assert.deepEqual(windowBonus, { "pts-w1": 1000, "pts-w2": 600, "pts-w3": 300, "pts-w4": 0 }, "oyna natijasida 1–3-o'rin bonusi, 4-o'rin va 0 ball bonus olmaydi");
+const again = await submit("pts-w1", 1, 100);
+assert.equal(again.score, 3000, "takroriy yuborishda birinchi natija qoladi");
+assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM quiz_results WHERE session_id = 'pts-win-s' AND user_id = 'pts-w1'").get().n, 1);
+await assert.rejects(() => recordResult(db, "pts-w5", { quizId: "pts-win-q", sessionId: null, correct: 1, total: 3 }), /hali ochilmagan/, "oyna ochiq bo'lsa yakka natija rad etiladi");
+assert.equal(await quizActivityOf(db, "pts-w1"), quizActivityPoints(3000 + 1000), "faollikka oyna natijasi (ball + bonus) qo'shiladi");
+const winBoard = await quizLeaderboard(db, "pts-w1", "all", "team");
+assert.equal(winBoard.rows.find((r) => r.userId === "pts-w1").score, 4000, "jamoaviy reytingda ball + bonus");
+sqlite.prepare("UPDATE quiz_sessions SET ended_at = ? WHERE id = 'pts-win-s'").run(new Date().toISOString());
+await assert.rejects(() => submit("pts-w5", 1, 500), /Vaqt oynasi yopiq/, "oyna yopilgach jamoaviy natija qabul qilinmaydi");
+await recordResult(db, "pts-w5", { quizId: "pts-win-q", sessionId: null, correct: 1, total: 3, score: 500 });
+assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM quiz_results WHERE user_id = 'pts-w5' AND session_id IS NULL").get().n, 1, "oyna yopilgach yakka natija qabul qilinadi");
+console.log("PASS: vaqt oynasi — natija jamoaviy, bonus qayta hisoblanadi, takror e'tiborsiz, yopilgach yakka.");
+
 // Tozalash: test qatorlari boshqa testlarga ta'sir qilmasin.
 purgeTestRows();
 console.log("HAMMASI O'TDI: viktorina ballari.");

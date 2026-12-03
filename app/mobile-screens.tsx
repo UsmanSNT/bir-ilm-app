@@ -425,7 +425,14 @@ export default function MobileScreens({
   function finishSolo(result: SoloResult) {
     if (!active) return;
     // Kirgan foydalanuvchining natijasi serverga ham yoziladi (jonli viktorinada ishtirokchilar soni shundan).
-    if (viewer?.signedIn) void saveQuizResult({ quizId: active.id, sessionId: activeSession, correct: result.correct, total: result.total, score: result.score }).then(notifyQuizResultSaved).catch(() => {});
+    // Natija serverga yoziladi: vaqt oynasida (sessionId bor) jamoaviy, aks holda yakka. Xato bo'lsa xabar beriladi.
+    if (!viewer?.signedIn) {
+      if (activeSession) toast("Natija saqlanishi uchun hisobingizga kiring.");
+    } else {
+      void saveQuizResult({ quizId: active.id, sessionId: activeSession, correct: result.correct, total: result.total, score: result.score })
+        .then(notifyQuizResultSaved)
+        .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Natija saqlanmadi. Qayta urinib ko‘ring."));
+    }
     writeSave({ ...save, scores: { ...save.scores, [active.id]: Math.max(save.scores[active.id] ?? 0, result.score) } });
   }
 

@@ -3,7 +3,7 @@ import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
 import { ApiException, badRequest, forbidden, notFound } from "@/server/http/errors";
-import { quizMinutes, quizScoreBounds, quizSessionStatus, quizSoloOpen, type Quiz, type UserRole, type QuizInput, type QuizJoin, type QuizRankRow, type QuizResultInput, type QuizResultsHistory, type QuizSession } from "@/shared/contract";
+import { QUIZ_WINDOW_RUN, placeBonus, quizMinutes, quizScoreBounds, quizSessionStatus, quizSoloOpen, type Quiz, type UserRole, type QuizInput, type QuizJoin, type QuizRankRow, type QuizResultInput, type QuizResultsHistory, type QuizSession } from "@/shared/contract";
 import { refreshUserActivity } from "./library";
 import { removeQuizImage } from "./quiz-media";
 import { getUserRole } from "./roles";
@@ -314,13 +314,72 @@ export async function recordResult(db: Database, userId: string, input: QuizResu
   const row = await db.query.quizzes.findFirst({ where: eq(quizzes.id, input.quizId) });
   if (!row) throw notFound("Viktorina topilmadi.");
   const quiz = (await withQuestions(db, [row], true))[0];
-  // Yakka yechish yopiq bo'lsa natija qabul qilinmaydi (jamoaviy bellashuvdan oldin javoblar tarqalmasin).
-  if (!quiz.soloOpen) throw forbidden("Yakka yechish hali ochilmagan: jamoaviy viktorinadan keyin ochiladi.");
   const bounds = quizScoreBounds(input.correct);
   const score = Math.min(bounds.max, Math.max(bounds.min, input.score ?? bounds.min));
-  // Jamoaviy natijalarni faqat jonli o'yin serveri yozadi: mijoz yuborgani har doim yakka natija.
+  // Vaqt oynasi ichida (sessionId bilan) yuborilgan natija — jamoaviy: hamma birga yechadi.
+  if (input.sessionId) return recordWindowResult(db, userId, quiz.id, input, score);
+  // Yakka yechish yopiq bo'lsa natija qabul qilinmaydi (jamoaviy bellashuvdan oldin javoblar tarqalmasin).
+  if (!quiz.soloOpen) throw forbidden("Yakka yechish hali ochilmagan: jamoaviy viktorinadan keyin ochiladi.");
   await db.insert(quizResults).values({ id: newId("qr"), quizId: input.quizId, sessionId: null, userId, correct: input.correct, total: input.total, score, bonus: 0 });
   // Yakka ball faollikka darhol qo'shiladi.
   await refreshUserActivity(db, userId);
   return { score };
+}
+
+/**
+ * Vaqt oynasi ichidagi jamoaviy natija: oyna ochiq bo'lishi kerak, bir foydalanuvchi uchun bir marta (birinchisi qoladi).
+ * Top-3 bonusi har yuborilishdan keyin oyna bo'yicha qayta hisoblanadi — oyna yopilgach yuborilgan natija yakka bo'ladi.
+ */
+async function recordWindowResult(db: Database, userId: string, quizId: string, input: QuizResultInput, score: number): Promise<{ score: number }> {
+  const session = await db.query.quizSessions.findFirst({ where: and(eq(quizSessions.id, input.sessionId!), eq(quizSessions.quizId, quizId)) });
+  if (!session) throw badRequest("Bu vaqt shu viktorinaga tegishli emas.");
+  if (quizSessionStatus(session.startsAt, Date.now(), session.endedAt) !== "open") {
+    throw forbidden("Vaqt oynasi yopiq: natija qabul qilinmaydi. Endi yakka yechishingiz mumkin (ochiq bo'lsa).");
+  }
+  const sessionId = session.id;
+  const existing = await db.query.quizResults.findFirst({
+    where: and(eq(quizResults.sessionId, sessionId), eq(quizResults.run, QUIZ_WINDOW_RUN), eq(quizResults.userId, userId)),
+    columns: { score: true },
+  });
+  if (existing) return { score: existing.score };
+
+  await db
+    .insert(quizResults)
+    .values({ id: newId("qr"), quizId, sessionId, userId, correct: input.correct, total: input.total, score, bonus: 0, run: QUIZ_WINDOW_RUN })
+    .onConflictDoNothing();
+  await rankWindowBonuses(db, sessionId);
+  return { score };
+}
+
+/** Oyna natijalarida 1–3-o'rin bonusini qayta hisoblaydi; o'zgargan foydalanuvchilarning faollik balli yangilanadi. */
+async function rankWindowBonuses(db: Database, sessionId: string): Promise<void> {
+  const rows = await db
+    .select({ id: quizResults.id, userId: quizResults.userId, score: quizResults.score, bonus: quizResults.bonus })
+    .from(quizResults)
+    .where(and(eq(quizResults.sessionId, sessionId), eq(quizResults.run, QUIZ_WINDOW_RUN)));
+  const ranked = rows.filter((r) => r.score > 0).sort((a, b) => b.score - a.score);
+  const rankOf = new Map<string, number>();
+  let rank = 0;
+  let prev: number | null = null;
+  ranked.forEach((r, i) => {
+    if (r.score !== prev) {
+      rank = i + 1;
+      prev = r.score;
+    }
+    rankOf.set(r.id, rank);
+  });
+  const changed = new Set<string>();
+  for (const r of rows) {
+    const next = rankOf.has(r.id) ? placeBonus(rankOf.get(r.id)!) : 0;
+    if (next === r.bonus) continue;
+    await db.update(quizResults).set({ bonus: next }).where(eq(quizResults.id, r.id));
+    changed.add(r.userId);
+  }
+  for (const userId of changed) {
+    try {
+      await refreshUserActivity(db, userId);
+    } catch (error) {
+      console.error("[quizzes] faollik ballini yangilab bo'lmadi", userId, error);
+    }
+  }
 }

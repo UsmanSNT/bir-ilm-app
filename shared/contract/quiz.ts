@@ -226,6 +226,9 @@ export function quizSoloOpen(
  */
 export const QUIZ_PLACE_BONUS = { 1: 1000, 2: 600, 3: 300 } as const;
 
+/** Vaqt oynasida (boshlovchisiz) yuborilgan jamoaviy natijalarning o'tkazish raqami. Jonli xona o'tkazishlari 1 dan boshlanadi. */
+export const QUIZ_WINDOW_RUN = 0;
+
 /** `rank` — jamoaviy o'yindagi o'rin (1 dan boshlab). 1–3 dan tashqarisi — bonus yo'q. */
 export function placeBonus(rank: number): number {
   return rank >= 1 && rank <= 3 ? QUIZ_PLACE_BONUS[rank as 1 | 2 | 3] : 0;
