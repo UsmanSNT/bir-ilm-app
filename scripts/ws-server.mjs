@@ -66,6 +66,16 @@ startWsServer(db, port);
 
 console.log(`[ws] Jonli suhbat serveri ishga tushdi: ws://0.0.0.0:${port}`);
 
-// Graceful shutdown
-process.on("SIGINT", () => { sqlite.close(); process.exit(0); });
-process.on("SIGTERM", () => { sqlite.close(); process.exit(0); });
+// Graceful shutdown: boshlangan viktorina o'yinlari yakunlanadi va natijalari bazaga yoziladi (8 soniya ichida),
+// keyin jarayon chiqadi. Deploy/restart paytida natija yo'qolmaydi.
+const { flushActiveGames } = await import("../server/services/quiz-game.ts");
+let stopping = false;
+async function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  await Promise.race([flushActiveGames(), new Promise((resolve) => setTimeout(resolve, 8000))]).catch((error) => console.error("[ws] natijani saqlab bo'lmadi", error));
+  sqlite.close();
+  process.exit(0);
+}
+process.on("SIGINT", () => void shutdown());
+process.on("SIGTERM", () => void shutdown());

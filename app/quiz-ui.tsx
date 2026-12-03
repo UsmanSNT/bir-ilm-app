@@ -533,8 +533,8 @@ export function QuizIntro({
   onShare?: () => void;
   /** Admin/moderator: kutilayotgan vaqtni hamma uchun hozirga ko'chirish. */
   onStartNow?: (sessionId: string) => void;
-  /** Admin/moderator: ochiq jonli sessiyani to'xtatish — kirish darhol yopiladi. */
-  onEndLive?: (sessionId: string) => void;
+  /** Admin/moderator: ochiq jonli sessiyani to'xtatish — kirish darhol yopiladi. `started` — o'yin boshlanganmi. */
+  onEndLive?: (sessionId: string, started: boolean) => void;
   /** Viktorina natijalari tarixini ochadi (sessiyalar bo'yicha o'rinlar). */
   onResults?: () => void;
   /** Admin/moderator: viktorinani tahrirlash oynasi. */
@@ -623,7 +623,7 @@ export function QuizIntro({
       {/* Qo'shimcha amallar — yonma-yon ixcham tugmalar. */}
       {(() => {
         const actions = [
-          staff && openRoom && onEndLive && { key: "end", icon: <Square size={18} />, label: "To‘xtatish", onClick: () => onEndLive(openRoom.id) },
+          staff && openRoom && onEndLive && { key: "end", icon: <Square size={18} />, label: "To‘xtatish", onClick: () => onEndLive(openRoom.id, Boolean(openRoom.startedAt)) },
           // Qayta ochish faqat xona yopiq bo'lganda: o'yin ketayotganda bosilsa, jonli holat buzilardi.
           staff && latest && !upcoming && !openRoom && onStartNow && { key: "restart", icon: <RotateCcw size={18} />, label: "Qayta boshlash", onClick: () => onStartNow(latest.id) },
           staff && onEdit && { key: "edit", icon: <Pencil size={18} />, label: "Tuzatish", onClick: onEdit },

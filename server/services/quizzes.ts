@@ -260,6 +260,7 @@ export async function quizResultsHistory(db: Database, quizId: string, limit = 5
       startsAt: quizSessions.startsAt,
       userId: quizResults.userId,
       name: users.name,
+      run: quizResults.run,
       score: quizResults.score,
       bonus: quizResults.bonus,
       correct: quizResults.correct,
@@ -271,26 +272,29 @@ export async function quizResultsHistory(db: Database, quizId: string, limit = 5
     .where(eq(quizResults.quizId, quizId))
     .orderBy(asc(quizResults.createdAt), asc(sql`${quizResults}.rowid`));
 
-  // Har bir foydalanuvchining BIRINCHI natijasi hisoblanadi (qayta yechish natijani o'zgartirmaydi).
-  // Jamoaviy (sessiya) va yakka natijalar alohida.
+  // Har bir o'tkazishda (sessiya + run) har bir foydalanuvchining natijasi bitta (bazada cheklangan).
+  // Jamoaviy (sessiya) va yakka natijalar alohida; yakka natijada har bir viktorinada birinchisi hisoblanadi.
   type Entry = Omit<QuizRankRow, "rank">;
-  const bySession = new Map<string, { startsAt: string; best: Map<string, Entry> }>();
+  const runs = new Map<string, { sessionId: string; run: number; startsAt: string; best: Map<string, Entry> }>();
   const soloBest = new Map<string, Entry>();
   for (const row of rows) {
     const entry: Entry = { userId: row.userId, name: row.name ?? "Kitobxon", score: row.score, bonus: row.bonus, correct: row.correct, total: row.total };
-    const bestMap = row.sessionId
-      ? (bySession.get(row.sessionId) ?? { startsAt: row.startsAt ?? "", best: new Map<string, Entry>() }).best
-      : soloBest;
-    if (row.sessionId && !bySession.has(row.sessionId)) bySession.set(row.sessionId, { startsAt: row.startsAt ?? "", best: bestMap });
-    if (!bestMap.has(row.userId)) bestMap.set(row.userId, entry);
+    if (!row.sessionId) {
+      if (!soloBest.has(row.userId)) soloBest.set(row.userId, entry);
+      continue;
+    }
+    const key = `${row.sessionId}\u0000${row.run}`;
+    const bucket = runs.get(key) ?? { sessionId: row.sessionId, run: row.run, startsAt: row.startsAt ?? "", best: new Map<string, Entry>() };
+    runs.set(key, bucket);
+    if (!bucket.best.has(row.userId)) bucket.best.set(row.userId, entry);
   }
 
-  const sessions = [...bySession.entries()]
-    .map(([sessionId, bucket]) => {
+  const sessions = [...runs.values()]
+    .map((bucket) => {
       const entries = [...bucket.best.values()];
-      return { sessionId, startsAt: bucket.startsAt, participants: entries.length, rows: rankRows(entries, limit) };
+      return { sessionId: bucket.sessionId, run: bucket.run, startsAt: bucket.startsAt, participants: entries.length, rows: rankRows(entries, limit) };
     })
-    .sort((a, b) => b.startsAt.localeCompare(a.startsAt));
+    .sort((a, b) => b.startsAt.localeCompare(a.startsAt) || b.run - a.run);
   return { sessions, solo: rankRows([...soloBest.values()], limit) };
 }
 

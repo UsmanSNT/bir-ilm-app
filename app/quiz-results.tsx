@@ -47,8 +47,10 @@ function ResultsBody({ quizId }: { quizId: string }) {
       {!data && !error && <p className="qr-empty">Yuklanmoqda…</p>}
       {data && data.sessions.length === 0 && data.solo.length === 0 && <p className="qr-empty">Hali natija yo‘q.</p>}
       {data?.sessions.map((session) => (
-        <section key={session.sessionId} className="qr-section">
-          <h3>{uzDateTimeTashkent(Date.parse(session.startsAt))} · {session.participants} ishtirokchi</h3>
+        <section key={`${session.sessionId}-${session.run}`} className="qr-section">
+          <h3>
+            {uzDateTimeTashkent(Date.parse(session.startsAt))} · {session.run}-o‘tkazish · {session.participants} ishtirokchi
+          </h3>
           <Board rows={session.rows} meId={meId} />
         </section>
       ))}

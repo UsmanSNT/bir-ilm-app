@@ -153,7 +153,8 @@ export type QuizLeaderboard = { period: QuizLeaderboardPeriod; mode: "team" | "s
 
 /** `score` — o'yin balli; `bonus` — jamoaviy 1–3-o'rin bonusi (yakkada 0). */
 export type QuizRankRow = { rank: number; userId: string; name: string; score: number; bonus: number; correct: number; total: number };
-export type QuizSessionResults = { sessionId: string; startsAt: string; participants: number; rows: QuizRankRow[] };
+/** Bitta o'tkazish (sessiyaning `run`-chi o'tkazishi) natijalari. Har bir o'tkazish alohida; eskisi saqlanadi. */
+export type QuizSessionResults = { sessionId: string; run: number; startsAt: string; participants: number; rows: QuizRankRow[] };
 export type QuizResultsHistory = { sessions: QuizSessionResults[]; solo: QuizRankRow[] };
 
 export type QuizJoin = { quizId: string; sessionId: string; startsAt: string; status: "upcoming" | "open" | "closed" };

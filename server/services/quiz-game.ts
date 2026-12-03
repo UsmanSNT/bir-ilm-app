@@ -5,7 +5,7 @@
  * xotirasida turadi (server qayta ishga tushsa, boshlanmagan o'yin yo'qoladi); yakuniy natijalar esa
  * `quiz_results` ga yoziladi, shuning uchun «ishtirokchilar soni» o'yindan keyin ham to'g'ri qoladi.
  */
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
 import { badRequest, notFound } from "@/server/http/errors";
@@ -58,13 +58,39 @@ export async function loadQuestions(db: Database, quizId: string): Promise<{ tit
   return { title: quiz.title, timeSeconds: quiz.timeSeconds, questions: quiz.questions.map((q) => ({ prompt: q.prompt, choices: q.choices, answer: q.answer })) };
 }
 
+/** Yozilishi kutilayotgan natijalar (yakunlash va bazaga yozish): server to'xtaganda shularni kutamiz. */
+const pendingSaves = new Set<Promise<unknown>>();
+
+function track(work: Promise<unknown>): Promise<unknown> {
+  pendingSaves.add(work);
+  void work.finally(() => pendingSaves.delete(work));
+  return work;
+}
+
+/**
+ * Boshlangan, lekin uzoq vaqt harakatsiz o'yin natijasiz o'chirilmaydi: avval yakunlanadi (natijalar saqlanadi).
+ * Boshlanmagan xona shunchaki yopiladi.
+ */
 function sweep(now = Date.now()) {
   for (const [id, game] of games) {
     if (now - game.lastActivity < IDLE_MS) continue;
+    if (game.phase === "question" || game.phase === "reveal") game.finishNow(true);
     game.dispose();
     games.delete(id);
     stopWatcher(id);
   }
+}
+
+/**
+ * Server to'xtayotganda (deploy, restart): boshlangan o'yinlar yakunlanadi va natijalari bazaga yoziladi,
+ * yozilishi tugaguncha kutiladi. Boshlanmagan xonalar e'tiborsiz qoldiriladi.
+ */
+export async function flushActiveGames(): Promise<void> {
+  for (const [id, game] of games) {
+    if (game.phase === "question" || game.phase === "reveal") game.finishNow(true);
+    stopWatcher(id);
+  }
+  await Promise.allSettled([...pendingSaves]);
 }
 
 /**
@@ -91,8 +117,11 @@ export async function openGame(db: Database, sessionId: string, hooks: Omit<Game
       {
         ...hooks,
         onResults: (results, total) => {
-          saveResults(db, session.quizId, sessionId, results, total).catch((error) => console.error("[quiz-game] natijani saqlab bo'lmadi", error));
-          markSessionFinished(db, sessionId).catch((error) => console.error("[quiz-game] tugash vaqtini yozib bo'lmadi", error));
+          track(
+            saveResults(db, session.quizId, sessionId, results, total)
+              .catch((error) => console.error("[quiz-game] natijani saqlab bo'lmadi", error))
+              .finally(() => markSessionFinished(db, sessionId).catch((error) => console.error("[quiz-game] tugash vaqtini yozib bo'lmadi", error))),
+          );
         },
       },
       clock,
@@ -115,7 +144,10 @@ export function findGame(sessionId: string): QuizGame | undefined {
 
 /** Boshlovchi o'yinni boshladi: sessiya «jonli» hisoblanadi (oldingi tugash belgisi tozalanadi). */
 export async function markSessionStarted(db: Database, sessionId: string): Promise<void> {
-  await db.update(quizSessions).set({ startedAt: new Date().toISOString(), finishedAt: null }).where(eq(quizSessions.id, sessionId));
+  await db
+    .update(quizSessions)
+    .set({ startedAt: new Date().toISOString(), finishedAt: null, runCount: sql`${quizSessions.runCount} + 1` })
+    .where(eq(quizSessions.id, sessionId));
 }
 
 /** O'yin yakuniga yetdi (natijalar saqlandi): endi jonli emas. */
@@ -145,10 +177,13 @@ export async function saveResults(
   retryDelaysMs: number[] = [500, 1500],
 ): Promise<void> {
   if (!results.length) return;
+  const session = await db.query.quizSessions.findFirst({ where: eq(quizSessions.id, sessionId), columns: { runCount: true } });
+  // Joriy o'tkazish (boshlanmagan bo'lsa — 1-o'tkazish deb olinadi).
+  const run = Math.max(1, session?.runCount ?? 1);
   const [existing] = await db
     .select({ n: sql<number>`count(*)` })
     .from(quizResults)
-    .where(eq(quizResults.sessionId, sessionId));
+    .where(and(eq(quizResults.sessionId, sessionId), eq(quizResults.run, run)));
   if ((existing?.n ?? 0) > 0) return;
 
   const rows = results.map((r) => ({
@@ -160,6 +195,7 @@ export async function saveResults(
     total,
     score: r.score,
     bonus: r.score > 0 ? placeBonus(r.rank) : 0,
+    run,
   }));
   // D1 bitta so'rovda 100 tagacha parametr qabul qiladi: qatorlar bo'laklab yoziladi.
   const CHUNK = 10;

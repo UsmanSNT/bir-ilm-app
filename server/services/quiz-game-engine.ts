@@ -185,6 +185,8 @@ export class QuizGame {
     this.requireHost(host);
     if (this.phase === "ended") return;
     this.touch();
+    // Ochiq savol avval yopiladi: shu paytgacha javob berganlarning balli yo'qolmasin.
+    if (this.phase === "question") this.revealNow();
     this.clearTimer();
     this.phase = "ended";
     this.sendResults();

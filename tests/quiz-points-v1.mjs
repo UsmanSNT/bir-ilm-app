@@ -41,10 +41,21 @@ const load = (path) => import(new URL(path, projectRoot).href);
 const { createDb } = await load("server/db/client.ts");
 const { placeBonus, quizActivityPoints, QUIZ_PLACE_BONUS } = await load("shared/contract/quiz.ts");
 const { QuizGame } = await load("server/services/quiz-game-engine.ts");
-const { saveResults } = await load("server/services/quiz-game.ts");
+const { saveResults, markSessionStarted, openGame, flushActiveGames, resetGames } = await load("server/services/quiz-game.ts");
 const { quizActivityOf } = await load("server/services/library.ts");
 const { quizLeaderboard } = await load("server/services/quiz-leaderboard.ts");
+const { quizResultsHistory } = await load("server/services/quizzes.ts");
 const db = createDb(env.DB);
+
+// Oldingi (tugallanmagan) bajarilishdan qolgan test qatorlarini olib tashlaymiz: test har doim toza holatdan boshlanadi.
+const purgeTestRows = () => {
+  sqlite.exec("DELETE FROM quiz_results WHERE quiz_id LIKE 'pts-%' OR user_id LIKE 'pts-%' OR session_id LIKE 'pts-%'");
+  sqlite.exec("DELETE FROM user_activity WHERE user_id LIKE 'pts-%'");
+  sqlite.exec("DELETE FROM quiz_sessions WHERE id LIKE 'pts-%'");
+  sqlite.exec("DELETE FROM quizzes WHERE id LIKE 'pts-%'");
+  sqlite.exec("DELETE FROM users WHERE id LIKE 'pts-%'");
+};
+purgeTestRows();
 
 // 1) Sof qoidalar.
 assert.equal(placeBonus(1), QUIZ_PLACE_BONUS[1]);
@@ -125,10 +136,70 @@ assert.throws(
 );
 console.log("PASS: baza darajasida bir sessiya — bir natija.");
 
+// 6) Qayta o'tkazish: yangi natijalar alohida saqlanadi, reytingni o'zgartirmaydi, tarixda qoladi.
+await markSessionStarted(db, "pts-s");
+await markSessionStarted(db, "pts-s");
+await saveResults(db, quizId, "pts-s", [
+  { userId: "pts-a", score: 100, correct: 1, rank: 1 },
+  { userId: "pts-b", score: 50, correct: 1, rank: 2 },
+], 3, []);
+const runTwo = sqlite.prepare("SELECT user_id AS userId, score, bonus FROM quiz_results WHERE session_id = 'pts-s' AND run = 2 ORDER BY user_id").all();
+assert.equal(runTwo.length, 2, "ikkinchi o'tkazish natijalari alohida yoziladi");
+const after = await quizLeaderboard(db, "pts-a", "all", "team");
+assert.equal(after.rows.find((r) => r.userId === "pts-a").score, 3500, "reyting birinchi natijada qoladi (qayta o'tkazish ta'sir qilmaydi)");
+assert.equal(await quizActivityOf(db, "pts-a"), quizActivityPoints(3500), "faollik ham birinchi natijada qoladi");
+const history = await quizResultsHistory(db, quizId);
+const runsOfSession = history.sessions.filter((x) => x.sessionId === "pts-s").map((x) => x.run).sort();
+assert.deepEqual(runsOfSession, [1, 2], "tarixda ikkala o'tkazish ham bor");
+console.log("PASS: qayta o'tkazish — yangi natija saqlanadi, reyting va faollik o'zgarmaydi, tarixda ikkala o'tkazish.");
+
+// 7) Server to'xtaganda boshlangan o'yin natijasi saqlanadi (flushActiveGames).
+const flushQuiz = "pts-flush-q";
+sqlite.prepare("INSERT OR IGNORE INTO quizzes (id, title, time_seconds, play_mode, created_by) VALUES (?, 'Flush', 20, 'group', 'pts-host')").run(flushQuiz);
+sqlite.prepare("INSERT OR IGNORE INTO quiz_questions (id, quiz_id, position, prompt, choices, answer) VALUES ('pts-fq1', ?, 0, 'Savol?', '[\"A\",\"B\"]', 0)").run(flushQuiz);
+for (const [id, name] of [["pts-fa", "Ali F"], ["pts-fb", "Bobur F"], ["pts-ga", "Gulnora G"], ["pts-gb", "Gani G"]]) {
+  sqlite.prepare("INSERT OR IGNORE INTO users (id, name) VALUES (?, ?)").run(id, name);
+}
+sqlite.prepare("INSERT OR IGNORE INTO quiz_sessions (id, quiz_id, starts_at, code, created_by) VALUES ('pts-fs', ?, ?, '444444', 'pts-host')").run(flushQuiz, new Date().toISOString());
+const hooks = { onPhase() {}, onRoster() {}, onProgress() {} };
+const frozen = { t: 1_000_000 };
+const frozenClock = { now: () => frozen.t, setTimeout: () => 0, clearTimeout: () => {} };
+const flushGame = await openGame(db, "pts-fs", hooks, frozenClock);
+flushGame.join("pts-host", "Boshlovchi", true);
+flushGame.join("pts-fa", "Ali F", false);
+flushGame.join("pts-fb", "Bobur F", false);
+await markSessionStarted(db, "pts-fs");
+flushGame.start(true, { title: "Flush", questions: [{ prompt: "Savol?", choices: ["A", "B"], answer: 0 }], timeSeconds: 20 });
+flushGame.answer("pts-fa", 0, 0);
+assert.equal(flushGame.phase, "question", "Bobur javob bermagan: savol hali ochiq");
+await flushActiveGames();
+const flushed = sqlite.prepare("SELECT user_id AS userId, score FROM quiz_results WHERE session_id = 'pts-fs' ORDER BY user_id").all();
+assert.equal(flushed.length, 2, "server to'xtaganda ham barcha ishtirokchilar natijasi saqlanadi");
+assert.ok(flushed.find((r) => r.userId === "pts-fa").score > 0);
+assert.notEqual(sqlite.prepare("SELECT finished_at FROM quiz_sessions WHERE id = 'pts-fs'").get().finished_at, null, "yakunlangan deb belgilanadi");
+console.log("PASS: server to'xtaganda boshlangan o'yin natijasi bazaga yoziladi.");
+
+// 8) Tashlab ketilgan (uzoq harakatsiz) o'yin yo'qolmaydi: keyingi xona ochilganda yakunlanadi va natija saqlanadi.
+resetGames();
+sqlite.prepare("INSERT OR IGNORE INTO quiz_sessions (id, quiz_id, starts_at, code, created_by) VALUES ('pts-ss', ?, ?, '555555', 'pts-host')").run(flushQuiz, new Date().toISOString());
+sqlite.prepare("INSERT OR IGNORE INTO users (id, name) VALUES ('pts-ia', 'Ilhom I')").run();
+sqlite.prepare("INSERT OR IGNORE INTO users (id, name) VALUES ('pts-ib', 'Iroda I')").run();
+const idleGame = await openGame(db, "pts-ss", hooks, frozenClock);
+idleGame.join("pts-host", "Boshlovchi", true);
+idleGame.join("pts-ia", "Ilhom I", false);
+idleGame.join("pts-ib", "Iroda I", false);
+await markSessionStarted(db, "pts-ss");
+idleGame.start(true, { title: "Idle", questions: [{ prompt: "Savol?", choices: ["A", "B"], answer: 0 }], timeSeconds: 20 });
+idleGame.answer("pts-ia", 0, 0);
+assert.equal(idleGame.phase, "question");
+// Boshqa xona ochilganda tashlab ketilgan o'yin 3 soatdan keyin (haqiqiy soat bo'yicha) yakunlanadi.
+await openGame(db, "pts-fs", hooks);
+const idleRows = sqlite.prepare("SELECT user_id AS userId, score FROM quiz_results WHERE session_id = 'pts-ss' ORDER BY user_id").all();
+assert.equal(idleRows.length, 2, "tashlab ketilgan o'yin natijasi yo'qolmaydi (ikkala ishtirokchi ham)");
+assert.ok(idleRows.find((r) => r.userId === "pts-ia").score > 0, "javob bergan ishtirokchining balli saqlanadi");
+console.log("PASS: tashlab ketilgan o'yin yo'qolmaydi — natijasi yakunlanib saqlanadi.");
+resetGames();
+
 // Tozalash: test qatorlari boshqa testlarga ta'sir qilmasin.
-sqlite.exec("DELETE FROM quiz_results WHERE quiz_id = 'pts-team-q' OR user_id LIKE 'pts-%'");
-sqlite.exec("DELETE FROM user_activity WHERE user_id LIKE 'pts-%'");
-sqlite.exec("DELETE FROM quiz_sessions WHERE id = 'pts-s'");
-sqlite.exec("DELETE FROM quizzes WHERE id = 'pts-team-q'");
-sqlite.exec("DELETE FROM users WHERE id LIKE 'pts-%'");
+purgeTestRows();
 console.log("HAMMASI O'TDI: viktorina ballari.");

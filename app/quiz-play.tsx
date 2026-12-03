@@ -145,8 +145,12 @@ export default function QuizPlay({
     onFinish(done);
   }
 
-  async function endLive(sessionId: string) {
-    if (!window.confirm("Jonli viktorina to‘xtatilsinmi? Yangi kirishlar darhol yopiladi.")) return;
+  async function endLive(sessionId: string, started: boolean) {
+    // O'yin boshlanmagan bo'lsa, to'xtatish jamoaviy o'yinni butunlay bekor qiladi: aniq ogohlantiramiz.
+    const question = started
+      ? "Jonli viktorina to‘xtatilsinmi? Yangi kirishlar darhol yopiladi, natijalar saqlanadi."
+      : "Bu viktorina hali boshlanmagan. To‘xtatsangiz, jamoaviy o‘yin bo‘lmaydi va yakka yechish ochiladi. Rostdan to‘xtatilsinmi?";
+    if (!window.confirm(question)) return;
     try {
       await endQuizSession(quiz.id, sessionId);
       notifyQuizzesChanged();
@@ -186,7 +190,7 @@ export default function QuizPlay({
         onShare={onShare}
         onEdit={onEdit}
         onStartNow={staff ? (sessionId) => void startNow(sessionId) : undefined}
-        onEndLive={staff ? (sessionId) => void endLive(sessionId) : undefined}
+        onEndLive={staff ? (sessionId, started) => void endLive(sessionId, started) : undefined}
         onResults={() => setResultsOpen(true)}
         onStart={() => begin(questions)}
       />

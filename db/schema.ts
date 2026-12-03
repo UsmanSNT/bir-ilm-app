@@ -675,6 +675,8 @@ export const quizSessions = sqliteTable("quiz_sessions", {
   startedAt: text("started_at"),
   /** O'yin yakuniga yetgan vaqt (ISO): natijalar saqlangan. «Yangi o'yin» ikkalasini tozalaydi. */
   finishedAt: text("finished_at"),
+  /** Nechinchi marta boshlangani (o'tkazish raqami). Har «Boshlash» bittaga oshadi; natijalar shu raqam bilan yoziladi. */
+  runCount: integer("run_count").notNull().default(0),
   code: text("code").notNull(),
   createdBy: text("created_by").notNull(),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
@@ -692,12 +694,14 @@ export const quizResults = sqliteTable("quiz_results", {
   score: integer("score").notNull(),
   /** Jamoaviy o'rin bonusi (1–3-o'rin); yakka natijada 0. Reytingda `score + bonus` hisoblanadi. */
   bonus: integer("bonus").notNull().default(0),
+  /** Jamoaviy natija qaysi o'tkazishda (sessiyaning `run_count`i); yakka natijada 1. */
+  run: integer("run").notNull().default(1),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 }, (t) => [
   index("idx_quiz_results_session").on(t.sessionId),
   index("idx_quiz_results_user").on(t.userId),
-  // Bir sessiyada bir foydalanuvchi bir marta (jamoaviy). Yakka natijalar (session_id NULL) cheklanmaydi.
-  uniqueIndex("uniq_quiz_results_team").on(t.sessionId, t.userId).where(sql`${t.sessionId} IS NOT NULL`),
+  // Bir sessiyaning har bir o'tkazishida bir foydalanuvchi bir marta (jamoaviy). Yakka natijalar cheklanmaydi.
+  uniqueIndex("uniq_quiz_results_team_run").on(t.sessionId, t.run, t.userId).where(sql`${t.sessionId} IS NOT NULL`),
 ]);
 
 /** Loyiha jamoasi («Biz haqimizda» sahifasidagi kartalar). `sort_order` — saytdagi tartib, admin o'zgartiradi. */
