@@ -10,7 +10,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { ArrowRight, BookOpen, Check, Flame, RotateCcw, Sparkles, X, Zap } from "lucide-react";
 import { toast } from "sonner";
-import { endQuizSession, notifyQuizzesChanged, startQuizSessionNow } from "@/lib/api/quiz-client";
+import { addQuizSession, endQuizSession, notifyQuizzesChanged, setQuizPublic } from "@/lib/api/quiz-client";
 import { questionPoints, type QuestionPoints } from "@/shared/contract";
 import type { Quiz, QuizQuestion } from "./quiz-data";
 import { PointsMeter, QuizChoices, formatPoints, verdictFor, type ChoiceState } from "./quiz-parts";
@@ -50,7 +50,6 @@ export default function QuizPlay({
   quiz,
   cover,
   best,
-  live,
   staff = false,
   onJoinLive,
   onShare,
@@ -59,19 +58,17 @@ export default function QuizPlay({
   onBack,
 }: {
   quiz: Quiz;
-  /** Jonli xonaga kirish (vaqt ochiq bo'lsa). */
+  /** Jamoaviy xonaga kirish (ochiq xona bo'lsa). */
   onJoinLive?: (sessionId: string) => void;
   /** Ulashish oynasini ochadi. */
   onShare?: () => void;
   /** Tahrirlash oynasini ochadi (admin/moderator). */
   onEdit?: () => void;
-  /** Admin/moderator: rejadagi viktorinani hamma uchun «Hozir boshlash» mumkin. */
+  /** Boshlovchi/moderator: xona ochadi, yopadi va viktorinani ommaga ochadi. */
   staff?: boolean;
   cover: ReactNode;
   /** Shu qurilmadagi eng yaxshi ball. */
   best: number | null;
-  /** Jonli viktorina vaqtida (xona kodi bilan) yechilmoqda. */
-  live: boolean;
   /** Oxirgi savoldan keyin bir marta chaqiriladi (natijani saqlash uchun). */
   onFinish: (result: SoloResult) => void;
   onBack: () => void;
@@ -145,29 +142,42 @@ export default function QuizPlay({
     onFinish(done);
   }
 
-  async function endLive(sessionId: string, started: boolean) {
-    // O'yin boshlanmagan bo'lsa, to'xtatish jamoaviy o'yinni butunlay bekor qiladi: aniq ogohlantiramiz.
-    const question = started
-      ? "Jonli viktorina to‘xtatilsinmi? Yangi kirishlar darhol yopiladi, natijalar saqlanadi."
-      : "Bu viktorina hali boshlanmagan. To‘xtatsangiz, jamoaviy o‘yin bo‘lmaydi va yakka yechish ochiladi. Rostdan to‘xtatilsinmi?";
-    if (!window.confirm(question)) return;
+  /** Yangi jamoaviy xona ochadi (vaqtsiz). Kodni boshlovchi chat orqali ishtirokchilarga tarqatadi. */
+  async function openRoom() {
     try {
-      await endQuizSession(quiz.id, sessionId);
+      await addQuizSession(quiz.id);
       notifyQuizzesChanged();
-      toast.success("Jonli viktorina to‘xtatildi");
+      toast.success("Xona ochildi. Kodni ishtirokchilarga chatda yuboring.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "To‘xtatib bo‘lmadi.");
+      toast.error(error instanceof Error ? error.message : "Xona ochilmadi.");
     }
   }
 
-  async function startNow(sessionId: string) {
-    if (!window.confirm("Viktorina hamma uchun hozir boshlansinmi? Belgilangan vaqt hozirga o‘zgaradi.")) return;
+  /** Xonani moderator yopadi: yangi kirish darhol yopiladi; o'yin tugagan bo'lsa natijalari saqlangan. */
+  async function closeRoom(sessionId: string) {
+    if (!window.confirm("Xona yopilsinmi? Yangi kirish darhol yopiladi.")) return;
     try {
-      await startQuizSessionNow(quiz.id, sessionId);
+      await endQuizSession(quiz.id, sessionId);
       notifyQuizzesChanged();
-      toast.success("Viktorina boshlandi");
+      toast.success("Xona yopildi");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Boshlab bo‘lmadi.");
+      toast.error(error instanceof Error ? error.message : "Xona yopilmadi.");
+    }
+  }
+
+  /** Ommaga ochish/yopish: ochilganda viktorina hamma foydalanuvchilarning ro'yxatida ko'rinadi. */
+  async function togglePublic() {
+    const next = !quiz.isPublic;
+    const question = next
+      ? "Viktorina hamma foydalanuvchilarga ko‘rinadi. Ommaga ochilsinmi?"
+      : "Viktorina ro‘yxatdan yashiriladi. Yopilsinmi?";
+    if (!window.confirm(question)) return;
+    try {
+      await setQuizPublic(quiz.id, next);
+      notifyQuizzesChanged();
+      toast.success(next ? "Viktorina ommaga ochildi" : "Viktorina yopildi");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Holat o‘zgarmadi.");
     }
   }
 
@@ -181,16 +191,18 @@ export default function QuizPlay({
         questions={quiz.questionCount ?? quiz.questions.length}
         minutes={quiz.minutes}
         best={best}
-        live={live}
-        sessions={live ? [] : quiz.sessions ?? []}
-        soloAllowed={quiz.soloOpen === true && quiz.questions.length > 0}
-        soloLocked={quiz.playMode === "group_solo" && !quiz.soloOpen ? { opensAt: quiz.soloOpensAt ?? null } : undefined}
+        sessions={quiz.sessions ?? []}
+        isPublic={quiz.isPublic === true}
+        teamDone={quiz.teamDone === true}
+        soloAllowed={quiz.soloOpen === true && quiz.isPublic === true && quiz.questions.length > 0}
+        soloLocked={quiz.soloPossible === true && quiz.soloOpen !== true}
         staff={staff}
         onJoinLive={onJoinLive}
+        onOpenRoom={staff ? () => void openRoom() : undefined}
+        onCloseRoom={staff ? (sessionId) => void closeRoom(sessionId) : undefined}
+        onTogglePublic={staff ? () => void togglePublic() : undefined}
         onShare={onShare}
         onEdit={onEdit}
-        onStartNow={staff ? (sessionId) => void startNow(sessionId) : undefined}
-        onEndLive={staff ? (sessionId, started) => void endLive(sessionId, started) : undefined}
         onResults={() => setResultsOpen(true)}
         onStart={() => begin(questions)}
       />

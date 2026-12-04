@@ -1,9 +1,13 @@
-/** Viktorinani tahrirlash va o'chirish (admin/moderator). */
+/** Bitta viktorina: ko'rish (ko'rinish qoidasi bilan), tahrirlash va o'chirish (admin/moderator). */
 import { defineRoute } from "@/server/http/handler";
-import { deleteQuiz, updateQuiz, requireQuizManager } from "@/server/services/quizzes";
+import { deleteQuiz, getQuizFor, updateQuiz, requireQuizManager } from "@/server/services/quizzes";
 import { quizInputSchema, type Empty, type Quiz, type QuizInput } from "@/shared/contract";
 
 export const runtime = "edge";
+
+export const GET = defineRoute<undefined, Quiz>({
+  handler: ({ db, identity, params }) => getQuizFor(db, identity.userId, params.id),
+});
 
 export const PUT = defineRoute<QuizInput, Quiz>({
   schema: quizInputSchema,

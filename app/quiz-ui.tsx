@@ -3,11 +3,10 @@
 /**
  * Viktorina oynalari — "Naqsh" uslubida: peshtoq (lojuvard koshin), tilla hoshiya, sakkiz qirrali yulduz,
  * ravoq tokcha va koshin chizig'i. Bu fayldagi komponentlar faqat ko'rinish: holat va amallar
- * `mobile-screens.tsx` da qoladi, bu yerga tayyor qiymatlar va callback'lar uzatiladi.
+ * `mobile-screens.tsx` va `quiz-play.tsx` da qoladi, bu yerga tayyor qiymatlar va callback'lar uzatiladi.
  */
 import { useEffect, useRef, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { notifyQuizzesChanged } from "@/lib/api/quiz-client";
-import { WEEKDAYS, clock, countdown, countdownParts, dayMonth, useNow } from "./talk-format";
 import { toast } from "sonner";
 import { Copy, Link2, MessageCircle, Share2 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -15,11 +14,12 @@ import { Facebook, Telegram } from "./brand-icons";
 import { OTPInput, REGEXP_ONLY_DIGITS } from "input-otp";
 import {
   ArrowRight,
-  CalendarClock,
   ChevronLeft,
   Clock,
+  Globe,
   KeyRound,
   ListChecks,
+  Lock,
   Pencil,
   Play,
   Plus,
@@ -29,16 +29,15 @@ import {
   Trophy,
   UserRound,
   Users,
-  Lock,
-  RotateCcw,
 } from "lucide-react";
-import { QUIZ_SESSION_OPENS_BEFORE_MIN, isQuizSessionLive, quizSessionStatus } from "@/shared/contract";
 import type { QuizSessionRef } from "./quiz-data";
-import { uzDateTimeTashkent } from "./uz-date";
 
 export type QuizMode = "live" | "solo";
 
 const CODE_LENGTH = 6;
+/** Xona yangilanishini kuzatuvchilar uchun ro'yxat davriy yangilanadi (boshlovchi o'yinni boshlashi ko'rinsin). */
+const ROOM_REFRESH_MS = 15_000;
+
 /** Sakkiz qirrali yulduz medalyoni (rub el-hizb): tashqi qatlam tilla, ichkisi lojuvard. */
 export function StarMedal({ children, size = "md" }: { children: ReactNode; size?: "sm" | "md" }) {
   return (
@@ -57,8 +56,8 @@ export function QuizEntry({
   onOpen,
 }: {
   count: number | null;
-  /** live — boshlovchi o'yinni boshlagan; open — kirish ochiq (kutish xonasi); soon — keyingi vaqt. */
-  live: { state: "live" | "open" | "soon"; when: string } | null;
+  /** live — jonli o'yin ketmoqda; open — xona ochiq, boshlovchi hali boshlamagan. */
+  live: { state: "live" | "open" } | null;
   onOpen: () => void;
 }) {
   return (
@@ -73,7 +72,7 @@ export function QuizEntry({
         {live && (
           <span className={`qz-entry-live is-${live.state}`}>
             <i aria-hidden="true" />
-            {live.state === "live" ? "Jonli o‘yin ketmoqda" : live.state === "open" ? "Kirish ochiq · kutish xonasi" : `Keyingisi: ${live.when}`}
+            {live.state === "live" ? "Jonli o‘yin ketmoqda" : "Xona ochiq · kutish xonasi"}
           </span>
         )}
       </span>
@@ -164,7 +163,6 @@ export function QuizHero({
   );
 }
 
-/** Eng yaqin jonli viktorina: holat belgisi, vaqt, ishtirokchilar va qo'shilish tugmasi. */
 /** Viktorinaning qisqa havolasi: `https://birilm.uz/q/<id>` (oldindan ko'rinish bilan). */
 export function quizShortUrl(quizId: string): string {
   return `${window.location.origin}/q/${quizId.replace(/^qz_/, "")}`;
@@ -252,14 +250,13 @@ function ShareRoomLink({ code }: { code: string }) {
   );
 }
 
+/** Jamoaviy xona kartasi (ro'yxat). `state`: lobby — xona ochiq, o'yin hali boshlanmagan; live — o'yin ketmoqda. */
 export function QuizLiveCard({
   cover,
   title,
   author,
-  when,
   participants,
-  open,
-  countdown,
+  state,
   code,
   staff,
   onJoin,
@@ -267,24 +264,23 @@ export function QuizLiveCard({
   cover: ReactNode;
   title: string;
   author: string;
-  when: string;
   participants: number;
-  open: boolean;
-  countdown: string;
+  state: "lobby" | "live";
   /** Xona kodi — faqat admin/moderatorga keladi. */
   code: string | null;
   /** Admin/moderator: xonaga boshlovchi sifatida kiradi. */
   staff: boolean;
   onJoin: () => void;
 }) {
+  const live = state === "live";
   return (
-    <article className={`qz-live naqsh-card${open ? " is-open" : ""}`} aria-labelledby="qz-live-title">
+    <article className={`qz-live naqsh-card${live ? " is-open" : ""}`} aria-labelledby="qz-live-title">
       <div className="qz-live-head">
-        <span className={`qz-badge${open ? " is-live" : ""}`}>
-          {open && <i aria-hidden="true" />}
-          {open ? "Jonli" : "Kutilmoqda"}
+        <span className={`qz-badge${live ? " is-live" : ""}`}>
+          {live && <i aria-hidden="true" />}
+          {live ? "Jonli" : "Kutilmoqda"}
         </span>
-        <span className="qz-live-left">{open ? "Kirish ochiq" : countdown}</span>
+        <span className="qz-live-left">{live ? "O‘yin ketmoqda" : "Xona ochiq"}</span>
       </div>
       <div className="qz-live-body">
         {cover}
@@ -292,7 +288,6 @@ export function QuizLiveCard({
           <h2 id="qz-live-title">{title}</h2>
           <p className="qz-author">{author || "Viktorina"}</p>
           <p className="qz-meta">
-            <span><Clock size={14} /> {when}</span>
             <span><Users size={14} /> {participants} ishtirokchi</span>
           </p>
         </div>
@@ -305,8 +300,8 @@ export function QuizLiveCard({
         </p>
       )}
       {code && <ShareRoomLink code={code} />}
-      <button className="qz-gold" type="button" disabled={!open} onClick={onJoin}>
-        {open ? <>{staff ? "Boshlovchi sifatida kirish" : "Qo‘shilish"} <ArrowRight size={18} /></> : <><CalendarClock size={18} /> Kirish {QUIZ_SESSION_OPENS_BEFORE_MIN} daqiqa oldin ochiladi</>}
+      <button className="qz-gold" type="button" onClick={onJoin}>
+        {staff ? "Boshlovchi sifatida kirish" : live ? "O‘yinga qo‘shilish" : "Kutish xonasiga kirish"} <ArrowRight size={18} />
       </button>
     </article>
   );
@@ -463,37 +458,12 @@ export function QuizCardSkeleton() {
   );
 }
 
-/** Belgilangan vaqtgacha qolgan vaqt: katta raqamli hisoblagich (kun ko'rsatiladi, agar bo'lsa). */
-function StartCountdown({ startsAt }: { startsAt: string }) {
-  const now = useNow(1000);
-  const parts = countdownParts(startsAt, now);
-  const at = new Date(startsAt);
-  const two = (n: number) => String(n).padStart(2, "0");
-  const cells = [
-    ...(parts.days > 0 ? [{ value: String(parts.days), label: "kun" }] : []),
-    { value: two(parts.hours), label: "soat" },
-    { value: two(parts.minutes), label: "daqiqa" },
-    { value: two(parts.seconds), label: "soniya" },
-  ];
-  return (
-    <div className="qz-countdown">
-      <span className="qz-countdown-label">Boshlanishiga qoldi</span>
-      <div className="qz-countdown-clock" role="timer" aria-label={`Boshlanishiga ${countdown(startsAt, now)}`}>
-        {cells.map((cell) => (
-          <span key={cell.label} className="qz-countdown-cell">
-            <b>{cell.value}</b>
-            <small>{cell.label}</small>
-          </span>
-        ))}
-      </div>
-      <span className="qz-countdown-when">
-        <CalendarClock size={15} aria-hidden="true" /> {dayMonth(at)}, {WEEKDAYS[at.getDay()]}, soat {clock(at)}
-      </span>
-    </div>
-  );
-}
+type QuizAction = { key: string; icon: React.JSX.Element; label: string; onClick: () => void; disabled?: boolean };
 
-/** Boshlash oynasi: ravoq tokchadagi muqova, savol/vaqt/rekord va qoidalar. */
+/**
+ * Viktorina sahifasi: holat (ochiq xona, ommaga ochiqlik), kirish va boshqaruv amallari.
+ * Xona ochish va yopish vaqtga bog'liq emas: boshlovchi xonani ochadi, moderator yopadi.
+ */
 export function QuizIntro({
   cover,
   title,
@@ -501,15 +471,17 @@ export function QuizIntro({
   questions,
   minutes,
   best,
-  live,
   sessions = [],
+  isPublic = false,
+  teamDone = false,
   soloAllowed = false,
-  soloLocked,
+  soloLocked = false,
   staff = false,
   onJoinLive,
+  onOpenRoom,
+  onCloseRoom,
+  onTogglePublic,
   onShare,
-  onStartNow,
-  onEndLive,
   onResults,
   onEdit,
   onStart,
@@ -520,46 +492,67 @@ export function QuizIntro({
   questions: number;
   minutes: number;
   best: number | null;
-  live: boolean;
-  /** Belgilangan vaqtlar: eng yaqin kelajakdagisigacha hisoblagich, vaqt kelmaguncha mustaqil boshlash yopiq. */
+  /** Xonalar (ochilish vaqti yo'q). Kod faqat boshqaruvchiga keladi. */
   sessions?: QuizSessionRef[];
-  /** Yakka (mustaqil) yechish hozir ochiq. */
+  /** Ommaga ochiqmi (yaratuvchi belgilagan). */
+  isPublic?: boolean;
+  /** Kamida bitta jamoaviy o'yin tugagan (ommaga ochish shuning bilan mumkin). */
+  teamDone?: boolean;
+  /** Yakka yechish hozir ochiq. */
   soloAllowed?: boolean;
-  /** «Jamoaviy va yakka», lekin yakka hali yopiq: qachon ochilishi (admin vaqti bo'lsa). */
-  soloLocked?: { opensAt: string | null };
+  /** Yakka yechish jamoaviy o'yin tugagach ochiladi. */
+  soloLocked?: boolean;
   staff?: boolean;
-  /** Jonli xonaga kirish (vaqt ochiq bo'lganda). */
+  /** Xonaga kirish (ishtirokchi yoki boshlovchi). */
   onJoinLive?: (sessionId: string) => void;
+  /** Boshlovchi: yangi xona ochadi. */
+  onOpenRoom?: () => void;
+  /** Boshlovchi/moderator: ochiq xonani yopadi — yangi kirish darhol yopiladi. */
+  onCloseRoom?: (sessionId: string) => void;
+  /** Boshlovchi/moderator: ommaga ochadi yoki yopadi. */
+  onTogglePublic?: () => void;
   onShare?: () => void;
-  /** Admin/moderator: kutilayotgan vaqtni hamma uchun hozirga ko'chirish. */
-  onStartNow?: (sessionId: string) => void;
-  /** Admin/moderator: ochiq jonli sessiyani to'xtatish — kirish darhol yopiladi. `started` — o'yin boshlanganmi. */
-  onEndLive?: (sessionId: string, started: boolean) => void;
-  /** Viktorina natijalari tarixini ochadi (sessiyalar bo'yicha o'rinlar). */
+  /** Viktorina natijalari tarixini ochadi. */
   onResults?: () => void;
   /** Admin/moderator: viktorinani tahrirlash oynasi. */
   onEdit?: () => void;
   onStart: () => void;
 }) {
-  const now = useNow(1000);
-  const byStart = [...sessions].sort((a, b) => Date.parse(a.startsAt) - Date.parse(b.startsAt));
-  const upcoming = byStart.find((session) => Date.parse(session.startsAt) > now) ?? null;
-  // Xona boshlanishdan 10 daqiqa oldin ochiladi va bir necha soat ochiq turadi.
-  // O'yini tugagan (natijalar saqlangan) xona endi ochiq hisoblanmaydi: yakka yechish va «Qayta boshlash» chiqadi.
-  const openRoom = byStart.find((session) => !session.finishedAt && quizSessionStatus(session.startsAt, now, session.endedAt) === "open") ?? null;
-  const shown = openRoom ?? upcoming;
-  // Kirish ochiq bo'lishi «jonli» degani emas: boshlovchi o'yinni boshlagandagina jonli.
-  const liveRoom = openRoom ? isQuizSessionLive(openRoom, now) : false;
-  const latest = byStart.at(-1) ?? null;
+  // Ochiq xona: yopilmagan eng so'nggi xona (server bir vaqtda faqat bittasini ochadi).
+  const openRoom = sessions.find((session) => session.state !== "ended") ?? null;
+  const openRoomId = openRoom?.id ?? null;
 
-  // Kutayotganlar ro'yxatni vaqti-vaqti bilan yangilaydi: admin «Hozir boshlash» ni bossa, hamma ko'radi.
-  const upcomingId = upcoming?.id ?? null;
+  // Xona holati (boshlovchi o'yinni boshlashi) kuzatuvchilarga ham yetsin: ro'yxat davriy yangilanadi.
   useEffect(() => {
-    if (!upcomingId) return;
-    const timer = window.setInterval(notifyQuizzesChanged, 30_000);
+    if (!openRoomId) return;
+    const timer = window.setInterval(notifyQuizzesChanged, ROOM_REFRESH_MS);
     return () => window.clearInterval(timer);
-  }, [upcomingId]);
+  }, [openRoomId]);
 
+  const roomLive = openRoom?.state === "live";
+
+  // Asosiy amal — bitta keng tugma: xonaga kirish, xona ochish yoki yakka boshlash.
+  const primary = openRoom && onJoinLive ? (
+    <button type="button" className="qz-gold qz-start" onClick={() => onJoinLive(openRoom.id)}>
+      <Radio size={18} /> {staff ? "Boshlovchi sifatida kirish" : roomLive ? "O‘yinga qo‘shilish" : "Kutish xonasiga kirish"}
+    </button>
+  ) : staff && onOpenRoom ? (
+    <button type="button" className="qz-gold qz-start" onClick={onOpenRoom}>
+      <Plus size={18} /> Xona ochish
+    </button>
+  ) : soloAllowed ? (
+    <button type="button" className="qz-gold qz-start" onClick={onStart}>
+      <Play size={18} /> Boshlash
+    </button>
+  ) : null;
+
+  const actions: QuizAction[] = [
+    staff && openRoom && onCloseRoom && { key: "close", icon: <Square size={18} />, label: "Xonani yopish", onClick: () => onCloseRoom(openRoom.id) },
+    staff && onTogglePublic && { key: "publish", icon: <Globe size={18} />, label: isPublic ? "Ommaga yopish" : "Ommaga ochish", onClick: onTogglePublic, disabled: !isPublic && !teamDone },
+    staff && onEdit && { key: "edit", icon: <Pencil size={18} />, label: "Tuzatish", onClick: onEdit },
+    soloAllowed && openRoom && { key: "solo", icon: <UserRound size={18} />, label: "Yakka", onClick: onStart },
+    onResults && { key: "results", icon: <ListChecks size={18} />, label: "Natijalar", onClick: onResults },
+  ].filter((a): a is QuizAction => Boolean(a));
 
   return (
     <section className="qz-stage qz-intro" aria-labelledby="qz-intro-title">
@@ -568,10 +561,10 @@ export function QuizIntro({
           <Share2 size={17} />
         </button>
       )}
-      <span className="qz-eyebrow">{live ? "Jonli viktorina" : soloAllowed ? "Mustaqil viktorina" : "Jamoaviy viktorina"}</span>
+      <span className="qz-eyebrow">{openRoom ? "Jamoaviy viktorina" : soloAllowed ? "Mustaqil viktorina" : "Jamoaviy viktorina"}</span>
       {openRoom && (
-        <span className={`qz-state-chip ${liveRoom ? "is-live" : "is-open"}`} role="status">
-          <i aria-hidden="true" />{liveRoom ? "Jonli o‘yin ketmoqda" : "Kirish ochiq · boshlovchi kutilmoqda"}
+        <span className={`qz-state-chip ${roomLive ? "is-live" : "is-open"}`} role="status">
+          <i aria-hidden="true" />{roomLive ? "Jonli o‘yin ketmoqda" : "Xona ochiq · boshlovchi kutilmoqda"}
         </span>
       )}
       <div className="qz-niche">{cover}</div>
@@ -582,63 +575,37 @@ export function QuizIntro({
         <li><Clock size={18} /><b>~{minutes}</b><span>daqiqa</span></li>
         <li><Trophy size={18} /><b>{best ?? "—"}</b><span>eng yaxshi</span></li>
       </ul>
-      {upcoming && <StartCountdown startsAt={upcoming.startsAt} />}
-      {staff && shown?.code && (
+      {staff && openRoom?.code && (
         <p className="qz-room-code qz-intro-code">
           <KeyRound size={15} /> Xona kodi
-          <code aria-hidden="true">{shown.code}</code>
-          <span className="sr-only">{shown.code.split("").join(" ")}</span>
-          <span className="qz-intro-people"><Users size={14} /> {shown.participants ?? 0}</span>
+          <code aria-hidden="true">{openRoom.code}</code>
+          <span className="sr-only">{openRoom.code.split("").join(" ")}</span>
+          <span className="qz-intro-people"><Users size={14} /> {openRoom.participants}</span>
         </p>
       )}
-      {/* Asosiy amal — bitta keng tugma: kirish, hozir boshlash yoki yakka boshlash. */}
-      {openRoom && onJoinLive ? (
-        <button type="button" className="qz-gold qz-start" onClick={() => onJoinLive(openRoom.id)}>
-          <Radio size={18} /> {staff ? "Boshlovchi sifatida kirish" : liveRoom ? "O‘yinga qo‘shilish" : "Kutish xonasiga kirish"}
-        </button>
-      ) : upcoming ? (onStartNow ? (
-        <button type="button" className="qz-gold qz-start" onClick={() => onStartNow(upcoming.id)}>
-          <Play size={18} /> Hozir boshlash
-        </button>
-      ) : (
-        <button type="button" className="qz-gold qz-start" disabled>
-          <Clock size={18} /> Boshlanish vaqti kutilmoqda
-        </button>
-      )) : soloAllowed ? (
-        <button type="button" className="qz-gold qz-start" onClick={onStart}>
-          <Play size={18} /> Boshlash
-        </button>
-      ) : null}
+      {primary}
 
-      {soloLocked && (
+      {soloLocked && !soloAllowed && (
         <p className="qz-solo-lock">
-          <Lock size={15} aria-hidden="true" />
-          {soloLocked.opensAt && Date.parse(soloLocked.opensAt) > now
-            ? <>Yakka yechish <b>{uzDateTimeTashkent(Date.parse(soloLocked.opensAt))}</b> dan yoki jamoaviy viktorinadan keyin ochiladi.</>
-            : <>Yakka yechish jamoaviy viktorina o‘tgach ochiladi.</>}
+          <Lock size={15} aria-hidden="true" /> Yakka yechish jamoaviy o‘yin tugagach ochiladi.
         </p>
       )}
-      {!soloAllowed && !soloLocked && !shown && <p className="qz-stage-sub">Jonli vaqt hali belgilanmagan.</p>}
+      {staff && !isPublic && !teamDone && (
+        <p className="qz-solo-lock">
+          <Lock size={15} aria-hidden="true" /> Ommaga ochish uchun avval jamoaviy o‘yin tugallanishi kerak.
+        </p>
+      )}
+      {!primary && !soloLocked && !staff && <p className="qz-stage-sub">Hozircha ochiq xona yo‘q.</p>}
 
-      {/* Qo'shimcha amallar — yonma-yon ixcham tugmalar. */}
-      {(() => {
-        const actions = [
-          staff && openRoom && onEndLive && { key: "end", icon: <Square size={18} />, label: "To‘xtatish", onClick: () => onEndLive(openRoom.id, Boolean(openRoom.startedAt)) },
-          // Qayta ochish faqat xona yopiq bo'lganda: o'yin ketayotganda bosilsa, jonli holat buzilardi.
-          staff && latest && !upcoming && !openRoom && onStartNow && { key: "restart", icon: <RotateCcw size={18} />, label: "Qayta boshlash", onClick: () => onStartNow(latest.id) },
-          staff && onEdit && { key: "edit", icon: <Pencil size={18} />, label: "Tuzatish", onClick: onEdit },
-          onResults && { key: "results", icon: <ListChecks size={18} />, label: "Natijalar", onClick: onResults },
-        ].filter((a): a is { key: string; icon: React.JSX.Element; label: string; onClick: () => void } => Boolean(a));
-        return actions.length > 0 && (
-          <div className="qz-actions" style={{ gridTemplateColumns: `repeat(${actions.length}, minmax(0, 1fr))` }}>
-            {actions.map((a) => (
-              <button key={a.key} type="button" className="qz-action" onClick={a.onClick}>
-                {a.icon}<span>{a.label}</span>
-              </button>
-            ))}
-          </div>
-        );
-      })()}
+      {actions.length > 0 && (
+        <div className="qz-actions" style={{ gridTemplateColumns: `repeat(${actions.length}, minmax(0, 1fr))` }}>
+          {actions.map((a) => (
+            <button key={a.key} type="button" className="qz-action" onClick={a.onClick} disabled={a.disabled}>
+              {a.icon}<span>{a.label}</span>
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

@@ -200,32 +200,51 @@ assert.ok(idleRows.find((r) => r.userId === "pts-ia").score > 0, "javob bergan i
 console.log("PASS: tashlab ketilgan o'yin yo'qolmaydi — natijasi yakunlanib saqlanadi.");
 resetGames();
 
-// 9) Vaqt oynasi (boshlovchisiz): natija jamoaviy sanaladi, 1–3-o'rin bonusi qayta hisoblanadi, oyna yopilgach yakka.
+// 9) Yakka yechish (xizmat darajasi). Jamoaviy-birinchi viktorina: jamoaviy o'yin tugamaguncha yakka yopiq; yakka natija
+//    bonussiz yoziladi; jamoaviy natija xizmat orqali yozilmaydi. Eski «jamoaviy va yakka» viktorina o'z qoidasi bilan.
 const { recordResult } = await load("server/services/quizzes.ts");
-sqlite.prepare("INSERT OR IGNORE INTO quizzes (id, title, time_seconds, play_mode, created_by) VALUES ('pts-win-q', 'Oyna', 20, 'group_solo', 'pts-host')").run();
+sqlite.prepare("INSERT OR IGNORE INTO quizzes (id, title, time_seconds, play_mode, created_by, is_public) VALUES ('pts-win-q', 'Yakka', 20, 'group', 'pts-host', 1)").run();
 sqlite.prepare("INSERT OR IGNORE INTO quiz_sessions (id, quiz_id, starts_at, code, created_by) VALUES ('pts-win-s', 'pts-win-q', ?, '666666', 'pts-host')").run(new Date().toISOString());
 for (const [id, name] of [["pts-w1", "W1"], ["pts-w2", "W2"], ["pts-w3", "W3"], ["pts-w4", "W4"], ["pts-w5", "W5"]]) {
   sqlite.prepare("INSERT OR IGNORE INTO users (id, name) VALUES (?, ?)").run(id, name);
 }
-const submit = (userId, correct, score, sessionId = "pts-win-s") => recordResult(db, userId, { quizId: "pts-win-q", sessionId, correct, total: 3, score });
-await submit("pts-w1", 3, 3000);
+const submit = (userId, correct, score) => recordResult(db, userId, { quizId: "pts-win-q", sessionId: null, correct, total: 3, score });
+await assert.rejects(() => submit("pts-w1", 3, 3000), /Yakka yechish hozir ochiq emas/, "jamoaviy o'yin tugamaguncha yakka yopiq");
+await assert.rejects(
+  () => recordResult(db, "pts-w1", { quizId: "pts-win-q", sessionId: "pts-win-s", correct: 3, total: 3, score: 3000 }),
+  /Jamoaviy natija faqat jonli xonada saqlanadi/,
+  "jamoaviy natija xizmat orqali yozilmaydi",
+);
+console.log("PASS: jamoaviy o'yin tugamaguncha yakka yopiq; sessionId bilan natija rad etiladi.");
+
+// Jamoaviy o'yin tugadi (natijalar saqlangan): yakka ochiladi.
+const finishedAt = new Date().toISOString();
+sqlite.prepare("UPDATE quiz_sessions SET started_at = ?, finished_at = ? WHERE id = 'pts-win-s'").run(finishedAt, finishedAt);
+assert.equal((await submit("pts-w1", 3, 3000)).score, 3000);
 await submit("pts-w2", 2, 2000);
 await submit("pts-w3", 1, 1000);
 await submit("pts-w4", 1, 600);
-const windowBonus = Object.fromEntries(sqlite.prepare("SELECT user_id AS userId, bonus FROM quiz_results WHERE session_id = 'pts-win-s' AND run = 0").all().map((r) => [r.userId, r.bonus]));
-assert.deepEqual(windowBonus, { "pts-w1": 1000, "pts-w2": 600, "pts-w3": 300, "pts-w4": 0 }, "oyna natijasida 1–3-o'rin bonusi, 4-o'rin va 0 ball bonus olmaydi");
-const again = await submit("pts-w1", 1, 100);
-assert.equal(again.score, 3000, "takroriy yuborishda birinchi natija qoladi");
-assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM quiz_results WHERE session_id = 'pts-win-s' AND user_id = 'pts-w1'").get().n, 1);
-await assert.rejects(() => recordResult(db, "pts-w5", { quizId: "pts-win-q", sessionId: null, correct: 1, total: 3 }), /hali ochilmagan/, "oyna ochiq bo'lsa yakka natija rad etiladi");
-assert.equal(await quizActivityOf(db, "pts-w1"), quizActivityPoints(3000 + 1000), "faollikka oyna natijasi (ball + bonus) qo'shiladi");
-const winBoard = await quizLeaderboard(db, "pts-w1", "all", "team");
-assert.equal(winBoard.rows.find((r) => r.userId === "pts-w1").score, 4000, "jamoaviy reytingda ball + bonus");
+assert.equal((await submit("pts-w1", 1, 100)).score, 500, "eng kami ballga ko'tariladi; takroriy urinish ham alohida yoziladi");
+const soloRows = sqlite.prepare("SELECT user_id AS userId, score, bonus, session_id AS sessionId FROM quiz_results WHERE quiz_id = 'pts-win-q' ORDER BY user_id").all();
+assert.equal(soloRows.length, 5, "har bir yakka urinish alohida yoziladi");
+assert.ok(soloRows.every((r) => r.bonus === 0 && r.sessionId === null), "yakka natijada bonus va sessiya yo'q");
+const soloHistory = await quizResultsHistory(db, "pts-win-q");
+assert.deepEqual(soloHistory.sessions, [], "yakka natija jamoaviy o'tkazishga aralashmaydi");
+assert.equal(soloHistory.solo.find((r) => r.userId === "pts-w1").score, 3000, "tarixda birinchi urinish qoladi");
+
+// Xona yopilishi yakka yechishni o'chirmaydi: yakka ochiqlik faqat jamoaviy o'yin tugaganiga bog'liq.
 sqlite.prepare("UPDATE quiz_sessions SET ended_at = ? WHERE id = 'pts-win-s'").run(new Date().toISOString());
-await assert.rejects(() => submit("pts-w5", 1, 500), /Vaqt oynasi yopiq/, "oyna yopilgach jamoaviy natija qabul qilinmaydi");
-await recordResult(db, "pts-w5", { quizId: "pts-win-q", sessionId: null, correct: 1, total: 3, score: 500 });
-assert.equal(sqlite.prepare("SELECT COUNT(*) AS n FROM quiz_results WHERE user_id = 'pts-w5' AND session_id IS NULL").get().n, 1, "oyna yopilgach yakka natija qabul qilinadi");
-console.log("PASS: vaqt oynasi — natija jamoaviy, bonus qayta hisoblanadi, takror e'tiborsiz, yopilgach yakka.");
+assert.equal((await submit("pts-w5", 1, 500)).score, 500, "xona yopilgach ham yakka yechish ochiq");
+
+// Ommaga yopiq viktorinada yakka yechish yopiq.
+sqlite.prepare("UPDATE quizzes SET is_public = 0 WHERE id = 'pts-win-q'").run();
+await assert.rejects(() => submit("pts-w5", 1, 500), /Yakka yechish hozir ochiq emas/, "ommaga yopiq viktorinada yakka yopiq");
+sqlite.prepare("UPDATE quizzes SET is_public = 1 WHERE id = 'pts-win-q'").run();
+
+// Eski «jamoaviy va yakka» viktorina (team_required = 0): jamoaviy o'yin talab qilinmaydi, yakka ochiq.
+sqlite.prepare("INSERT OR IGNORE INTO quizzes (id, title, time_seconds, play_mode, created_by, is_public, team_required) VALUES ('pts-leg-q', 'Eski', 20, 'group_solo', 'pts-host', 1, 0)").run();
+assert.equal((await recordResult(db, "pts-w1", { quizId: "pts-leg-q", sessionId: null, correct: 2, total: 3, score: 1500 })).score, 1500, "eski viktorina o'z qoidasi bilan yakka ochiq");
+console.log("PASS: yakka yechish: jamoaviy-birinchi viktorinada jamoaviy o'yin tugagach ochiladi; bonussiz; eski viktorina o'z qoidasi bilan.");
 
 // Tozalash: test qatorlari boshqa testlarga ta'sir qilmasin.
 purgeTestRows();

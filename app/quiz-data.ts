@@ -1,3 +1,5 @@
+import type { QuizSessionState } from "@/shared/contract";
+
 export type QuizChoice = {
   id: string;
   text: string;
@@ -9,8 +11,17 @@ export type QuizQuestion = {
   answer: string;
 };
 
-/** Viktorina vaqti: kod faqat admin/moderatorga keladi (boshqalarga null). */
-export type QuizSessionRef = { id: string; startsAt: string; endedAt?: string | null; startedAt?: string | null; finishedAt?: string | null; code?: string | null; participants?: number };
+/** Jamoaviy xona: holat (kutish/jonli/yopilgan); kod faqat admin/moderatorga keladi (boshqalarga null). */
+export type QuizSessionRef = {
+  id: string;
+  startsAt: string;
+  state: QuizSessionState;
+  endedAt?: string | null;
+  startedAt?: string | null;
+  finishedAt?: string | null;
+  code?: string | null;
+  participants?: number;
+};
 
 export type Quiz = {
   id: string;
@@ -21,20 +32,22 @@ export type Quiz = {
   /** Bog'langan kitobning muqovasi yoki rangi (bo'lsa). */
   image?: string | null;
   color?: string;
-  /** Kim o'ynaydi: faqat jamoaviy yoki jamoaviy va yakka. */
-  playMode?: "group" | "group_solo";
   /** Har bir savolga javob vaqti (soniya). */
   timeSeconds?: number;
-  /** Belgilangan boshlanish vaqtlari (ISO). Kelajakdagisi bo'lsa — kirish ekranida hisoblagich. */
+  /** Jamoaviy xonalar (ochilish vaqti yo'q). Kod faqat boshqaruvchiga. */
   sessions?: QuizSessionRef[];
   /** Joriy foydalanuvchi shu viktorinani boshqara oladi (admin, yoki o'zi yaratgan moderator). */
   canManage?: boolean;
   /** Savollar soni (savollar yopiq bo'lsa ham). */
   questionCount?: number;
+  /** Ommaga ochiqmi (yaratuvchi belgilaydi). */
+  isPublic?: boolean;
+  /** Kamida bitta jamoaviy o'yin tugaganmi. */
+  teamDone?: boolean;
   /** Yakka yechish hozir ochiqmi (server hisoblaydi). */
   soloOpen?: boolean;
-  /** Admin belgilagan yakka ochilish vaqti (ISO) yoki null. */
-  soloOpensAt?: string | null;
+  /** Yakka yechish umuman mumkinmi (keyinroq ochilishi mumkin bo'lganda — «ochiladi» xabari uchun). */
+  soloPossible?: boolean;
   questions: QuizQuestion[];
 };
 

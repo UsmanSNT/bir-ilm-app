@@ -365,6 +365,13 @@
       "when": 1796289344817,
       "tag": "0051_quiz_session_runs",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "6",
+      "when": 1796346265743,
+      "tag": "0052_quiz_public_team_required",
+      "breakpoints": true
     }
   ]
 }

@@ -10,10 +10,8 @@ export type QuizDraft = {
   title: string;
   bookId: string;
   image: string | null;
-  /** Qoralamalar eski versiyada bu maydonlarsiz saqlangan bo'lishi mumkin — ular ixtiyoriy. */
+  /** Qoralamalar eski versiyada bu maydonni saqlagan bo'lishi mumkin — u ixtiyoriy va e'tiborga olinmaydi. */
   timeSeconds?: number;
-  playMode?: "group" | "group_solo";
-  soloOpensAt?: string;
   questions: QuizDraftQuestion[];
 };
 

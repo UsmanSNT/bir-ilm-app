@@ -48,6 +48,7 @@ const session = await load("app/api/v1/auth/session/route.ts");
 const register = await load("app/api/v1/auth/register/route.ts");
 const quizzes = await load("app/api/v1/quizzes/route.ts");
 const sessionsRoute = await load("app/api/v1/quizzes/[id]/sessions/route.ts");
+const endRoute = await load("app/api/v1/quizzes/[id]/sessions/[sid]/end/route.ts");
 const leaderboardRoute = await load("app/api/v1/quizzes/leaderboard/route.ts");
 const { isQuizSessionLive } = await load("shared/contract/quiz.ts");
 const liveMarks = (id) => sqlite.prepare("SELECT started_at, finished_at FROM quiz_sessions WHERE id=?").get(id);
@@ -143,9 +144,8 @@ try {
   const anon = await guest();
 
   const made = (await call(quizzes.POST, "/api/v1/quizzes", { method: "POST", cookie: admin.cookie, body, expect: 201 })).payload.data;
-  const sessionIn = async (ms) => (await call(sessionsRoute.POST, `/api/v1/quizzes/${made.id}/sessions`, { method: "POST", cookie: admin.cookie, params: { id: made.id }, body: { startsAt: new Date(Date.now() + ms).toISOString() }, expect: 201 })).payload.data.sessions.at(-1);
-  const open1 = await sessionIn(60_000);
-  const later = await sessionIn(3 * 3600_000);
+  // Xona ochiladi (kutish holati); bir vaqtda faqat bitta ochiq xona bo'ladi.
+  const open1 = (await call(sessionsRoute.POST, `/api/v1/quizzes/${made.id}/sessions`, { method: "POST", cookie: admin.cookie, params: { id: made.id }, expect: 201 })).payload.data.sessions.at(-1);
 
   // ── Kirish shartlari ──────────────────────────────────────────────
   {
@@ -153,13 +153,9 @@ try {
     const err = await c.error("mehmon rad etilishi");
     assert.equal(err.fatal, true);
     assert.match(err.message, /hisobingizga kiring/i);
-    const early = await open(ali.token, later.id);
-    const e2 = await early.error("hali ochilmagan");
-    assert.equal(e2.fatal, true);
-    assert.match(e2.message, /hali boshlanmadi/i);
     const missing = await open(ali.token, "qs_yoq");
-    assert.match((await missing.error("yo'q vaqt")).message, /topilmadi/i);
-    console.log("PASS: Kirish: mehmon, hali ochilmagan va mavjud bo'lmagan viktorina rad etiladi (qayta ulanish foydasiz: fatal).");
+    assert.match((await missing.error("yo'q xona")).message, /topilmadi/i);
+    console.log("PASS: Kirish: mehmon va mavjud bo'lmagan xona rad etiladi (qayta ulanish foydasiz: fatal).");
   }
 
   // ── Kutish xonasi ─────────────────────────────────────────────────
@@ -181,7 +177,7 @@ try {
   assert.match((await a.error("o'yinchi boshlay olmaydi")).message, /boshlovchi/i);
   assert.equal(liveMarks(open1.id).started_at, null, "Kutish xonasi va rad etilgan boshlash — hali jonli emas");
   const lobbyList = (await call(quizzes.GET, "/api/v1/quizzes", { cookie: admin.cookie })).payload.data.items.find((x) => x.id === made.id);
-  assert.equal(isQuizSessionLive(lobbyList.sessions.find((s) => s.id === open1.id)), false, "Vaqti kelgan, lekin boshlanmagan sessiya jonli emas");
+  assert.equal(isQuizSessionLive(lobbyList.sessions.find((s) => s.id === open1.id)), false, "Kutish xonasi jonli emas");
   console.log("PASS: Kutish xonasi: boshlovchi kodni ko'radi, o'yinchilar ro'yxati yangilanadi, o'yinchi o'yinni boshlay olmaydi; boshlanmaguncha jonli emas.");
 
   // ── 1-savol ───────────────────────────────────────────────────────
@@ -282,6 +278,14 @@ try {
   await new Promise((resolve) => setTimeout(resolve, 50));
   assert.deepEqual({ ...liveMarks(open1.id) }, { started_at: null, finished_at: null }, "Yangi o'yin: xona yana kutish holatida, jonli emas");
   console.log("PASS: Yangi o'yin: faqat boshlovchi tiklaydi, ballar nollanadi, xona kutish holatiga qaytadi.");
+
+  // ── Xona yopilgach: moderator yopadi, kirish rad etiladi ──────────
+  await call(endRoute.POST, `/api/v1/quizzes/${made.id}/sessions/${open1.id}/end`, { method: "POST", cookie: admin.cookie, params: { id: made.id, sid: open1.id } });
+  const closed = await open(ali.token, open1.id);
+  const closedErr = await closed.error("yopilgan xona");
+  assert.equal(closedErr.fatal, true);
+  assert.match(closedErr.message, /yopilgan/i);
+  console.log("PASS: Yopilgan xonaga ulanish rad etiladi (qayta ulanish foydasiz: fatal).");
 } finally {
   for (const c of sockets) c.close();
   wss.close();

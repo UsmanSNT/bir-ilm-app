@@ -4,17 +4,14 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, CalendarClock, ChevronLeft, Copy, ImagePlus, Plus, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { useCatalog } from "@/lib/api/books-client";
-import { addQuizSession, createQuiz, deleteQuiz, notifyQuizzesChanged, removeQuizSession, updateQuiz, uploadQuizImage } from "@/lib/api/quiz-client";
+import { addQuizSession, createQuiz, deleteQuiz, endQuizSession, notifyQuizzesChanged, removeQuizSession, setQuizPublic, updateQuiz, uploadQuizImage } from "@/lib/api/quiz-client";
 import { clearQuizDraft, readQuizDraft, writeQuizDraft, type QuizDraft } from "@/lib/api/quiz-draft";
-import { QUIZ_IMAGE_MAX_BYTES, QUIZ_LIMITS, QUIZ_PLAY_MODES, QUIZ_TIME_OPTIONS, type Quiz, type QuizPlayMode } from "@/shared/contract";
-import DateTimeField, { formatWhen } from "./datetime-field";
-import { localInput } from "./talk-format";
+import { QUIZ_IMAGE_MAX_BYTES, QUIZ_LIMITS, QUIZ_TIME_OPTIONS, type Quiz, type QuizSessionState } from "@/shared/contract";
 
 type Question = { key: string; prompt: string; choices: string[]; answer: number };
-/** `soloOpensAt` — mahalliy `YYYY-MM-DDTHH:mm` (bo'sh — jamoaviy o'yindan keyin ochiladi). */
-type Form = { title: string; bookId: string; image: string | null; timeSeconds: number; playMode: QuizPlayMode; soloOpensAt: string; questions: Question[] };
+type Form = { title: string; bookId: string; image: string | null; timeSeconds: number; questions: Question[] };
 
-const PLAY_MODE_LABEL: Record<QuizPlayMode, string> = { group: "Faqat jamoaviy", group_solo: "Jamoaviy va yakka" };
+const SESSION_STATE_LABEL: Record<QuizSessionState, string> = { lobby: "Kutilmoqda", live: "Jonli", ended: "Yopilgan" };
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const blank = (): Question => ({ key: crypto.randomUUID(), prompt: "", choices: ["", ""], answer: 0 });
@@ -25,8 +22,6 @@ function formFrom(quiz: Quiz | null, bookId: string | null | undefined): Form {
     bookId: quiz?.bookId ?? bookId ?? "",
     image: quiz?.image ?? null,
     timeSeconds: quiz?.timeSeconds ?? 20,
-    playMode: quiz?.playMode ?? "group",
-    soloOpensAt: quiz?.soloOpensAt ? localInput(new Date(quiz.soloOpensAt)) : "",
     questions: quiz ? quiz.questions.map((q) => ({ key: crypto.randomUUID(), prompt: q.prompt, choices: [...q.choices], answer: q.answer })) : [blank()],
   };
 }
@@ -36,8 +31,6 @@ const toDraft = (form: Form): QuizDraft => ({
   bookId: form.bookId,
   image: form.image,
   timeSeconds: form.timeSeconds,
-  playMode: form.playMode,
-  soloOpensAt: form.soloOpensAt,
   questions: form.questions.map(({ prompt, choices, answer }) => ({ prompt, choices, answer })),
 });
 
@@ -47,8 +40,6 @@ function formFromDraft(draft: QuizDraft): Form {
     bookId: draft.bookId,
     image: draft.image,
     timeSeconds: draft.timeSeconds ?? 20,
-    playMode: draft.playMode ?? "group",
-    soloOpensAt: draft.soloOpensAt ?? "",
     questions: draft.questions.length
       ? draft.questions.map((q) => ({ key: crypto.randomUUID(), prompt: String(q.prompt ?? ""), choices: [...q.choices], answer: q.answer }))
       : [blank()],
@@ -59,6 +50,7 @@ function formFromDraft(draft: QuizDraft): Form {
  * Viktorina yaratish va tahrirlash — alohida sahifa (modal emas).
  * Forma o'zgarganda brauzerda qoralama saqlanadi: sahifadan chiqib qaytilsa, tuzish davom etadi.
  * Viktorina saqlanganda yoki qoralama tozalanganda qoralama o'chadi.
+ * Xonalar va ommaga ochiqlik saqlangan viktorinaga tegishli: ular serverdan olinadi va darhol saqlanadi.
  */
 export default function QuizEditor({ quiz, bookId, onClose }: { quiz: Quiz | null; /** Yangi viktorina uchun oldindan tanlangan kitob. */ bookId?: string | null; onClose: () => void }) {
   const catalog = useCatalog();
@@ -72,10 +64,10 @@ export default function QuizEditor({ quiz, bookId, onClose }: { quiz: Quiz | nul
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
-  // Jonli vaqtlar: har birining o'z kirish kodi bor. Ro'yxat serverdan kelgan javob bilan yangilanadi.
-  const [sessions, setSessions] = useState(quiz?.sessions ?? []);
-  // Yangi (hali saqlanmagan) viktorina uchun tanlangan vaqtlar: «Saqlash» da viktorina bilan birga yoziladi.
-  const [pendingWhens, setPendingWhens] = useState<string[]>([]);
+  // Saqlangan viktorinaning holati (xonalar, ommaga ochiqlik) har amaldan keyin serverning javobi bilan yangilanadi.
+  const [current, setCurrent] = useState<Quiz | null>(quiz);
+  const sessions = current?.sessions ?? [];
+  const roomOpen = sessions.some((s) => s.state !== "ended");
 
   // Qoralama faqat foydalanuvchi o'zgartirgandan keyin yoziladi (ochilganda eski holatni ustiga yozmaslik uchun).
   const edited = useRef(false);
@@ -96,38 +88,40 @@ export default function QuizEditor({ quiz, bookId, onClose }: { quiz: Quiz | nul
     setRestored(false);
   }
 
-  /** Vaqt tanlangan zahoti saqlanadi (alohida tugmasiz). Yangi viktorinada — saqlashgacha ro'yxatda turadi. */
-  async function addSession(when: string) {
-    if (!when) return;
-    if (!quiz) {
-      setPendingWhens((list) => (list.includes(when) ? list : [...list, when].sort()));
-      return;
-    }
+  /** Xona/ommaga ochiqlik amali: serverdan qaytgan viktorina holati saqlanadi. */
+  async function runAction(action: () => Promise<Quiz>, failure: string, success?: string) {
     setBusy(true);
     setError("");
     try {
-      const updated = await addQuizSession(quiz.id, new Date(when).toISOString());
-      setSessions(updated.sessions);
-      toast.success(`Vaqt qo‘shildi: ${formatWhen(when)}`);
+      setCurrent(await action());
       notifyQuizzesChanged();
+      if (success) toast.success(success);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Vaqt qo‘shilmadi.");
+      setError(e instanceof Error ? e.message : failure);
     } finally {
       setBusy(false);
     }
   }
 
-  async function dropSession(id: string) {
-    if (!quiz || !window.confirm("Bu vaqt va uning kodi o‘chirilsinmi?")) return;
-    setBusy(true);
-    try {
-      setSessions((await removeQuizSession(quiz.id, id)).sessions);
-      notifyQuizzesChanged();
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "O‘chirilmadi.");
-    } finally {
-      setBusy(false);
-    }
+  function openRoom() {
+    if (!current) return;
+    void runAction(() => addQuizSession(current.id), "Xona ochilmadi.", "Xona ochildi. Kodni ishtirokchilarga chatda yuboring.");
+  }
+
+  function closeRoom(sessionId: string) {
+    if (!current || !window.confirm("Xona yopilsinmi? Yangi kirish darhol yopiladi.")) return;
+    void runAction(() => endQuizSession(current.id, sessionId), "Xona yopilmadi.", "Xona yopildi.");
+  }
+
+  function dropSession(sessionId: string) {
+    if (!current || !window.confirm("Bu xona va uning kodi o‘chirilsinmi?")) return;
+    void runAction(() => removeQuizSession(current.id, sessionId), "O‘chirilmadi.");
+  }
+
+  function togglePublic() {
+    if (!current) return;
+    const next = !current.isPublic;
+    void runAction(() => setQuizPublic(current.id, next), "Holat o‘zgarmadi.", next ? "Viktorina ommaga ochildi." : "Viktorina yopildi.");
   }
 
   const copyCode = (code: string) => {
@@ -174,17 +168,11 @@ export default function QuizEditor({ quiz, bookId, onClose }: { quiz: Quiz | nul
       bookId: form.bookId || null,
       image: form.image,
       timeSeconds: form.timeSeconds,
-      playMode: form.playMode,
-      soloOpensAt: form.playMode === "group_solo" && form.soloOpensAt ? new Date(form.soloOpensAt).toISOString() : null,
       questions: form.questions.map((q) => ({ prompt: q.prompt.trim(), choices: q.choices.map((c) => c.trim()), answer: q.answer })),
     };
     try {
       if (quiz) await updateQuiz(quiz.id, input);
-      else {
-        const created = await createQuiz(input);
-        // Yangi viktorina uchun tanlangan vaqtlar endi yoziladi (viktorina id'si kerak edi).
-        for (const when of pendingWhens) await addQuizSession(created.id, new Date(when).toISOString());
-      }
+      else await createQuiz(input);
       clearQuizDraft(draftKey);
       notifyQuizzesChanged();
       toast.success(quiz ? "Viktorina saqlandi." : "Viktorina qo‘shildi.");
@@ -259,20 +247,6 @@ export default function QuizEditor({ quiz, bookId, onClose }: { quiz: Quiz | nul
         <input aria-label="Viktorina nomi" placeholder="Viktorina nomi" maxLength={QUIZ_LIMITS.title} value={form.title} disabled={busy} onChange={(e) => update((f) => ({ ...f, title: e.target.value }))} required />
 
         <label className="qe-field">
-          <span>O‘yin turi</span>
-          <select aria-label="O‘yin turi" value={form.playMode} disabled={busy} onChange={(e) => update((f) => ({ ...f, playMode: e.target.value as QuizPlayMode }))}>
-            {QUIZ_PLAY_MODES.map((mode) => <option key={mode} value={mode}>{PLAY_MODE_LABEL[mode]}</option>)}
-          </select>
-        </label>
-        {form.playMode === "group_solo" && (
-          <div className="qe-field qe-solo-open">
-            <span>Yakka yechish ochiladigan vaqt</span>
-            <DateTimeField label="Yakka yechish vaqti" value={form.soloOpensAt} disabled={busy} onChange={(when) => update((f) => ({ ...f, soloOpensAt: when }))} placeholder="Jamoaviy o‘yindan keyin (avtomatik)" />
-            {form.soloOpensAt && <button type="button" className="qe-solo-clear" disabled={busy} onClick={() => update((f) => ({ ...f, soloOpensAt: "" }))}>Vaqtni olib tashlash</button>}
-            <small>Shaffoflik uchun yakka yechish jamoaviy viktorina o‘tgach ochiladi. Vaqt belgilansa — shu vaqtda (qaysi biri oldin kelsa).</small>
-          </div>
-        )}
-        <label className="qe-field">
           <span>Har bir savolga javob vaqti</span>
           <select aria-label="Javob vaqti" value={form.timeSeconds} disabled={busy} onChange={(e) => update((f) => ({ ...f, timeSeconds: Number(e.target.value) }))}>
             {QUIZ_TIME_OPTIONS.map((seconds) => <option key={seconds} value={seconds}>{seconds} soniya</option>)}
@@ -310,24 +284,44 @@ export default function QuizEditor({ quiz, bookId, onClose }: { quiz: Quiz | nul
           <button type="button" className="qe-add" disabled={busy} onClick={() => update((f) => ({ ...f, questions: [...f.questions, blank()] }))}><Plus size={16} /> Savol qo‘shish</button>
         )}
 
-        <fieldset className="book-editor-talk qe-sessions" disabled={busy}>
-          <legend><CalendarClock size={16} /> Jonli o‘tkazish vaqtlari</legend>
-          {!quiz && pendingWhens.length === 0 && <p className="book-editor-talk-note">Vaqt qo‘shilmagan. Tanlagan vaqtingiz «Saqlash» bosilganda viktorina bilan birga saqlanadi.</p>}
-          {quiz && sessions.length === 0 && <p className="book-editor-talk-note">Vaqt qo‘shilmagan: viktorina faqat mustaqil rejimda yechiladi.</p>}
-          {pendingWhens.map((when) => (
-            <div key={when} className="qe-session">
-              <span><b>{formatWhen(when)}</b><small>Saqlashda qo‘shiladi</small></span>
-              <button type="button" aria-label="Vaqtni olib tashlash" onClick={() => setPendingWhens((list) => list.filter((x) => x !== when))}><Trash2 size={15} /></button>
+        {current && (
+          <fieldset className="book-editor-talk qe-sessions" disabled={busy}>
+            <legend><CalendarClock size={16} /> Ommaga ochiqlik</legend>
+            <div className="qe-session">
+              <span>
+                <b>{current.isPublic ? "Ommaga ochiq" : "Ommaga yopiq"}</b>
+                <small>
+                  {current.isPublic
+                    ? "Hamma foydalanuvchilar viktorinani ko‘radi."
+                    : current.teamDone
+                      ? "Ommaga ochsangiz, hamma foydalanuvchilar ko‘radi."
+                      : "Avval jamoaviy o‘yin tugallanishi kerak. O‘shangacha viktorina ro‘yxatda ko‘rinmaydi."}
+                </small>
+              </span>
+              <button type="button" className="qe-add" onClick={togglePublic}>{current.isPublic ? "Ommaga yopish" : "Ommaga ochish"}</button>
             </div>
-          ))}
+          </fieldset>
+        )}
+
+        <fieldset className="book-editor-talk qe-sessions" disabled={busy}>
+          <legend><CalendarClock size={16} /> Jamoaviy xonalar</legend>
+          {!current && <p className="book-editor-talk-note">Viktorina saqlangach, uni tahrirlab xona oching. Vaqt kerak emas: ishtirokchilar xona kodi bilan kiradi.</p>}
+          {current && sessions.length === 0 && <p className="book-editor-talk-note">Hali xona ochilmagan.</p>}
           {sessions.map((s) => (
             <div key={s.id} className="qe-session">
-              <span><b>{formatWhen(localInput(new Date(s.startsAt)))}</b><small>{s.participants} ishtirokchi</small></span>
-              <button type="button" className="qe-code" onClick={() => s.code && copyCode(s.code)} aria-label="Kodni nusxalash"><code>{s.code}</code><Copy size={14} /></button>
-              <button type="button" aria-label="Vaqtni o‘chirish" onClick={() => void dropSession(s.id)}><Trash2 size={15} /></button>
+              <span><b>{SESSION_STATE_LABEL[s.state]}</b><small>{s.participants} ishtirokchi</small></span>
+              {s.code && (
+                <button type="button" className="qe-code" onClick={() => copyCode(s.code ?? "")} aria-label="Kodni nusxalash"><code>{s.code}</code><Copy size={14} /></button>
+              )}
+              {s.state !== "ended" && <button type="button" className="qe-add" onClick={() => closeRoom(s.id)}>Xonani yopish</button>}
+              <button type="button" aria-label="Xonani o‘chirish" onClick={() => dropSession(s.id)}><Trash2 size={15} /></button>
             </div>
           ))}
-          <DateTimeField label="Yangi vaqt" value="" onChange={(when) => void addSession(when)} min={localInput(new Date())} placeholder="Yangi vaqt qo‘shish" />
+          {current && (
+            <button type="button" className="qe-add" disabled={roomOpen} onClick={openRoom}>
+              <Plus size={16} /> {roomOpen ? "Avval joriy xonani yoping" : "Yangi xona ochish"}
+            </button>
+          )}
         </fieldset>
 
         {error && <p className="admin-error" role="alert">{error}</p>}

@@ -1,31 +1,39 @@
 /**
- * Jonli viktorina sessiyasini to'xtatish: holat hisobi.
+ * Jamoaviy xona holati va yakka yechish qoidasi (vaqtsiz modeli).
  * Ishga tushirish: `node --experimental-strip-types tests/quiz-session-end.mjs`
  */
 import assert from "node:assert/strict";
-import { quizSessionStatus } from "../shared/contract/quiz.ts";
+import { quizSessionState, quizSoloOpen } from "../shared/contract/quiz.ts";
 
-const start = Date.parse("2026-11-27T10:00:00.000Z");
-const at = (ms) => start + ms;
-const MIN = 60_000;
+const T = "2026-11-27T10:00:00.000Z";
 
-// Oddiy holatlar o'zgarmaydi.
-assert.equal(quizSessionStatus(new Date(start).toISOString(), at(-20 * MIN)), "upcoming");
-assert.equal(quizSessionStatus(new Date(start).toISOString(), at(-5 * MIN)), "open");
-assert.equal(quizSessionStatus(new Date(start).toISOString(), at(200 * MIN)), "closed");
+// Yangi xona: boshlovchi hali o'yinni boshlamagan — kutish holatida.
+assert.equal(quizSessionState({ startedAt: null, endedAt: null, finishedAt: null }), "lobby");
 
-// To'xtatilgan sessiya vaqt oynasi ichida ham darhol yopiq.
-const stopped = new Date(at(5 * MIN)).toISOString();
-assert.equal(quizSessionStatus(new Date(start).toISOString(), at(4 * MIN), stopped), "open", "to'xtatishdan oldin ochiq");
-assert.equal(quizSessionStatus(new Date(start).toISOString(), at(5 * MIN), stopped), "closed", "to'xtatilgan daqiqadan keyin yopiq");
-assert.equal(quizSessionStatus(new Date(start).toISOString(), at(6 * MIN), stopped), "closed");
+// Boshlovchi o'yinni boshlagan — jonli.
+assert.equal(quizSessionState({ startedAt: T, endedAt: null, finishedAt: null }), "live");
 
-// Hali boshlanmagan sessiya to'xtatilsa ham yopiq.
-const future = new Date(start + 60 * MIN).toISOString();
-assert.equal(quizSessionStatus(future, at(0), new Date(at(0)).toISOString()), "closed");
+// O'yin tugadi (natijalar saqlandi), lekin moderator xonani yopmagan: xona yana kutish holatida —
+// keyingi o'yinni boshlash mumkin. Faqat moderator yopishi xonani yopadi.
+assert.equal(quizSessionState({ startedAt: T, endedAt: null, finishedAt: T }), "lobby", "tugagan o'yin xonani yopmaydi");
 
-// endedAt null bo'lsa eski xatti-harakat saqlanadi.
-assert.equal(quizSessionStatus(new Date(start).toISOString(), at(5 * MIN), null), "open");
+// Moderator yopgan xona — har qanday holatda yopiq, hatto o'yin ketayotgan bo'lsa ham.
+assert.equal(quizSessionState({ startedAt: null, endedAt: T, finishedAt: null }), "ended", "kutish xonasi yopilsa");
+assert.equal(quizSessionState({ startedAt: T, endedAt: T, finishedAt: null }), "ended", "jonli xona yopilsa");
+assert.equal(quizSessionState({ startedAt: T, endedAt: T, finishedAt: T }), "ended", "tugagan va yopilgan xona");
 
-console.log("PASS: to'xtatilgan sessiya yopiladi; to'xtatilmagan holat o'zgarmaydi.");
-console.log("\nHAMMASI O'TDI: viktorina sessiyasini to'xtatish.");
+// Vaqt bilan yopilmaydi: hech qanday ochilish/yopilish vaqti yo'q, faqat endedAt.
+assert.equal(quizSessionState({}), "lobby", "maydonlar yo'q bo'lsa kutish");
+
+// Yangi (jamoaviy-birinchi) viktorina: jamoaviy o'yin tugamaguncha yakka yechish yopiq.
+assert.equal(quizSoloOpen({ teamRequired: true, legacySoloOpen: false, teamDone: false }), false, "jamoaviy o'yin yo'q");
+assert.equal(quizSoloOpen({ teamRequired: true, legacySoloOpen: true, teamDone: false }), false, "eski qoida yangi viktorinaga ta'sir qilmaydi");
+assert.equal(quizSoloOpen({ teamRequired: true, legacySoloOpen: false, teamDone: true }), true, "jamoaviy o'yin tugagach ochiladi");
+
+// Eski viktorina (team_required = 0): o'zining eski qoidasi.
+assert.equal(quizSoloOpen({ teamRequired: false, legacySoloOpen: true, teamDone: false }), true, "eski «jamoaviy va yakka» qoidasi");
+assert.equal(quizSoloOpen({ teamRequired: false, legacySoloOpen: false, teamDone: true }), false, "eski viktorinada jamoaviy o'yin yakkani ochmaydi");
+
+console.log("PASS: xona holati (kutish / jonli / yopilgan) faqat moderator harakatlaridan kelib chiqadi.");
+console.log("PASS: yakka yechish qoidasi: yangi viktorina jamoaviydan keyin, eski viktorina o'z qoidasi bilan.");
+console.log("\nHAMMASI O'TDI: jamoaviy xona holati va yakka yechish qoidasi.");

@@ -9,7 +9,7 @@ import { and, eq, sql } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
 import { badRequest, notFound } from "@/server/http/errors";
-import { QUIZ_SESSION_OPENS_BEFORE_MIN, placeBonus, quizSessionStatus } from "@/shared/contract";
+import { placeBonus, quizSessionState } from "@/shared/contract";
 import { QuizGame, type Clock, type GameHooks, type GameQuestion, type GameResult } from "./quiz-game-engine";
 import { refreshUserActivity } from "./library";
 import { getQuiz } from "./quizzes";
@@ -54,7 +54,7 @@ const newId = (prefix: string) =>
 /** Server tomonida savol va to'g'ri javoblar (mijozga yuborilmaydi). */
 export async function loadQuestions(db: Database, quizId: string): Promise<{ title: string; timeSeconds: number; questions: GameQuestion[] }> {
   // Savollar serverning o'zida ishlatiladi: har doim to'liq ro'yxat (foydalanuvchiga yopiqligidan qat'i nazar).
-  const quiz = await getQuiz(db, quizId, true);
+  const quiz = await getQuiz(db, quizId);
   return { title: quiz.title, timeSeconds: quiz.timeSeconds, questions: quiz.questions.map((q) => ({ prompt: q.prompt, choices: q.choices, answer: q.answer })) };
 }
 
@@ -94,23 +94,22 @@ export async function flushActiveGames(): Promise<void> {
 }
 
 /**
- * Viktorina vaqti uchun xonani qaytaradi (yo'q bo'lsa ochadi). Kirish ochilmagan yoki yopilgan vaqtga
- * yangi xona ochilmaydi; allaqachon boshlangan o'yinga esa vaqt oynasi yopilgandan keyin ham kirish mumkin.
- * `hooks` faqat xona yangi ochilganda ishlatiladi.
+ * Xona uchun o'yin holatini qaytaradi (yo'q bo'lsa ochadi). Moderator yopgan (`ended`) xonaga kirish yo'q;
+ * kutish va jonli xonalar ochiq. `hooks` faqat xona yangi ochilganda ishlatiladi.
  */
 export async function openGame(db: Database, sessionId: string, hooks: Omit<GameHooks, "onResults">, clock?: Clock): Promise<QuizGame> {
   sweep();
+  // Yopilish xotiradagi o'yinga ham tegishli: moderator yopgan xonaga yangi ulanish, o'yin xotirada turgan bo'lsa ham, rad etiladi.
+  // Holat har doim bazadan o'qiladi (keshdagi o'yin eski holatni ko'rsatmasligi uchun).
+  const session = await db.query.quizSessions.findFirst({ where: eq(quizSessions.id, sessionId) });
+  if (!session) throw notFound("Viktorina vaqti topilmadi.");
+  if (quizSessionState(session) === "ended") throw badRequest("Bu xona yopilgan.");
   const existing = games.get(sessionId);
   if (existing) return existing;
   const pending = opening.get(sessionId);
   if (pending) return pending;
 
   const promise = (async () => {
-    const session = await db.query.quizSessions.findFirst({ where: eq(quizSessions.id, sessionId) });
-    if (!session) throw notFound("Viktorina vaqti topilmadi.");
-    const status = quizSessionStatus(session.startsAt, Date.now(), session.endedAt);
-    if (status === "upcoming") throw badRequest(`Hali boshlanmadi. Kirish ${QUIZ_SESSION_OPENS_BEFORE_MIN} daqiqa oldin ochiladi.`);
-    if (status === "closed") throw badRequest("Bu viktorinaning vaqti o'tib ketgan.");
     const quiz = await loadQuestions(db, session.quizId);
     const game = new QuizGame(
       { sessionId, quizId: session.quizId, title: quiz.title, code: session.code, total: quiz.questions.length },

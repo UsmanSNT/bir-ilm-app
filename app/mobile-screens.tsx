@@ -27,8 +27,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { wisdom, type Quiz } from "./quiz-data";
-import { joinQuizByCode, saveQuizResult, useQuizzes } from "@/lib/api/quiz-client";
-import { QUIZ_SESSION_OPENS_BEFORE_MIN, isQuizSessionLive, quizSessionStatus, type Quiz as ServerQuiz, type QuizSession } from "@/shared/contract";
+import { joinQuizByCode, saveQuizResult, useQuiz, useQuizzes } from "@/lib/api/quiz-client";
+import type { Quiz as ServerQuiz } from "@/shared/contract";
 import QuizEditor from "./quiz-editor";
 import {
   QuizAddButton,
@@ -73,13 +73,36 @@ type Save = {
 
 type Screen = "home" | "news" | "quizzes" | "play" | "live";
 
-/** "Bugun, 20:00" / "Ertaga, 20:00" / "12-okt, 20:00" (24 soatlik). */
-function whenText(iso: string): string {
-  const d = new Date(iso);
-  const hm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
-  const day = Math.round((new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() - new Date(new Date().getFullYear(), new Date().getMonth(), new Date().getDate()).getTime()) / 86_400_000);
-  const MONTHS = ["yan", "fev", "mar", "apr", "may", "iyun", "iyul", "avg", "sen", "okt", "noy", "dek"];
-  return `${day === 0 ? "Bugun" : day === 1 ? "Ertaga" : `${d.getDate()}-${MONTHS[d.getMonth()]}`}, ${hm}`;
+/** Serverdagi viktorina — ekran modeli: muqova va muallif bog'langan kitobdan olinadi. */
+function clientQuiz(q: ServerQuiz, books: ReadonlyArray<Pick<Book, "id" | "author" | "coverUrl" | "color">>): Quiz {
+  const linked = q.bookId ? books.find((b) => b.id === q.bookId) : null;
+  return {
+    id: q.id,
+    title: q.title,
+    author: linked?.author ?? "",
+    minutes: q.minutes,
+    tone: "cream",
+    image: q.image ?? linked?.coverUrl ?? null,
+    color: linked?.color,
+    timeSeconds: q.timeSeconds,
+    sessions: q.sessions.map((session) => ({
+      id: session.id,
+      startsAt: session.startsAt,
+      state: session.state,
+      endedAt: session.endedAt,
+      startedAt: session.startedAt,
+      finishedAt: session.finishedAt,
+      code: session.code,
+      participants: session.participants,
+    })),
+    canManage: q.canManage,
+    isPublic: q.isPublic,
+    teamDone: q.teamDone,
+    soloOpen: q.soloOpen,
+    soloPossible: q.soloPossible,
+    questionCount: q.questionCount,
+    questions: q.questions.map((qq) => ({ prompt: qq.prompt, choices: qq.choices.map((text, i) => ({ id: String(i), text })), answer: String(qq.answer) })),
+  };
 }
 
 // v2: ball tizimi o'zgardi (tezlikka qarab 500–1000), eski ballar yangisi bilan solishtirilmasin.
@@ -252,9 +275,10 @@ export default function MobileScreens({
   const [loginOpen, setLoginOpen] = useState(false);
   const [sharing, setSharing] = useState<Quiz | null>(null);
   const [pendingQuizId, setPendingQuizId] = useState<string | null>(quizIdFromLink);
-  const [active, setActive] = useState<Quiz | null>(null);
+  // Ochilgan viktorina id'si: ma'lumot serverdan id bo'yicha olinadi (ro'yxatda bo'lmagan yopiq viktorina ham havola orqali ochiladi).
+  const [activeId, setActiveId] = useState<string | null>(null);
   // Jonli xona: boshlovchi boshqaradigan o'yin (Kahoot uslubida).
-  const [room, setRoom] = useState<{ quiz: Quiz; sessionId: string } | null>(null);
+  const [room, setRoom] = useState<{ quizId: string; sessionId: string } | null>(null);
   const [joining, setJoining] = useState(false);
   const announcements = useAnnouncements();
   const unread = useUnreadCount(announcements);
@@ -266,10 +290,11 @@ export default function MobileScreens({
   const featured = catalog.active;
   const viewer = useViewer();
   const editor = canModerate(viewer?.role);
-  const [activeSession, setActiveSession] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ book: Book | null } | null>(null);
   const [quizEditing, setQuizEditing] = useState<{ quiz: ServerQuiz | null } | null>(null);
   const serverQuizzes = useQuizzes();
+  const activeServer = useQuiz(activeId);
+  const roomServer = useQuiz(room?.quizId ?? null);
 
   async function chooseWeekBook(id: string) {
     if (!id) return;
@@ -320,40 +345,18 @@ export default function MobileScreens({
   const todayWisdom = wisdomData.value.today ?? { id: "", text: fallbackQuote, author: "Bir Ilm", featuredOn: null, createdAt: "" };
   const [wisdomOpen, setWisdomOpen] = useWisdomPrompt(!wisdomData.loading && Boolean(wisdomData.value.today), screen === "home");
   const [wisdomEditing, setWisdomEditing] = useState(false);
-  // Viktorinalar serverdan: admin/moderator qo'shadi va tahrirlaydi, har biri kitobga bog'lanishi mumkin.
-  const quizzes = useMemo<Quiz[]>(() => serverQuizzes.items.map((q) => {
-    const linked = q.bookId ? catalog.items.find((b) => b.id === q.bookId) : null;
-    return {
-      id: q.id,
-      title: q.title,
-      author: linked?.author ?? "",
-      minutes: q.minutes,
-      tone: "cream",
-      image: q.image ?? linked?.coverUrl ?? null,
-      color: linked?.color,
-      playMode: q.playMode,
-      timeSeconds: q.timeSeconds,
-      sessions: q.sessions.map((session) => ({ id: session.id, startsAt: session.startsAt, endedAt: session.endedAt, startedAt: session.startedAt, finishedAt: session.finishedAt, code: session.code, participants: session.participants })),
-      canManage: q.canManage,
-      questionCount: q.questionCount,
-      soloOpen: q.soloOpen,
-      soloOpensAt: q.soloOpensAt,
-      questions: q.questions.map((qq) => ({ prompt: qq.prompt, choices: qq.choices.map((text, i) => ({ id: String(i), text })), answer: String(qq.answer) })),
-    };
-  }), [serverQuizzes.items, catalog.items]);
+  // Viktorinalar serverdan: ro'yxatda ommaga ochiqlari (va boshqaruvchiga o'zinikilari); har biri kitobga bog'lanishi mumkin.
+  const quizzes = useMemo<Quiz[]>(() => serverQuizzes.items.map((q) => clientQuiz(q, catalog.items)), [serverQuizzes.items, catalog.items]);
+  // Ochilgan viktorina (id bo'yicha server javobi): ro'yxatda bo'lmagan yopiq viktorina ham shu yerdan olinadi.
+  const active = useMemo<Quiz | null>(() => (activeServer.quiz ? clientQuiz(activeServer.quiz, catalog.items) : null), [activeServer.quiz, catalog.items]);
   // Hamma viktorinalar ro'yxatda: sahifasida jamoaviy (xona) va — «Jamoaviy va yakka» bo'lsa — mustaqil boshlash.
   const visibleQuizzes = showQuizzes ? quizzes : quizzes.slice(0, 2);
-  // Eng yaqin (yoki hozir ochiq) jonli viktorina vaqti.
+  // Eng muhim ochiq xona: jonli o'yin avval, so'ng kutish xonasi (faqat ro'yxatdagi — ommaga ochiq — viktorinalar).
   const nextLive = useMemo(() => {
-    const rows = serverQuizzes.items.flatMap((q) => q.sessions.map((session) => ({ q, session, status: quizSessionStatus(session.startsAt, now, session.endedAt) })))
-      // Tugagan o'yin (finishedAt) ham hisobga olinmaydi — u endi «ochiq» emas.
-      .filter((r) => r.status !== "closed" && !r.session.finishedAt)
-      .sort((a, b) => a.session.startsAt.localeCompare(b.session.startsAt));
-    const row = rows[0];
-    const quiz = row ? quizzes.find((x) => x.id === row.q.id) : null;
-    // «Jonli» — faqat boshlovchi o'yinni boshlagan payt; vaqti kelgan, lekin boshlanmagani — «kirish ochiq».
-    return row && quiz ? { quiz, session: row.session as QuizSession, status: row.status, live: isQuizSessionLive(row.session, now) } : null;
-  }, [serverQuizzes.items, quizzes, now]);
+    const rows = serverQuizzes.items.flatMap((q) => q.sessions.filter((s) => s.state !== "ended").map((session) => ({ q, session })));
+    const row = rows.find((r) => r.session.state === "live") ?? rows[0] ?? null;
+    return row ? { state: row.session.state === "live" ? ("live" as const) : ("lobby" as const) } : null;
+  }, [serverQuizzes.items]);
 
   // Sahifa boshidagi qisqa statistika: shu qurilmada yechilgan viktorinalar va eng yaxshi ball.
   const quizStats = useMemo(() => {
@@ -379,29 +382,25 @@ export default function MobileScreens({
 
   function goHome() {
     setScreen("home");
-    setActive(null);
+    setActiveId(null);
     window.scrollTo({ top: 0 });
   }
 
-  /** Mustaqil rejim (yoki jonli vaqt oynasida, lekin boshlovchisiz — `sessionId` bilan). */
-  function startQuiz(quiz: Quiz, sessionId: string | null = null) {
-    // Yakka o'yin uchun hisobga kirish shart; kirmagan bo'lsa — kirish oynasi, kirgandan keyin shu viktorina.
-    if (sessionId === null && !viewer?.signedIn) {
-      setPendingQuizId(quiz.id);
+  /** Mustaqil yechish: hisobga kirish shart (natija hisobga yoziladi). Kirmagan bo'lsa — kirish, so'ng shu viktorina. */
+  function startQuiz(quizId: string) {
+    if (!viewer?.signedIn) {
+      setPendingQuizId(quizId);
       setLoginOpen(true);
       return;
     }
-    setActive(quiz);
-    setActiveSession(sessionId);
+    setActiveId(quizId);
     setScreen("play");
     window.scrollTo({ top: 0 });
   }
 
-  // Kirish tugagach yoki havola orqali kelganda kutilayotgan viktorina ochiladi.
+  // Kirish tugagach yoki havola orqali kelganda kutilayotgan viktorina ochiladi (ro'yxatda bo'lmasa ham: id bo'yicha).
   useEffect(() => {
     if (!pendingQuizId || viewer === null) return;
-    const quiz = quizzes.find((q) => q.id === pendingQuizId);
-    if (!quiz) return;
     // Holat yangilanishi effect'dan keyin, navbatda bajariladi (effect ichida darhol setState yo'q).
     queueMicrotask(() => {
       if (!viewer.signedIn) {
@@ -410,26 +409,24 @@ export default function MobileScreens({
       }
       setPendingQuizId(null);
       window.history.replaceState(null, "", window.location.pathname);
-      startQuiz(quiz);
+      setActiveId(pendingQuizId);
+      setScreen("play");
+      window.scrollTo({ top: 0 });
     });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pendingQuizId, quizzes, viewer]);
+  }, [pendingQuizId, viewer]);
 
-  /** Jonli xona: boshlovchi boshqaradi, hamma bir vaqtda javob beradi. */
-  function openRoom(quiz: Quiz, sessionId: string) {
-    setRoom({ quiz, sessionId });
+  /** Jamoaviy xona: boshlovchi boshqaradi, hamma bir vaqtda javob beradi. */
+  function openRoom(quizId: string, sessionId: string) {
+    setRoom({ quizId, sessionId });
     setScreen("live");
     window.scrollTo({ top: 0 });
   }
 
   function finishSolo(result: SoloResult) {
     if (!active) return;
-    // Kirgan foydalanuvchining natijasi serverga ham yoziladi (jonli viktorinada ishtirokchilar soni shundan).
-    // Natija serverga yoziladi: vaqt oynasida (sessionId bor) jamoaviy, aks holda yakka. Xato bo'lsa xabar beriladi.
-    if (!viewer?.signedIn) {
-      if (activeSession) toast("Natija saqlanishi uchun hisobingizga kiring.");
-    } else {
-      void saveQuizResult({ quizId: active.id, sessionId: activeSession, correct: result.correct, total: result.total, score: result.score })
+    // Yakka natija hisobga yoziladi (jamoaviy natija serverda jonli xona orqali saqlanadi). Xato bo'lsa xabar beriladi.
+    if (viewer?.signedIn) {
+      void saveQuizResult({ quizId: active.id, correct: result.correct, total: result.total, score: result.score })
         .then(notifyQuizResultSaved)
         .catch((error: unknown) => toast.error(error instanceof Error ? error.message : "Natija saqlanmadi. Qayta urinib ko‘ring."));
     }
@@ -447,12 +444,8 @@ export default function MobileScreens({
     setJoining(true);
     try {
       const joined = await joinQuizByCode(value);
-      const found = quizzes.find((q) => q.id === joined.quizId);
-      if (!found) return void toast.error("Viktorina topilmadi");
-      if (joined.status === "upcoming") return void toast.error(`Hali boshlanmadi: ${whenText(joined.startsAt)}. Kirish ${QUIZ_SESSION_OPENS_BEFORE_MIN} daqiqa oldin ochiladi.`);
-      if (joined.status === "closed") return void toast.error("Bu viktorinaning vaqti o‘tib ketgan");
       setCode("");
-      openRoom(found, joined.sessionId);
+      openRoom(joined.quizId, joined.sessionId);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Bunday xona topilmadi");
     } finally {
@@ -477,7 +470,7 @@ export default function MobileScreens({
     { id: "news", label: "E’lonlar", icon: Megaphone, tone: "anor", badge: unread > 0 ? "yangi" : undefined, seen: unread === 0, onClick: () => { setScreen("news"); window.scrollTo({ top: 0 }); } },
     { id: "week", label: "Hafta kitobi", icon: BookOpen, tone: "lojuvard", onClick: () => (featured ? onOpenBook(featured) : document.querySelector(".m-week")?.scrollIntoView({ behavior: "smooth", block: "start" })) },
     { id: "talk", label: "Suhbat", icon: Mic, tone: "firuza", badge: talk?.status === "live" ? "jonli" : undefined, onClick: onOpenTalks },
-    { id: "quiz", label: "Viktorina", icon: Trophy, tone: "tilla", badge: nextLive?.live ? "jonli" : nextLive?.status === "open" ? "ochiq" : undefined, onClick: openQuizzes },
+    { id: "quiz", label: "Viktorina", icon: Trophy, tone: "tilla", badge: nextLive?.state === "live" ? "jonli" : nextLive ? "ochiq" : undefined, onClick: openQuizzes },
     { id: "wisdom", label: "Kun hikmati", icon: Quote, tone: "siyoh", onClick: () => setWisdomOpen(true) },
   ];
 
@@ -663,7 +656,7 @@ export default function MobileScreens({
           <div className="m-shortcuts">
             <QuizEntry
               count={serverQuizzes.loading ? null : quizzes.length}
-              live={nextLive ? { state: nextLive.live ? "live" : nextLive.status === "open" ? "open" : "soon", when: whenText(nextLive.session.startsAt) } : null}
+              live={nextLive ? { state: nextLive.state === "live" ? "live" : "open" } : null}
               onOpen={openQuizzes}
             />
           </div>
@@ -739,7 +732,7 @@ export default function MobileScreens({
                 questions={quiz.questionCount ?? quiz.questions.length}
                 minutes={quiz.minutes}
                 best={save.scores[quiz.id] ?? null}
-                onStart={() => startQuiz(quiz)}
+                onStart={() => startQuiz(quiz.id)}
                 onEdit={quiz.canManage ? () => setQuizEditing({ quiz: serverQuizzes.items.find((x) => x.id === quiz.id) ?? null }) : undefined}
                 onShare={() => setSharing(quiz)}
               />
@@ -752,32 +745,38 @@ export default function MobileScreens({
 
       {screen === "play" && active && (
         <div className="m-screen m-solid-head qz-play-screen">
-          <Subhead title={active.title} onBack={() => { setScreen("quizzes"); setActive(null); }} />
+          <Subhead title={active.title} onBack={() => { setScreen("quizzes"); setActiveId(null); }} />
           <QuizPlay
             key={active.id}
-            quiz={quizzes.find((q) => q.id === active.id) ?? active}
+            quiz={active}
             staff={active.canManage === true}
-            onJoinLive={(sessionId) => openRoom(quizzes.find((q) => q.id === active.id) ?? active, sessionId)}
+            onJoinLive={(sessionId) => openRoom(active.id, sessionId)}
             onShare={() => setSharing(active)}
-            onEdit={active.canManage ? () => { setQuizEditing({ quiz: serverQuizzes.items.find((x) => x.id === active.id) ?? null }); setScreen("quizzes"); setActive(null); } : undefined}
+            onEdit={active.canManage ? () => { setQuizEditing({ quiz: activeServer.quiz }); setScreen("quizzes"); setActiveId(null); } : undefined}
             cover={<BookCover title={active.title} author={active.author} tone={active.tone} image={active.image} color={active.color} />}
             best={save.scores[active.id] ?? null}
-            live={activeSession != null}
             onFinish={finishSolo}
-            onBack={() => { setScreen("quizzes"); setActive(null); }}
+            onBack={() => { setScreen("quizzes"); setActiveId(null); }}
           />
+        </div>
+      )}
+
+      {screen === "play" && !active && activeServer.error && (
+        <div className="m-screen m-solid-head qz-play-screen">
+          <Subhead title="Viktorina" onBack={() => { setScreen("quizzes"); setActiveId(null); }} />
+          <QuizEmpty icon={<BookOpen size={18} />} title="Viktorina ochilmadi" text={activeServer.error} />
         </div>
       )}
 
       {screen === "live" && room && (
         <div className="m-screen m-solid-head qz-play-screen">
-          <Subhead title={room.quiz.title} onBack={() => { setScreen("quizzes"); setRoom(null); }} />
+          <Subhead title={roomServer.quiz?.title ?? ""} onBack={() => { setScreen("quizzes"); setRoom(null); }} />
           <QuizLive
             sessionId={room.sessionId}
-            quizId={room.quiz.id}
+            quizId={room.quizId}
             onBack={() => { setScreen("quizzes"); setRoom(null); }}
-            // Kutish xonasidan yakka yechishga faqat yakka ochiq bo'lsa o'tiladi (shaffoflik).
-            onSolo={room.quiz.soloOpen ? () => { const { quiz } = room; setRoom(null); startQuiz(quiz); } : undefined}
+            // Kutish xonasidan yakka yechishga faqat viktorina ommaga ochiq va yakka ochiq bo'lsa o'tiladi (shaffoflik).
+            onSolo={roomServer.quiz?.soloOpen && roomServer.quiz.isPublic ? () => { setRoom(null); startQuiz(room.quizId); } : undefined}
           />
         </div>
       )}

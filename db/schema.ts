@@ -643,8 +643,12 @@ export const quizzes = sqliteTable("quizzes", {
   timeSeconds: integer("time_seconds").notNull().default(20),
   /** `group` — faqat jamoaviy (xona kodi); `group_solo` — jamoaviy va yakka (havola). */
   playMode: text("play_mode", { enum: ["group", "group_solo"] }).notNull().default("group"),
-  /** Yakka yechish ochiladigan vaqt (ISO); null — jamoaviy o'yin o'tgach. */
+  /** Yakka yechish ochiladigan vaqt (ISO) — eski tur uchun; yangi viktorinalarda ishlatilmaydi. */
   soloOpensAt: text("solo_opens_at"),
+  /** Ommaga ochiqmi. Yaratuvchi «Hammaga ochish» qilmaguncha oddiy foydalanuvchiga ko'rinmaydi. */
+  isPublic: integer("is_public", { mode: "boolean" }).notNull().default(false),
+  /** Yangi tartib: avval jamoaviy o'yin o'tkaziladi, yakka yechish undan keyin ochiladi. Eski viktorinalarda 0. */
+  teamRequired: integer("team_required", { mode: "boolean" }).notNull().default(true),
   createdBy: text("created_by").notNull(),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),

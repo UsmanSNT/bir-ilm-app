@@ -63,8 +63,6 @@ export const QUIZ_IMAGE_PATTERN = /^\/media\/quiz\/[a-z0-9]{16,32}\.(jpg|png|web
 
 /** Javob vaqti tanlovi (soniya). */
 export const QUIZ_TIME_OPTIONS = [5, 10, 20, 30, 40, 50, 60] as const;
-export const QUIZ_PLAY_MODES = ["group", "group_solo"] as const;
-export type QuizPlayMode = (typeof QUIZ_PLAY_MODES)[number];
 
 export const quizInputSchema = z.object({
   title: z.string().trim().min(1, "Viktorina nomini yozing.").max(QUIZ_LIMITS.title),
@@ -74,24 +72,31 @@ export const quizInputSchema = z.object({
   image: z.string().regex(QUIZ_IMAGE_PATTERN, "Rasm noto‘g‘ri.").nullable().default(null),
   /** Har bir savolga javob vaqti (soniya): 5…60, faqat shu qiymatlardan biri. */
   timeSeconds: z.number().int().refine((v) => (QUIZ_TIME_OPTIONS as readonly number[]).includes(v), "Vaqtni ro‘yxatdan tanlang.").default(20),
-  /** Kim o'ynaydi: faqat jamoaviy, yoki jamoaviy va yakka. */
-  playMode: z.enum(QUIZ_PLAY_MODES).default("group"),
-  /**
-   * Yakka yechish ochiladigan vaqt (ixtiyoriy, faqat «Jamoaviy va yakka»). Bo'sh bo'lsa — jamoaviy o'yin
-   * o'tgach ochiladi. Shaffoflik uchun: jamoaviy bellashuvdan oldin javoblar tarqalmasin.
-   */
-  soloOpensAt: z.string().datetime({ message: "Sana va vaqtni tanlang." }).nullable().default(null),
   questions: z.array(quizQuestionSchema).min(1, "Kamida bitta savol kerak.").max(QUIZ_LIMITS.maxQuestions, `${QUIZ_LIMITS.maxQuestions} tadan ko'p savol bo'lmasin.`),
 });
 export type QuizInput = z.infer<typeof quizInputSchema>;
 export type QuizQuestionInput = z.infer<typeof quizQuestionSchema>;
 
-/** Jonli viktorina: kirish boshlanishidan necha daqiqa oldin ochiladi va qancha vaqt ochiq qoladi. */
-export const QUIZ_SESSION_OPENS_BEFORE_MIN = 10;
-export const QUIZ_SESSION_OPEN_FOR_MIN = 180;
+/**
+ * Jamoaviy xona holati:
+ *  - `lobby` — xona ochiq, o'yin boshlanmagan yoki oldingi o'yin tugagan (keyingisini boshlash mumkin);
+ *  - `live` — boshlovchi o'yinni boshlagan va u hali tugamagan;
+ *  - `ended` — moderator xonani yopgan. Faqat shu holat kirishni yopadi.
+ * Holat faqat boshlovchi harakatlaridan kelib chiqadi — vaqtdan emas.
+ */
+export const QUIZ_SESSION_STATES = ["lobby", "live", "ended"] as const;
+export type QuizSessionState = (typeof QUIZ_SESSION_STATES)[number];
 
-export const quizSessionInputSchema = z.object({ startsAt: z.string().datetime({ message: "Sana va vaqtni tanlang." }) });
-export type QuizSessionInput = z.infer<typeof quizSessionInputSchema>;
+export function quizSessionState(session: { startedAt?: string | null; endedAt?: string | null; finishedAt?: string | null }): QuizSessionState {
+  if (session.endedAt) return "ended";
+  if (session.startedAt && !session.finishedAt) return "live";
+  return "lobby";
+}
+
+/** Viktorinani ommaga ochish yoki yopish (faqat yaratuvchi). */
+export const quizPublishSchema = z.object({ public: z.boolean() });
+export type QuizPublishInput = z.infer<typeof quizPublishSchema>;
+
 
 export const joinQuizSchema = z.object({ code: z.string().trim().regex(/^\d{6}$/, "Xona kodi 6 ta raqamdan iborat.") });
 export type JoinQuizInput = z.infer<typeof joinQuizSchema>;
@@ -110,7 +115,10 @@ export type QuizResultInput = z.infer<typeof quizResultSchema>;
 export type QuizSession = {
   id: string;
   quizId: string;
+  /** Xona ochilgan vaqt (ma'lumot uchun). */
   startsAt: string;
+  /** Holat: kutish, jonli yoki yopilgan. */
+  state: QuizSessionState;
   /** Admin to'xtatgan vaqt; bo'lmasa `null`. */
   endedAt: string | null;
   /** Boshlovchi o'yinni boshlagan vaqt; boshlanmagan bo'lsa `null`. */
@@ -123,15 +131,10 @@ export type QuizSession = {
 
 /**
  * «Jonli» — faqat boshlovchi o'yinni boshlagan va u hali tugamagan payt.
- * Vaqti kelgan, lekin boshlanmagan sessiya jonli emas (kirish ochiq — kutish xonasi).
- * Kirish oynasi yopilgan bo'lsa (masalan, server o'yin o'rtasida qayta ishga tushgan) ham jonli emas.
+ * Boshlanmagan xona kutish holatida (kirish mumkin, lekin o'yin yo'q).
  */
-export function isQuizSessionLive(
-  session: { startsAt: string; endedAt?: string | null; startedAt?: string | null; finishedAt?: string | null },
-  now = Date.now(),
-): boolean {
-  if (!session.startedAt || session.finishedAt) return false;
-  return quizSessionStatus(session.startsAt, now, session.endedAt ?? null) === "open";
+export function isQuizSessionLive(session: { startedAt?: string | null; endedAt?: string | null; finishedAt?: string | null }): boolean {
+  return quizSessionState(session) === "live";
 }
 
 /** Umumiy reyting: har bir foydalanuvchining har bir viktorinadagi BIRINCHI natijasi yig'indisi (jamoaviy va yakka alohida). */
@@ -157,19 +160,7 @@ export type QuizRankRow = { rank: number; userId: string; name: string; score: n
 export type QuizSessionResults = { sessionId: string; run: number; startsAt: string; participants: number; rows: QuizRankRow[] };
 export type QuizResultsHistory = { sessions: QuizSessionResults[]; solo: QuizRankRow[] };
 
-export type QuizJoin = { quizId: string; sessionId: string; startsAt: string; status: "upcoming" | "open" | "closed" };
-
-/**
- * Holat: kirish ochilishidan oldin / ochiq / tugagan. Admin to'xtatgan (`endedAt`) sessiya darhol yopiq;
- * to'xtatilgandan keyin vaqt oynasi qayta ochilmaydi (qayta boshlash `endedAt` ni tozalaydi).
- */
-export function quizSessionStatus(startsAt: string, now = Date.now(), endedAt: string | null = null): QuizJoin["status"] {
-  if (endedAt && now >= Date.parse(endedAt)) return "closed";
-  const start = Date.parse(startsAt);
-  if (now < start - QUIZ_SESSION_OPENS_BEFORE_MIN * 60_000) return "upcoming";
-  if (now > start + QUIZ_SESSION_OPEN_FOR_MIN * 60_000) return "closed";
-  return "open";
-}
+export type QuizJoin = { quizId: string; sessionId: string; startsAt: string; status: QuizSessionState };
 
 export type Quiz = {
   id: string;
@@ -178,8 +169,6 @@ export type Quiz = {
   image: string | null;
   /** Har bir savolga javob vaqti (soniya). */
   timeSeconds: number;
-  /** Kim o'ynaydi. */
-  playMode: QuizPlayMode;
   /** Taxminiy vaqt (daqiqa): savol soniga qarab. */
   minutes: number;
   /** Savollar soni (savollar yopiq bo'lsa ham ma'lum). */
@@ -189,10 +178,14 @@ export type Quiz = {
    * (jonli o'yin savollarni serverdan oladi); admin/moderatorga har doim to'liq.
    */
   questions: QuizQuestionInput[];
-  /** Admin belgilagan yakka yechish vaqti; `null` — jamoaviy o'yindan keyin. */
-  soloOpensAt: string | null;
+  /** Ommaga ochiqmi (yaratuvchi belgilagan). Yopiq viktorina faqat yaratuvchi/admin uchun ko'rinadi. */
+  isPublic: boolean;
+  /** Kamida bitta jamoaviy o'yin tugaganmi (natijalar saqlangan). */
+  teamDone: boolean;
   /** Hozir yakka (mustaqil) yechish mumkinmi. */
   soloOpen: boolean;
+  /** Yakka yechish bu viktorinada umuman mumkinmi (jamoaviy-birinchi yoki eski «jamoaviy va yakka» turi). */
+  soloPossible: boolean;
   /** Jonli o'tkazish vaqtlari (boshlanish bo'yicha tartiblangan). */
   sessions: QuizSession[];
   /** Joriy foydalanuvchi shu viktorinani boshqara oladimi (admin — hammasi; moderator — o'zinikini). Ro'yxatda qo'yiladi. */
@@ -204,20 +197,11 @@ export const quizMinutes = (questionCount: number) => Math.max(1, Math.round(que
 
 
 /**
- * Yakka yechish ochiqmi. Faqat «Jamoaviy va yakka» viktorinada; ochiladi, agar:
- *  - jamoaviy o'yin bo'lib o'tgan bo'lsa (tugagan, to'xtatilgan yoki kirish oynasi yopilgan), yoki
- *  - admin belgilagan vaqt kelgan bo'lsa, yoki
- *  - jonli vaqt ham, sana ham belgilanmagan bo'lsa (sof yakka viktorina).
+ * Yakka yechish ochiqmi. Yangi viktorinada — faqat kamida bitta jamoaviy o'yin tugagach (javoblar oldindan
+ * tarqalmasin). Eski viktorinalar (team_required = 0) o'zining eski qoidasi bilan ishlaydi.
  */
-export function quizSoloOpen(
-  quiz: { playMode: QuizPlayMode; soloOpensAt: string | null; sessions: Array<{ startsAt: string; endedAt?: string | null; finishedAt?: string | null }> },
-  now = Date.now(),
-): boolean {
-  if (quiz.playMode !== "group_solo") return false;
-  const teamDone = quiz.sessions.some((s) => Boolean(s.finishedAt) || quizSessionStatus(s.startsAt, now, s.endedAt ?? null) === "closed");
-  if (teamDone) return true;
-  if (quiz.soloOpensAt) return now >= Date.parse(quiz.soloOpensAt);
-  return quiz.sessions.length === 0;
+export function quizSoloOpen(quiz: { teamRequired: boolean; legacySoloOpen: boolean; teamDone: boolean }): boolean {
+  return quiz.teamRequired ? quiz.teamDone : quiz.legacySoloOpen;
 }
 
 /**
@@ -226,8 +210,6 @@ export function quizSoloOpen(
  */
 export const QUIZ_PLACE_BONUS = { 1: 1000, 2: 600, 3: 300 } as const;
 
-/** Vaqt oynasida (boshlovchisiz) yuborilgan jamoaviy natijalarning o'tkazish raqami. Jonli xona o'tkazishlari 1 dan boshlanadi. */
-export const QUIZ_WINDOW_RUN = 0;
 
 /** `rank` — jamoaviy o'yindagi o'rin (1 dan boshlab). 1–3 dan tashqarisi — bonus yo'q. */
 export function placeBonus(rank: number): number {
