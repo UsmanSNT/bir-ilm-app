@@ -16,6 +16,7 @@ import "./profile-screens.css";
 import "./community/community.css";
 import "./talks.css";
 import "./store.css";
+import "./store-d.css";
 import "./naqsh.css";
 import "./quiz.css";
 import "./quiz-game.css";

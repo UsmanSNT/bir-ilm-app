@@ -1,32 +1,53 @@
 /** Book Store uchun REST yordamchilari va hook'lar (web va mobil ilova uchun bir xil). */
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
+  priceOf,
   STORE_LIMITS,
+  type AddressInput,
+  type AddressPatch,
+  type AdminInbox,
+  type AdminInboxFilter,
+  type AdminStoreChat,
   type CartLine,
+  type ConversationPatch,
+  type DashboardPeriod,
+  type MyReview,
   type OrderStatus,
   type PlaceOrderInput,
+  type QuickReply,
+  type QuickReplyInput,
+  type ReceiptDecision,
   type ReviewInput,
   type ReviewSummary,
-  type AdminStoreChat,
+  type StaffInput,
+  type StoreAddress,
   type StoreAiInput,
+  type StoreAttention,
   type StoreBook,
   type StoreChat,
+  type StoreDashboard,
   type StoreInbox,
-  type MyReview,
-  type StoreProfile,
+  type StoreMe,
   type StoreMessage,
-  type StoreThread,
   type StoreOrder,
+  type StoreProfile,
+  type StoreProfileInput,
+  type StorePublicSettings,
+  type StoreSettings,
+  type StoreStaffCandidate,
+  type StoreStaffMember,
+  type WishlistItem,
 } from "@/shared/contract";
 import { API_PREFIX, absoluteUrl } from "./config";
+import { useStoreRefresh, type StoreChange } from "./store-live";
 
-type Envelope<T> = { data?: T; error?: { code?: string; message?: string } };
+type Envelope<T> = { data?: T; error?: { code?: string; message?: string; fields?: Record<string, string[]> } };
 
 /** Server xatosi: `status` 401 bo'lsa — kirish kerak. */
 export class StoreError extends Error {
-  constructor(message: string, readonly status: number) {
+  constructor(message: string, readonly status: number, readonly fields: Record<string, string[]> = {}) {
     super(message);
     this.name = "StoreError";
   }
@@ -45,14 +66,24 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
     throw new StoreError("Internet aloqasini tekshiring.", 0);
   }
   const body = (await res.json().catch(() => ({}))) as Envelope<T>;
-  if (!res.ok || body.data === undefined) throw new StoreError(body.error?.message ?? "So'rov bajarilmadi.", res.status);
+  if (!res.ok || body.data === undefined) {
+    const fields = body.error?.fields ?? {};
+    // Maydon xatosi bo'lsa — birinchisini ko'rsatamiz (masalan, «omborda 2 ta qoldi»).
+    const detail = Object.values(fields).flat()[0];
+    throw new StoreError(detail ?? body.error?.message ?? "So'rov bajarilmadi.", res.status, fields);
+  }
   return body.data;
 }
+
+const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
+const enc = encodeURIComponent;
 
 const withAbsoluteCover = (book: StoreBook): StoreBook => ({ ...book, coverUrl: absoluteUrl(book.coverUrl) });
 
 export const STORE_CHANGED = "bir-store-changed";
 export const notifyStoreChanged = () => window.dispatchEvent(new Event(STORE_CHANGED));
+
+// ── Vitrina ──────────────────────────────────────────────────────────
 
 /** Vitrina (sharh yozilganda yoki narx o'zgarganda qayta yuklanadi). */
 export function useStoreBooks() {
@@ -73,6 +104,19 @@ export function useStoreBooks() {
   }, [reload]);
   return { ...state, reload };
 }
+
+/** Do'kon shartlari: yetkazish narxi, bepul chegara, olib ketish, ish vaqti. */
+export function useStorePublicSettings(): StorePublicSettings | null {
+  const [settings, setSettings] = useState<StorePublicSettings | null>(null);
+  useEffect(() => {
+    let alive = true;
+    call<StorePublicSettings>("/store/settings").then((s) => { if (alive) setSettings(s); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, []);
+  return settings;
+}
+
+// ── Savat ────────────────────────────────────────────────────────────
 
 /**
  * Savat: o'zgarish darhol ekranda, serverga qisqa kechikish bilan yoziladi
@@ -99,7 +143,7 @@ export function useCart(books: StoreBook[]) {
     pending.current = null;
     if (!items) return;
     try {
-      const data = await call<{ items: CartLine[] }>("/store/cart", { method: "PUT", body: JSON.stringify({ items }) });
+      const data = await call<{ items: CartLine[] }>("/store/cart", json("PUT", { items }));
       if (!pending.current) setLines(data.items);
     } catch {
       load();
@@ -115,98 +159,226 @@ export function useCart(books: StoreBook[]) {
     timer.current = setTimeout(() => void flush(), 400);
   }, [flush]);
 
+  const byId = useMemo(() => new Map(books.map((b) => [b.id, b])), [books]);
+  /** Ombordan ortiq qo'yib bo'lmaydi (ombor cheklanmagan bo'lsa — umumiy chegara). */
+  const limitOf = useCallback((bookId: string) => {
+    const stock = byId.get(bookId)?.stock;
+    return stock == null ? STORE_LIMITS.maxQty : Math.min(STORE_LIMITS.maxQty, stock);
+  }, [byId]);
+
   const setQty = useCallback((bookId: string, qty: number) => {
-    const clamped = Math.min(Math.max(0, qty), STORE_LIMITS.maxQty);
+    const clamped = Math.min(Math.max(0, qty), limitOf(bookId));
     const exists = lines.some((l) => l.bookId === bookId);
     const next = clamped === 0
       ? lines.filter((l) => l.bookId !== bookId)
       : exists ? lines.map((l) => (l.bookId === bookId ? { ...l, qty: clamped } : l)) : [...lines, { bookId, qty: clamped }];
     update(next);
-  }, [lines, update]);
+  }, [lines, update, limitOf]);
 
   const add = useCallback((bookId: string) => {
     const current = lines.find((l) => l.bookId === bookId)?.qty ?? 0;
     setQty(bookId, current + 1);
   }, [lines, setQty]);
 
-  const byId = useMemo(() => new Map(books.map((b) => [b.id, b])), [books]);
   const items = useMemo(
     () => lines.flatMap((l) => { const book = byId.get(l.bookId); return book ? [{ book, qty: l.qty }] : []; }),
     [lines, byId],
   );
   const count = items.reduce((sum, l) => sum + l.qty, 0);
-  const total = items.reduce((sum, l) => sum + l.book.price * l.qty, 0);
+  const total = items.reduce((sum, l) => sum + priceOf(l.book) * l.qty, 0);
+  /** Chegirmasiz narx bilan farqi (tejalgan summa). */
+  const saved = items.reduce((sum, l) => sum + (l.book.price - priceOf(l.book)) * l.qty, 0);
 
   /** Buyurtmadan oldin: kutilayotgan o'zgarish serverga yetib borsin (summa serverdagi savatdan). */
   const commit = flush;
   const clear = useCallback(() => { pending.current = null; setLines([]); }, []);
+  const qtyOf = useCallback((bookId: string) => lines.find((l) => l.bookId === bookId)?.qty ?? 0, [lines]);
 
-  return { ready, items, count, total, setQty, add, commit, clear, reload: load };
+  return { ready, items, count, total, saved, setQty, add, qtyOf, limitOf, commit, clear, reload: load };
 }
 
+// ── Buyurtmalar, profil, manzillar ──────────────────────────────────
+
 export const fetchOrders = () => call<{ items: StoreOrder[] }>("/store/orders").then((d) => d.items);
+export const placeOrder = (input: PlaceOrderInput) => call<StoreOrder>("/store/orders", json("POST", input));
+export const cancelOrder = (id: string) => call<StoreOrder>(`/store/orders/${enc(id)}/cancel`, { method: "POST" });
 export const fetchMyReviews = () => call<{ items: MyReview[] }>("/store/reviews").then((d) => d.items);
+
 export const fetchStoreProfile = () => call<StoreProfile>("/store/profile");
-export const saveStoreProfile = (input: StoreProfile) => call<StoreProfile>("/store/profile", { method: "PUT", body: JSON.stringify(input) });
-export const placeOrder = (input: PlaceOrderInput) =>
-  call<StoreOrder>("/store/orders", { method: "POST", body: JSON.stringify(input) });
+export const saveStoreProfile = (input: StoreProfileInput) => call<StoreProfile>("/store/profile", json("PUT", input));
 
-export const fetchReviews = (bookId: string) => call<ReviewSummary>(`/books/${encodeURIComponent(bookId)}/reviews`);
-export const saveReview = (bookId: string, input: ReviewInput) =>
-  call<ReviewSummary>(`/books/${encodeURIComponent(bookId)}/reviews`, { method: "PUT", body: JSON.stringify(input) });
-export const deleteReview = (bookId: string) =>
-  call<ReviewSummary>(`/books/${encodeURIComponent(bookId)}/reviews`, { method: "DELETE" });
+export const fetchAddresses = () => call<{ items: StoreAddress[] }>("/store/addresses").then((d) => d.items);
+export const addAddress = (input: AddressInput) => call<{ items: StoreAddress[] }>("/store/addresses", json("POST", input)).then((d) => d.items);
+export const updateAddress = (id: number, input: AddressPatch) => call<{ items: StoreAddress[] }>(`/store/addresses/${id}`, json("PATCH", input)).then((d) => d.items);
+export const deleteAddress = (id: number) => call<{ items: StoreAddress[] }>(`/store/addresses/${id}`, { method: "DELETE" }).then((d) => d.items);
 
-export const askStoreAi = (input: StoreAiInput) =>
-  call<{ text: string }>("/store/ai", { method: "POST", body: JSON.stringify(input) }).then((d) => d.text);
+/** Xaridorning buyurtmalari: jonli yangilanadi (holat o'zgarishi, yangi javob). */
+export function useMyOrders(enabled: boolean) {
+  const [orders, setOrders] = useState<StoreOrder[] | null>(null);
+  const reload = useCallback(() => { fetchOrders().then(setOrders).catch(() => setOrders((prev) => prev ?? [])); }, []);
+  useEffect(() => { if (enabled) reload(); }, [enabled, reload]);
+  useStoreRefresh(reload, { enabled });
+  return { orders: enabled ? orders : [], reload };
+}
 
-export const fetchAdminOrders = (status?: OrderStatus) =>
-  call<{ items: StoreOrder[] }>(`/admin/orders${status ? `?status=${status}` : ""}`).then((d) => d.items);
-export const setAdminOrderStatus = (id: string, status: OrderStatus) =>
-  call<StoreOrder>(`/admin/orders/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify({ status }) });
+// ── Javonim (saqlanganlar) ──────────────────────────────────────────
+// Bitta modul darajasidagi holat: kitob kartasidagi belgi va Javonim ekrani bir xil ko'radi.
+
+let wishlist: WishlistItem[] = [];
+let wishlistLoaded = false;
+const wishlistListeners = new Set<() => void>();
+const emitWishlist = () => wishlistListeners.forEach((fn) => fn());
+
+function loadWishlist() {
+  call<{ items: WishlistItem[] }>("/store/wishlist")
+    .then((d) => { wishlist = d.items; wishlistLoaded = true; emitWishlist(); })
+    .catch(() => undefined);
+}
+
+export function useWishlist() {
+  const items = useSyncExternalStore(
+    (fn) => {
+      wishlistListeners.add(fn);
+      if (!wishlistLoaded) loadWishlist();
+      return () => { wishlistListeners.delete(fn); };
+    },
+    () => wishlist,
+    () => wishlist,
+  );
+  const has = useCallback((bookId: string) => items.some((i) => i.bookId === bookId), [items]);
+  const toggle = useCallback(async (bookId: string, saved: boolean, notify?: boolean) => {
+    const before = wishlist;
+    // Darhol ekranda; server rad etsa — qaytadi.
+    wishlist = saved
+      ? (wishlist.some((i) => i.bookId === bookId) ? wishlist.map((i) => (i.bookId === bookId && notify !== undefined ? { ...i, notify } : i)) : [{ bookId, notify: notify ?? false, priceAtSave: 0, savedAt: new Date().toISOString() }, ...wishlist])
+      : wishlist.filter((i) => i.bookId !== bookId);
+    emitWishlist();
+    try {
+      const d = await call<{ items: WishlistItem[] }>("/store/wishlist", json("PUT", { bookId, saved, ...(notify === undefined ? {} : { notify }) }));
+      wishlist = d.items;
+    } catch (e) {
+      wishlist = before;
+      throw e;
+    } finally {
+      emitWishlist();
+    }
+  }, []);
+  return { items, has, toggle };
+}
+
+// ── Sharhlar va AI ──────────────────────────────────────────────────
+
+export const fetchReviews = (bookId: string) => call<ReviewSummary>(`/books/${enc(bookId)}/reviews`);
+export const saveReview = (bookId: string, input: ReviewInput) => call<ReviewSummary>(`/books/${enc(bookId)}/reviews`, json("PUT", input));
+export const deleteReview = (bookId: string) => call<ReviewSummary>(`/books/${enc(bookId)}/reviews`, { method: "DELETE" });
+export const askStoreAi = (input: StoreAiInput) => call<{ text: string }>("/store/ai", json("POST", input)).then((d) => d.text);
 
 /** Takroriy yuborishda bir xil bo'ladigan buyurtma raqami. */
 export const newOrderId = () => `BI-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
 
-// ── Do'kon chati ────────────────────────────────────────────────────
+// ── Do'kon chati (xaridor) ──────────────────────────────────────────
 
 const withChatUrl = (m: StoreMessage): StoreMessage => ({ ...m, imageUrl: absoluteUrl(m.imageUrl) });
-
 /** `orderId` berilsa — shu buyurtmaning yozishmasi, aks holda umumiy savollar. */
-const orderQuery = (orderId?: string) => (orderId ? `&order=${encodeURIComponent(orderId)}` : "");
+const orderQuery = (orderId?: string | null) => (orderId ? `&order=${enc(orderId)}` : "");
 
-export const fetchChat = (after = 0, orderId?: string) =>
+export const fetchChat = (after = 0, orderId?: string | null) =>
   call<StoreChat>(`/store/chat?after=${after}${orderQuery(orderId)}`).then((c) => ({ ...c, messages: c.messages.map(withChatUrl) }));
-export const fetchChatUnread = () => call<{ unread: number }>("/store/chat/unread").then((d) => d.unread);
 export const fetchInbox = () => call<StoreInbox>("/store/inbox");
+export const sendChatMessage = (body: string, options: { bookId?: string; orderId?: string | null; viaAi?: boolean } = {}) =>
+  call<StoreMessage>("/store/chat", json("POST", {
+    body,
+    ...(options.bookId ? { bookId: options.bookId } : {}),
+    ...(options.orderId ? { orderId: options.orderId } : {}),
+    ...(options.viaAi ? { via: "ai" } : {}),
+  })).then(withChatUrl);
+export const sendChatImage = (file: Blob, orderId?: string | null, receipt = false) =>
+  call<StoreMessage>(`/store/chat/image?${orderQuery(orderId).slice(1)}${receipt ? "&receipt=1" : ""}`, { method: "POST", body: file, headers: { "Content-Type": file.type } }).then(withChatUrl);
 
-/** Xaridorning barcha yozishmalari: «Umumiy savollar» va har buyurtma alohida. Ko'rinib turganda 15 soniyada yangilanadi. */
+/** Xaridorning barcha yozishmalari (umumiy + har buyurtma). Jonli yangilanadi. */
 export function useStoreInbox(enabled: boolean): { inbox: StoreInbox | null; reload: () => void } {
   const [inbox, setInbox] = useState<StoreInbox | null>(null);
-  const load = useCallback(() => {
-    if (document.visibilityState === "visible") fetchInbox().then(setInbox).catch(() => undefined);
-  }, []);
+  const reload = useCallback(() => { fetchInbox().then(setInbox).catch(() => undefined); }, []);
+  useEffect(() => { if (enabled) reload(); }, [enabled, reload]);
+  useStoreRefresh(reload, { enabled });
+  return { inbox: enabled ? inbox : null, reload };
+}
+
+// ── Do'kon xodimlari ────────────────────────────────────────────────
+
+export const fetchStoreMe = () => call<StoreMe>("/store/me");
+
+/** Joriy foydalanuvchining do'kondagi roli (Bir Ilm rolidan mustaqil). Mehmon/xaridor — `role: null`. */
+export function useStoreMe(enabled: boolean): StoreMe | null {
+  const [me, setMe] = useState<StoreMe | null>(null);
   useEffect(() => {
     if (!enabled) return;
-    load();
-    const timer = setInterval(load, 15_000);
-    document.addEventListener("visibilitychange", load);
-    return () => {
-      clearInterval(timer);
-      document.removeEventListener("visibilitychange", load);
-    };
-  }, [enabled, load]);
-  return { inbox: enabled ? inbox : null, reload: load };
+    let alive = true;
+    fetchStoreMe().then((m) => { if (alive) setMe(m); }).catch(() => undefined);
+    return () => { alive = false; };
+  }, [enabled]);
+  return enabled ? me : null;
 }
-export const sendChatMessage = (body: string, bookId?: string, orderId?: string) =>
-  call<StoreMessage>("/store/chat", { method: "POST", body: JSON.stringify({ body, ...(bookId ? { bookId } : {}), ...(orderId ? { orderId } : {}) }) }).then(withChatUrl);
-export const sendChatImage = (file: Blob, orderId?: string) =>
-  call<StoreMessage>(`/store/chat/image?${orderQuery(orderId).slice(1)}`, { method: "POST", body: file, headers: { "Content-Type": file.type } }).then(withChatUrl);
 
-export const fetchAdminThreads = () => call<{ items: StoreThread[]; unread: number }>("/admin/store-chat");
-export const fetchAdminThread = (userId: string, after = 0, orderId?: string) =>
-  call<AdminStoreChat>(`/admin/store-chat/${encodeURIComponent(userId)}?after=${after}${orderQuery(orderId)}`).then((c) => ({ ...c, messages: c.messages.map(withChatUrl) }));
-export const sendAdminReply = (userId: string, body: string, orderId?: string) =>
-  call<StoreMessage>(`/admin/store-chat/${encodeURIComponent(userId)}`, { method: "POST", body: JSON.stringify({ body, ...(orderId ? { orderId } : {}) }) }).then(withChatUrl);
-export const sendAdminImage = (userId: string, file: Blob, orderId?: string) =>
-  call<StoreMessage>(`/admin/store-chat/${encodeURIComponent(userId)}/image?${orderQuery(orderId).slice(1)}`, { method: "POST", body: file, headers: { "Content-Type": file.type } }).then(withChatUrl);
+export const fetchAdminOrders = (status?: OrderStatus) =>
+  call<{ items: StoreOrder[] }>(`/admin/orders${status ? `?status=${status}` : ""}`).then((d) => d.items);
+export const setAdminOrderStatus = (id: string, status: OrderStatus) => call<StoreOrder>(`/admin/orders/${enc(id)}`, json("PATCH", { status }));
+
+export const fetchAdminThread = (userId: string, after = 0, orderId?: string | null) =>
+  call<AdminStoreChat>(`/admin/store-chat/${enc(userId)}?after=${after}${orderQuery(orderId)}`).then((c) => ({ ...c, messages: c.messages.map(withChatUrl) }));
+export const sendAdminReply = (userId: string, body: string, orderId?: string | null) =>
+  call<StoreMessage>(`/admin/store-chat/${enc(userId)}`, json("POST", { body, ...(orderId ? { orderId } : {}) })).then(withChatUrl);
+export const sendAdminImage = (userId: string, file: Blob, orderId?: string | null) =>
+  call<StoreMessage>(`/admin/store-chat/${enc(userId)}/image?${orderQuery(orderId).slice(1)}`, { method: "POST", body: file, headers: { "Content-Type": file.type } }).then(withChatUrl);
+
+export const fetchAdminInbox = (filter: AdminInboxFilter) => call<AdminInbox>(`/store/admin/inbox?filter=${filter}`);
+export const patchConversation = (input: ConversationPatch) => call<{ assigneeId: string | null; resolved: boolean }>("/store/admin/conversation", json("PATCH", input));
+export const sendRequisites = (userId: string, orderId?: string | null) =>
+  call<StoreMessage>("/store/admin/requisites", json("POST", { userId, ...(orderId ? { orderId } : {}) })).then(withChatUrl);
+export const reviewReceipt = (id: number, input: ReceiptDecision) =>
+  call<{ message: StoreMessage; order: StoreOrder | null }>(`/store/admin/receipts/${id}`, json("POST", input));
+
+export const fetchDashboard = (period: DashboardPeriod) => call<StoreDashboard>(`/store/admin/dashboard?period=${period}`).then((d) => ({
+  ...d,
+  topBooks: d.topBooks.map((b) => ({ ...b, coverUrl: absoluteUrl(b.coverUrl) })),
+}));
+export const fetchStoreSettings = () => call<StoreSettings>("/store/admin/settings");
+export const saveStoreSettings = (input: StoreSettings) => call<StoreSettings>("/store/admin/settings", json("PUT", input));
+export const fetchQuickReplies = () => call<{ items: QuickReply[] }>("/store/admin/quick-replies").then((d) => d.items);
+export const addQuickReply = (input: QuickReplyInput) => call<{ items: QuickReply[] }>("/store/admin/quick-replies", json("POST", input)).then((d) => d.items);
+export const updateQuickReply = (id: number, input: QuickReplyInput) => call<{ items: QuickReply[] }>(`/store/admin/quick-replies/${id}`, json("PUT", input)).then((d) => d.items);
+export const deleteQuickReply = (id: number) => call<{ items: QuickReply[] }>(`/store/admin/quick-replies/${id}`, { method: "DELETE" }).then((d) => d.items);
+export const fetchStaff = () => call<{ items: StoreStaffMember[] }>("/store/admin/staff").then((d) => d.items);
+export const setStaff = (input: StaffInput) => call<{ items: StoreStaffMember[] }>("/store/admin/staff", json("PUT", input)).then((d) => d.items);
+export const removeStaff = (userId: string) => call<{ items: StoreStaffMember[] }>(`/store/admin/staff/${enc(userId)}`, { method: "DELETE" }).then((d) => d.items);
+export const findStaffCandidates = (q: string) => call<{ items: StoreStaffCandidate[] }>(`/store/admin/staff/candidates?q=${enc(q)}`).then((d) => d.items);
+
+const EMPTY_ATTENTION: StoreAttention = { orders: 0, chats: 0, receipts: 0, total: 0 };
+
+/**
+ * Xodim uchun do'kon ichidagi nishonlar: yangi buyurtmalar, javobsiz yozishmalar, tekshiriladigan cheklar.
+ * Faqat do'kon ichida ishlatiladi (Bir Ilm sarlavhasiga chiqmaydi). Jonli yangilanadi; oshsa — `onNew`.
+ */
+export function useStoreAttention(enabled: boolean, onNew?: (grew: { orders: number; chats: number; receipts: number }) => void): StoreAttention {
+  const [state, setState] = useState<StoreAttention>(EMPTY_ATTENTION);
+  const prev = useRef<StoreAttention | null>(null);
+  const onNewRef = useRef(onNew);
+  useEffect(() => { onNewRef.current = onNew; });
+  const reload = useCallback(() => {
+    call<StoreAttention>("/store/admin/attention").then((next) => {
+      const before = prev.current;
+      prev.current = next;
+      setState(next);
+      if (before && onNewRef.current) {
+        const grew = { orders: Math.max(0, next.orders - before.orders), chats: Math.max(0, next.chats - before.chats), receipts: Math.max(0, next.receipts - before.receipts) };
+        if (grew.orders || grew.chats || grew.receipts) onNewRef.current(grew);
+      }
+    }).catch(() => undefined);
+  }, []);
+  useEffect(() => { if (enabled) reload(); }, [enabled, reload]);
+  useStoreRefresh(reload, { enabled });
+  return enabled ? state : EMPTY_ATTENTION;
+}
+
+/** Jonli belgi shu yozishmaga tegishlimi (xodim oynasida). */
+export const changeTouches = (change: StoreChange, userId: string) => change.userIds.includes(userId);

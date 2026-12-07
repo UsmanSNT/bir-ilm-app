@@ -1,15 +1,15 @@
 "use client";
 
 /**
- * Qo'ng'iroqcha oynasi: faqat o'qilmaganlar — postlaringizga reaksiya va izohlar, do'kon xabarlari, e'lonlar.
+ * Qo'ng'iroqcha oynasi: faqat o'qilmaganlar — postlaringizga reaksiya va izohlar, e'lonlar.
+ * Do'kon xabarlari bu yerda emas: ular faqat Book Store ichida (do'kon Bir Ilm'dan alohida).
  * Ochilgan bildirishnoma ro'yxatdan chiqadi va foydalanuvchi o'sha post yoki izohga olib boriladi.
  */
-import { CheckCheck, ChevronRight, CornerDownRight, Heart, Megaphone, MessageCircle, MessageSquare } from "lucide-react";
-import type { AppNotification, NotificationType, StoreInboxItem } from "@/shared/contract";
+import { CheckCheck, ChevronRight, CornerDownRight, Heart, Megaphone, MessageCircle } from "lucide-react";
+import type { AppNotification, NotificationType } from "@/shared/contract";
 import { absoluteUrl } from "@/lib/api/config";
 import { formatDate } from "./community/post-card";
 import type { Announcement } from "./mobile-screens";
-import type { AccountTab, AdminArea } from "./store-account";
 
 const ACTION_TEXT: Record<NotificationType, (emoji: string) => string> = {
   reaction: (emoji) => (emoji ? `postingizga ${emoji} reaksiya bildirdi` : "postingizga reaksiya bildirdi"),
@@ -27,23 +27,16 @@ export type NotificationCenterProps = {
   notifications: AppNotification[];
   /** Faqat o'qilmagan e'lonlar. */
   announcements: Announcement[];
-  /** O'qilmagan do'kon yozishmalari. */
-  storeThreads: StoreInboxItem[];
-  isAdmin: boolean;
-  adminOrders: number;
-  adminChats: number;
   onOpenNotification: (notification: AppNotification) => void;
   onOpenAnnouncement: (announcement: Announcement) => void;
-  onOpenStore: (tab: AccountTab, area?: AdminArea) => void;
   onReadAll: () => void;
 };
 
 export default function NotificationCenter({
-  notifications, announcements, storeThreads, isAdmin, adminOrders, adminChats,
-  onOpenNotification, onOpenAnnouncement, onOpenStore, onReadAll,
+  notifications, announcements,
+  onOpenNotification, onOpenAnnouncement, onReadAll,
 }: NotificationCenterProps) {
-  const adminItems = isAdmin && (adminOrders > 0 || adminChats > 0);
-  const empty = !notifications.length && !announcements.length && !storeThreads.length && !adminItems;
+  const empty = !notifications.length && !announcements.length;
 
   return (
     <div className="notification-center">
@@ -85,37 +78,6 @@ export default function NotificationCenter({
             );
           })}
         </>
-      )}
-
-      {storeThreads.length > 0 && (
-        <>
-          <p className="notification-group">Do‘kon xabarlari</p>
-          {storeThreads.map((item) => (
-            <button type="button" className="notification-item" key={item.key} onClick={() => onOpenStore("messages")}>
-              <span className="notification-icon"><MessageSquare size={19} /></span>
-              <span className="notification-copy">
-                <strong>{item.kind === "general" ? "Umumiy savollar" : `Buyurtma № ${item.order?.id}`}</strong>
-                <small>{item.preview || "Yangi xabar"}</small>
-                <time>{item.unread} ta yangi</time>
-              </span>
-              <ChevronRight size={18} aria-hidden="true" />
-            </button>
-          ))}
-        </>
-      )}
-      {isAdmin && adminOrders > 0 && (
-        <button type="button" className="notification-item" onClick={() => onOpenStore("admin", "orders")}>
-          <span className="notification-icon"><MessageSquare size={19} /></span>
-          <span className="notification-copy"><strong>Yangi buyurtmalar</strong><time>{adminOrders} ta</time></span>
-          <ChevronRight size={18} aria-hidden="true" />
-        </button>
-      )}
-      {isAdmin && adminChats > 0 && (
-        <button type="button" className="notification-item" onClick={() => onOpenStore("admin", "chat")}>
-          <span className="notification-icon"><MessageSquare size={19} /></span>
-          <span className="notification-copy"><strong>Do‘kon chati</strong><time>{adminChats} ta o‘qilmagan</time></span>
-          <ChevronRight size={18} aria-hidden="true" />
-        </button>
       )}
 
       {announcements.length > 0 && (

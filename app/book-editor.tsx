@@ -76,6 +76,12 @@ function EditorDialog({ book, onClose, asWeekBook, kind }: { book: Book | null; 
   }, [journeyNumber, about.anchor]);
   const [audioLink, setAudioLink] = useState(book?.audioLink ?? "");
   const [category, setCategory] = useState(book?.category ?? "");
+  // Do'kon: chegirma (muddati bilan), ombor, teglar va «tavsiya» belgisi.
+  const [salePrice, setSalePrice] = useState(book?.salePrice ? String(book.salePrice) : "");
+  const [saleUntil, setSaleUntil] = useState(book?.saleUntil ?? "");
+  const [stock, setStock] = useState(book?.stock == null ? "" : String(book.stock));
+  const [tags, setTags] = useState((book?.tags ?? []).join(", "));
+  const [featured, setFeatured] = useState(book?.featured ?? false);
   const [active, setActive] = useState(store ? false : book?.active ?? asWeekBook);
   // Hafta kitobi bilan birga suhbat vaqtini belgilash (faqat admin suhbat yarata oladi).
   const isAdmin = useViewer()?.role === "admin";
@@ -212,7 +218,13 @@ function EditorDialog({ book, onClose, asWeekBook, kind }: { book: Book | null; 
       // Do'kon mahsuloti: narx va janr bor, audio/hafta kitobi yo'q. Kutubxona kitobida aksincha.
       const journeyValue = journeyNumber.trim() ? Number(journeyNumber) : null;
       if (!store && journeyValue !== null && (!Number.isInteger(journeyValue) || journeyValue < 1)) throw new Error("Suhbat raqami 1 dan boshlanadigan butun son bo‘lsin (yoki bo‘sh qoldiring).");
-      const fields = store ? { ...base, price: priceValue, category: category.trim() } : { ...base, audioLink: linkValue, journeyNumber: journeyValue };
+      const saleValue = salePrice.trim() ? Number(salePrice) : 0;
+      if (store && saleValue && (!Number.isInteger(saleValue) || saleValue >= priceValue)) throw new Error("Chegirma narxi asosiy narxdan kichik bo‘lsin (yoki bo‘sh qoldiring).");
+      const stockValue = stock.trim() ? Number(stock) : null;
+      if (store && stockValue !== null && (!Number.isInteger(stockValue) || stockValue < 0 || stockValue > 100_000)) throw new Error("Ombordagi soni 0 yoki undan ko‘p butun son bo‘lsin (cheksiz bo‘lsa — bo‘sh).");
+      const tagList = [...new Set(tags.split(",").map((t) => t.trim()).filter(Boolean))].slice(0, STORE_LIMITS.maxTags).map((t) => t.slice(0, STORE_LIMITS.tag));
+      const storeFields = { price: priceValue, category: category.trim(), salePrice: saleValue, saleUntil: saleValue && saleUntil ? saleUntil : null, stock: stockValue, tags: tagList, featured };
+      const fields = store ? { ...base, ...storeFields } : { ...base, audioLink: linkValue, journeyNumber: journeyValue };
       let saved = book ? await updateBook(book.id, store ? fields : { ...fields, active }) : await createBook({ ...fields, kind });
       if (!book && active && !store) saved = await updateBook(saved.id, { active: true });
 
@@ -366,6 +378,26 @@ function EditorDialog({ book, onClose, asWeekBook, kind }: { book: Book | null; 
             <datalist id="book-editor-categories">
               {STORE_CATEGORIES.map((c) => <option key={c} value={c} />)}
             </datalist>
+            <label>
+              <span>Chegirma narxi (₩)</span>
+              <input inputMode="numeric" pattern="[0-9]*" placeholder="Chegirmasiz" value={salePrice} disabled={busy} onChange={(e) => setSalePrice(e.target.value.replace(/\D/g, "").slice(0, 8))} />
+            </label>
+            <label>
+              <span>Chegirma tugaydi</span>
+              <input type="date" value={saleUntil} disabled={busy || !salePrice} onChange={(e) => setSaleUntil(e.target.value)} />
+            </label>
+            <label>
+              <span>Omborda (dona)</span>
+              <input inputMode="numeric" pattern="[0-9]*" placeholder="Cheklanmagan" value={stock} disabled={busy} onChange={(e) => setStock(e.target.value.replace(/\D/g, "").slice(0, 6))} />
+            </label>
+            <label>
+              <span>Teglar (vergul bilan)</span>
+              <input placeholder="Yangi, Sovg‘a uchun" value={tags} disabled={busy} onChange={(e) => setTags(e.target.value)} />
+            </label>
+            <label className="book-editor-check">
+              <input type="checkbox" checked={featured} disabled={busy} onChange={(e) => setFeatured(e.target.checked)} />
+              <span>Bozor sahifasida tavsiya qilish</span>
+            </label>
           </fieldset>}
 
           {!store && (

@@ -1,12 +1,14 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { ArrowLeft, BookOpen, Headphones, Heart, MessageCircle, Pencil, ShoppingCart, Sparkles, Trash2 } from "lucide-react";
+import { Bell, BellOff, Bookmark, BookOpen, Headphones, MessageCircle, Pencil, ShoppingBag, ShoppingCart, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteReview, fetchReviews, notifyStoreChanged, saveReview, StoreError } from "@/lib/api/store-client";
-import { formatPrice, STORE_LIMITS, type ReviewSummary, type StoreBook } from "@/shared/contract";
+import { inStock, STORE_LIMITS, type ReviewSummary, type StoreBook } from "@/shared/contract";
 import { askAi } from "./store-ai";
 import { BookCover, FormattedText, RatingLine, StarInput, Stars } from "./store-ui";
+import { Chip, IconButton, Price, StockNote, TopBar } from "./store-kit";
+import { BookTile } from "./store-shop";
 import EbookReader from "./ebook-reader";
 import EbookSourceNote from "./ebook-source";
 
@@ -15,23 +17,32 @@ const reviewDate = (value: string) => {
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("ru-RU");
 };
 
-export default function StoreBookPage({ book, related, saved, onBack, onOpen, onAdd, onToggle, onNeedLogin, onAsk, onEdit }: {
+/** Kitob sahifasi: narx (chegirma bilan), ombor, javonga saqlash, savat, savol, AI xulosa, sharhlar va o'xshashlari. */
+export default function StoreBookPage({ book, related, saved, notify, inCart, cartCount, onBack, onOpen, onAdd, onCart, onToggleSave, onNeedLogin, onAsk, onEdit }: {
   book: StoreBook;
   related: StoreBook[];
   saved: boolean;
+  /** Tugagan kitob kelganda xabar berilsinmi (javondagi belgi). */
+  notify: boolean;
+  /** Savatdagi soni. */
+  inCart: number;
+  cartCount: number;
   onBack: () => void;
   onOpen: (book: StoreBook) => void;
-  onAdd: () => void;
-  onToggle: () => void;
+  onAdd: (book: StoreBook) => void;
+  onCart: () => void;
+  onToggleSave: (saved: boolean, notify?: boolean) => void;
   onNeedLogin: () => void;
   onAsk: () => void;
-  /** Faqat admin uchun. */
+  /** Faqat kitob tahrirlash huquqi bor xodimga. */
   onEdit?: () => void;
 }) {
   const [summaryText, setSummaryText] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
   const [reading, setReading] = useState(false);
+  const available = inStock(book);
   const similar = related.filter((b) => b.id !== book.id && (!book.category || b.category === book.category)).slice(0, 8);
+  const saleEnds = book.salePrice > 0 && book.saleUntil ? new Date(book.saleUntil).toLocaleDateString("ru-RU") : "";
 
   async function summarize() {
     setAiBusy(true);
@@ -42,9 +53,16 @@ export default function StoreBookPage({ book, related, saved, onBack, onOpen, on
   }
 
   return (
-    <article className="zb-book">
-      <button className="zb-back zb-back-round" onClick={onBack} aria-label="Katalogga qaytish" title="Orqaga"><ArrowLeft size={20} /></button>
-      <section className="zb-book-hero" style={{ ["--book" as string]: book.color }}>
+    <article className="sd-book">
+      <TopBar
+        onBack={onBack}
+        title={book.title}
+        right={<>
+          {onEdit && <IconButton icon={Pencil} label="Tahrirlash" onClick={onEdit} />}
+          <IconButton icon={ShoppingBag} label="Savat" onClick={onCart} badge={cartCount} />
+        </>}
+      />
+      <section className="zb-book-hero sd-book-hero" style={{ ["--book" as string]: book.color }}>
         <BookCover book={book} size="lg" />
         <div className="zb-book-info">
           {book.category && <span className="zb-chip">{book.category}</span>}
@@ -55,14 +73,25 @@ export default function StoreBookPage({ book, related, saved, onBack, onOpen, on
             {book.pages > 0 && <span><BookOpen size={14} />{book.pages} bet</span>}
             {book.hasAudio && <span className="zb-audio-chip"><Headphones size={14} />Audiokitob Javonda</span>}
           </div>
-          <p className="zb-price">{formatPrice(book.price)}</p>
+          <div className="sd-book-price">
+            <Price book={book} size="lg" />
+            {saleEnds && <small>Chegirma {saleEnds} gacha</small>}
+            <StockNote stock={book.stock} />
+          </div>
           <div className="zb-book-actions">
-            <button className="zb-btn zb-btn-primary zb-cart-btn" onClick={onAdd} aria-label="Savatga qo‘shish" title="Savatga qo‘shish"><ShoppingCart size={22} /></button>
-            <button className="zb-btn zb-btn-icon" onClick={onAsk} aria-label="Adminga yozish" title="Adminga yozish"><MessageCircle size={20} /></button>
-            {onEdit && <button className="zb-btn zb-btn-icon" onClick={onEdit} aria-label="Tahrirlash" title="Tahrirlash"><Pencil size={19} /></button>}
-            <button className={`zb-btn zb-btn-icon ${saved ? "is-on" : ""}`} aria-pressed={saved} aria-label={saved ? "Javondan olish" : "Javonga qo‘shish"} onClick={onToggle}>
-              <Heart size={20} fill={saved ? "currentColor" : "none"} />
+            {available ? (
+              <button type="button" className="zb-btn zb-btn-primary" onClick={() => (inCart ? onCart() : onAdd(book))}>
+                <ShoppingCart size={20} />{inCart ? `Savatda: ${inCart} ta` : "Savatga qo‘shish"}
+              </button>
+            ) : (
+              <button type="button" className="zb-btn zb-btn-primary" aria-pressed={saved && notify} onClick={() => onToggleSave(true, !(saved && notify))}>
+                {saved && notify ? <><Bell size={19} />Kelganda xabar beramiz</> : <><BellOff size={19} />Kelganda xabar berish</>}
+              </button>
+            )}
+            <button type="button" className={`zb-btn zb-btn-icon ${saved ? "is-on" : ""}`} aria-pressed={saved} aria-label={saved ? "Javonimdan olish" : "Javonimga saqlash"} title={saved ? "Javonimdan olish" : "Javonimga saqlash"} onClick={() => onToggleSave(!saved)}>
+              <Bookmark size={20} fill={saved ? "currentColor" : "none"} />
             </button>
+            <button type="button" className="zb-btn zb-btn-icon" onClick={onAsk} aria-label="Operatorga savol" title="Operatorga savol"><MessageCircle size={20} /></button>
           </div>
           {book.ebook?.source && <EbookSourceNote source={book.ebook.source} className="zb-source" />}
           {book.ebook && (
@@ -72,6 +101,8 @@ export default function StoreBookPage({ book, related, saved, onBack, onOpen, on
           )}
         </div>
       </section>
+
+      {book.tags.length > 0 && <div className="sd-tags">{book.tags.map((t) => <Chip key={t} tone="lojuvard">#{t}</Chip>)}</div>}
 
       {book.summary && (
         <section className="zb-panel">
@@ -83,7 +114,7 @@ export default function StoreBookPage({ book, related, saved, onBack, onOpen, on
       <section className="zb-panel zb-ai-panel">
         <div className="zb-panel-head">
           <h3><Sparkles size={18} />AI xulosa</h3>
-          {!summaryText && <button className="zb-btn zb-btn-ghost" disabled={aiBusy} onClick={() => void summarize()}>{aiBusy ? "Tayyorlanmoqda..." : "Xulosa olish"}</button>}
+          {!summaryText && <button type="button" className="zb-btn zb-btn-ghost" disabled={aiBusy} onClick={() => void summarize()}>{aiBusy ? "Tayyorlanmoqda..." : "Xulosa olish"}</button>}
         </div>
         {summaryText ? <FormattedText className="zb-ai-text" text={summaryText} /> : <p className="zb-muted">Asosiy g‘oya, muhim xulosalar va kimga foydali ekanini AI qisqacha tushuntiradi.</p>}
       </section>
@@ -93,18 +124,12 @@ export default function StoreBookPage({ book, related, saved, onBack, onOpen, on
       {similar.length > 0 && (
         <section className="zb-panel">
           <h3>O‘xshash kitoblar</h3>
-          <div className="zb-rail">
-            {similar.map((b) => (
-              <button key={b.id} className="zb-rail-item" onClick={() => onOpen(b)}>
-                <BookCover book={b} size="sm" />
-                <strong>{b.title}</strong>
-                <span>{formatPrice(b.price)}</span>
-              </button>
-            ))}
+          <div className="sd-rail">
+            {similar.map((b) => <BookTile key={b.id} book={b} onOpen={() => onOpen(b)} onAdd={() => onAdd(b)} />)}
           </div>
         </section>
       )}
-      {reading && <EbookReader book={book} onClose={() => setReading(false)} onBuy={() => { setReading(false); onAdd(); }} />}
+      {reading && <EbookReader book={book} onClose={() => setReading(false)} onBuy={() => { setReading(false); if (available) onAdd(book); }} />}
     </article>
   );
 }

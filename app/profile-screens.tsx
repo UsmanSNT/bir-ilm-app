@@ -3,7 +3,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Activity, ArrowRight, Bell, BookOpen, HeartHandshake, Bookmark, CalendarDays, Camera, ChartNoAxesColumnIncreasing, ChevronLeft, ChevronRight, CircleHelp, Crown, Download, ListChecks, Globe, Heart, Info, KeyRound, Languages, LogOut, Mail, MessageCircle, ShieldCheck, ShoppingBag, Smartphone, Lock, UserRound, Users } from "lucide-react";
 import { useViewer } from "@/lib/api/roles-client";
-import { refreshAdminAttention } from "@/lib/api/admin-attention";
 import { useCatalog } from "@/lib/api/books-client";
 import type { Book, ReceivedReaction } from "@/shared/contract";
 import { fetchReceivedReactions } from "@/lib/api/notifications-client";
@@ -79,7 +78,6 @@ export default function ProfileScreens(p: ProfileScreensProps) {
     return () => controller.abort();
   }, [retry, screen]);
   const open = (next: Screen) => {
-    if (role === "admin") refreshAdminAttention();
     // Faollik, postlar va sozlamalar — profil ichidagi tablar.
     if (next === "activity" || next === "posts") { setTab(next); next = "profile"; }
     setBackTo(next === "settings" || screen === "profile" ? "profile" : screen === next ? backTo : screen);
@@ -120,7 +118,6 @@ export default function ProfileScreens(p: ProfileScreensProps) {
   const activityView = <>
       <div className="p-tabs" role="tablist" aria-label="Faollik turi">{["Javoblar", "Reaksiyalar", "Obunalar"].map(label => <button key={label} role="tab" aria-selected={activity === label} onClick={() => setActivity(label)}>{label}</button>)}</div>
       {activityBody()}
-      <div className="p-section-title"><h2><ShoppingBag size={19} />Do‘kon xabarlari</h2><button className="p-link" onClick={() => p.onNavigate("store:messages")}>Ochish <ArrowRight size={15} /></button></div><div className="p-message-note">Buyurtmalar va do‘kon savollari Book Store hisobida.</div>
   </>;
   const accountItems: MenuItem[] = [
     { id: "account", title: "Shaxsiy ma’lumotlar", icon: UserRound, tone: "firuza", onClick: () => open("account") },

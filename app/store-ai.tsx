@@ -1,10 +1,12 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { Send, Sparkles } from "lucide-react";
-import { askStoreAi, StoreError } from "@/lib/api/store-client";
+import { Headset, Send, Sparkles } from "lucide-react";
+import { toast } from "sonner";
+import { askStoreAi, sendChatMessage, StoreError } from "@/lib/api/store-client";
 import { STORE_LIMITS } from "@/shared/contract";
 import { FormattedText } from "./store-ui";
+import { TopBar } from "./store-kit";
 
 type Turn = { role: "user" | "model"; text: string };
 
@@ -20,10 +22,30 @@ export async function askAi(input: Parameters<typeof askStoreAi>[0]): Promise<{ 
   }
 }
 
-export default function StoreAi({ onNeedLogin }: { onNeedLogin: () => void }) {
+/**
+ * AI maslahatchi. «Operatorga ulash» — oxirgi savol «AI orqali» belgisi bilan do'kon chatiga yuboriladi
+ * va umumiy yozishma ochiladi (operator suhbatni davom ettiradi).
+ */
+export default function StoreAi({ onNeedLogin, onBack, onHandoff }: { onNeedLogin: () => void; onBack: () => void; onHandoff: () => void }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [handing, setHanding] = useState(false);
+
+  async function handoff() {
+    const question = [...turns].reverse().find((t) => t.role === "user")?.text ?? input.trim();
+    if (!question) return onHandoff();
+    setHanding(true);
+    try {
+      await sendChatMessage(question.slice(0, STORE_LIMITS.chatBody), { viaAi: true });
+      onHandoff();
+    } catch (error) {
+      if (error instanceof StoreError && error.status === 401) onNeedLogin();
+      else toast.error(error instanceof Error ? error.message : "Operatorga yuborilmadi.");
+    } finally {
+      setHanding(false);
+    }
+  }
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [turns, busy]);
@@ -51,6 +73,10 @@ export default function StoreAi({ onNeedLogin }: { onNeedLogin: () => void }) {
   const submit = (e: FormEvent) => { e.preventDefault(); void send(input); };
 
   return (
+    <>
+    <TopBar onBack={onBack} title="AI maslahatchi" sub="Javoblar avtomatik — aniq savolda operatorga ulang" right={
+      <button type="button" className="sd-btn is-ghost is-small" disabled={handing} onClick={() => void handoff()}><Headset size={16} />Operator</button>
+    } />
     <section className="store-ai" aria-label="AI yordamchi">
       <div className="store-ai-log" aria-live="polite">
         {!turns.length && (
@@ -69,5 +95,6 @@ export default function StoreAi({ onNeedLogin }: { onNeedLogin: () => void }) {
         <button disabled={busy || !input.trim()} aria-label="Yuborish"><Send size={19} /></button>
       </form>
     </section>
+    </>
   );
 }

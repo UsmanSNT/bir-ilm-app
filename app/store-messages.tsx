@@ -1,86 +1,51 @@
 "use client";
 
-import { useState } from "react";
-import { ArrowLeft, MessageCircle, ShoppingBag } from "lucide-react";
-import { useStoreInbox } from "@/lib/api/store-client";
-import { formatPrice, ORDER_STATUS_LABELS, type StoreOrder } from "@/shared/contract";
-import StoreChatThread from "./store-chat";
+/** Xaridorning yozishmalari: AI maslahatchi, «Umumiy savollar» va har bir buyurtma alohida qator. */
+import { MessageCircle, ShoppingBag, Sparkles } from "lucide-react";
+import { formatPrice, ORDER_STATUS_BUYER_LABELS, type StoreInbox, type StoreInboxItem, type StorePublicSettings } from "@/shared/contract";
+import { Loading, shortTime, TopBar } from "./store-kit";
 
-/** Ochiq yozishma: umumiy savollar yoki bitta buyurtma. */
-export type Conversation = { kind: "general" } | { kind: "order"; order: StoreOrder };
-
-const timeOf = (iso: string) => {
-  const d = new Date(iso);
-  const sameDay = d.toDateString() === new Date().toDateString();
-  return sameDay
-    ? d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" });
-};
-
-type Props = {
-  /** Ochiq yozishma bilan boshlash (masalan, buyurtma chatidan yoki kitob haqida savol). */
-  initial?: Conversation | null;
-  /** Kitob sahifasidan savol: umumiy yozishmada birinchi xabar shu kitob haqida. */
-  bookId?: string;
-  bookTitle?: string;
-  onNeedLogin?: () => void;
-};
-
-/**
- * Xaridorning barcha yozishmalari: «Umumiy savollar» va har bir buyurtma alohida qator.
- * Qatorga bosilsa — shu yozishma ochiladi; «Xabarlar» bilan ro'yxatga qaytiladi.
- */
-export default function StoreMessages({ initial = null, bookId, bookTitle, onNeedLogin }: Props) {
-  const { inbox, reload } = useStoreInbox(true);
-  const [open, setOpen] = useState<Conversation | null>(initial);
-
-  if (open) {
-    const order = open.kind === "order" ? open.order : null;
-    return (
-      <div className="sm">
-        <button type="button" className="sm-back" onClick={() => { setOpen(null); reload(); }}>
-          <ArrowLeft size={17} />Xabarlar
-        </button>
-        <StoreChatThread
-          key={order ? `order-${order.id}` : `general-${bookId ?? ""}`}
-          me="user"
-          order={order}
-          bookId={order ? undefined : bookId}
-          bookTitle={order ? undefined : bookTitle}
-          onNeedLogin={onNeedLogin}
-          empty={order ? "Buyurtma bo‘yicha savolingizni yozing." : "Savolingizni yozing."}
-        />
-      </div>
-    );
-  }
-
-  if (!inbox) return <p className="sm-note" role="status">Yuklanmoqda…</p>;
-
+export default function StoreMessages({ inbox, settings, onBack, onOpen, onAi }: {
+  inbox: StoreInbox | null;
+  settings: StorePublicSettings | null;
+  onBack: () => void;
+  onOpen: (item: StoreInboxItem) => void;
+  onAi: () => void;
+}) {
   return (
-    <ul className="sm-list" aria-label="Xabarlar">
-      {inbox.items.map((item) => {
-        const general = item.kind === "general";
-        return (
-          <li key={item.key}>
-            <button
-              type="button"
-              className={`sm-row${item.unread ? " has-unread" : ""}`}
-              onClick={() => setOpen(general || !item.order ? { kind: "general" } : { kind: "order", order: item.order })}
-            >
-              <span className="sm-icon" aria-hidden="true">{general ? <MessageCircle size={18} /> : <ShoppingBag size={18} />}</span>
-              <span className="sm-body">
-                <strong>{general ? "Umumiy savollar" : `Buyurtma № ${item.order?.id}`}</strong>
-                <small>{general ? "Admin bilan savol-javob" : `${ORDER_STATUS_LABELS[item.order!.status]} · ${formatPrice(item.order!.total)}`}</small>
-                <em>{item.preview || "Hali xabar yo‘q"}</em>
-              </span>
-              <span className="sm-meta">
-                {item.lastAt && <time dateTime={item.lastAt}>{timeOf(item.lastAt)}</time>}
-                {item.unread > 0 && <b aria-label={`${item.unread} ta yangi xabar`}>{item.unread}</b>}
-              </span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <TopBar
+        onBack={onBack}
+        title="Xabarlar"
+        sub={settings ? (settings.open ? "Operator onlayn" : `Operator ${settings.workStart}–${settings.workEnd} da javob beradi`) : undefined}
+      />
+      <ul className="sd-inbox" aria-label="Yozishmalar">
+        <li>
+          <button type="button" className="sd-inbox-row is-ai" onClick={onAi}>
+            <span className="sd-inbox-icon"><Sparkles size={19} /></span>
+            <span className="sd-inbox-body"><strong>AI maslahatchi</strong><em>Kitob tanlashda yordam beradi, kerak bo‘lsa operatorga ulaydi</em></span>
+          </button>
+        </li>
+        {!inbox ? <li><Loading /></li> : inbox.items.map((item) => {
+          const general = item.kind === "general" || !item.order;
+          return (
+            <li key={item.key}>
+              <button type="button" className={`sd-inbox-row${item.unread ? " has-unread" : ""}`} onClick={() => onOpen(item)}>
+                <span className={`sd-inbox-icon${general ? " is-brand" : ""}`}>{general ? <MessageCircle size={19} /> : <ShoppingBag size={19} />}</span>
+                <span className="sd-inbox-body">
+                  <strong>{general ? "Umumiy savollar" : `Buyurtma № ${item.order!.id}`}</strong>
+                  <small>{general ? "Do‘kon operatori bilan" : `${ORDER_STATUS_BUYER_LABELS[item.order!.status]} · ${formatPrice(item.order!.total)}`}</small>
+                  <em>{item.preview || "Hali xabar yo‘q"}</em>
+                </span>
+                <span className="sd-inbox-meta">
+                  {item.lastAt && <time dateTime={item.lastAt}>{shortTime(item.lastAt)}</time>}
+                  {item.unread > 0 && <b aria-label={`${item.unread} ta yangi xabar`}>{item.unread}</b>}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }

@@ -1,366 +1,326 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState, type CSSProperties } from "react";
-import { ArrowLeft, Check, MessageCircle, Pencil, Plus, Search, ShoppingCart, Store, UserRound, X } from "lucide-react";
+/**
+ * Book Store — Bir Ilm ichidagi alohida do'kon (D uslubi).
+ * Xaridor: Bozor · Katalog · [Bir Ilm] · Javonim · Hisobim. Ekranlar ustma-ust ochiladi (kitob, savat, chat…), «orqaga» yopadi.
+ * Xodim (do'kon roli bor): «Hisobim → Do‘kon boshqaruvi» — Panel · Buyurtmalar · [Do‘kon] · Chat · Kitoblar.
+ * Do'kon sozlamalari, rollari va bildirishnomalari Bir Ilm'dan alohida; faqat login umumiy.
+ */
+import { useEffect, useState, type ReactNode } from "react";
+import { BarChart3, Bookmark, BookOpen, Home, LayoutGrid, MessageCircle, Package, Store, UserRound } from "lucide-react";
 import { toast } from "sonner";
+import { notifyCatalogChanged, useStoreCatalog } from "@/lib/api/books-client";
 import { useViewer } from "@/lib/api/roles-client";
-import { fetchStoreProfile, newOrderId, placeOrder, StoreError, useCart, useStoreBooks, useStoreInbox } from "@/lib/api/store-client";
 import {
-  formatPrice,
-  normalizePhone,
-  normalizeTelegram,
-  PHONE_PATTERN,
-  TELEGRAM_PATTERN,
-  STORE_LIMITS,
-  type StoreBook,
-  type StoreOrder,
-} from "@/shared/contract";
+  useCart,
+  useMyOrders,
+  useStoreAttention,
+  useStoreBooks,
+  useStoreInbox,
+  useStoreMe,
+  useStorePublicSettings,
+  useWishlist,
+} from "@/lib/api/store-client";
+import { resetStoreLive } from "@/lib/api/store-live";
+import { inStock, type StoreBook, type StoreInboxItem, type StoreOrder } from "@/shared/contract";
+import BookEditor from "./book-editor";
 import Dock, { type DockItem } from "./dock";
 import { LoginDialog } from "./login-dialog";
+import { AccountHome, OrderScreen, OrdersScreen, ReviewsScreen, SettingsScreen, type AccountView } from "./store-account";
+import { AdminBooks, AdminDashboard, AdminInboxScreen, AdminOrders, AdminThread, type AdminPreset, type AdminTab, type AdminThreadRef } from "./store-admin";
+import AdminSettings from "./store-admin-settings";
+import StoreAi from "./store-ai";
 import StoreBookPage from "./store-book-page";
-import type { Conversation } from "./store-messages";
-import StoreAccount, { type AccountTab, type AdminArea, type Cart, type PurchaseView, Totals } from "./store-account";
-import StoreFabs from "./store-fabs";
-import BookEditor from "./book-editor";
-import { notifyCatalogChanged, useStoreCatalog } from "@/lib/api/books-client";
-import { BookCover, RatingLine } from "./store-ui";
+import StoreChatThread from "./store-chat";
+import { CartScreen, CheckoutScreen, PlacedScreen } from "./store-checkout";
+import { Empty, Loading, TopBar } from "./store-kit";
+import StoreMessages from "./store-messages";
+import { Catalog, Shelf, ShopHome, type CatalogPreset } from "./store-shop";
 
-type Section = "catalog" | "account" | "checkout";
+/** Bir Ilm'dan do'konning qaysi joyini ochish (bildirishnoma, profil havolasi). `nonce` — har safar qayta ochish uchun. */
+export type StoreEntry = "home" | "messages" | "orders";
+export type StoreRoute = { entry: StoreEntry; nonce: number };
 
-const titles: Record<Section, string> = { catalog: "Kitob do‘koni", account: "Hisobim", checkout: "Buyurtma berish" };
-const ALL = "Barchasi";
+type BuyerTab = "home" | "catalog" | "shelf" | "account";
+type View =
+  | { name: "book"; id: string }
+  | { name: "cart" }
+  | { name: "checkout" }
+  | { name: "placed"; order: StoreOrder }
+  | { name: "orders" }
+  | { name: "order"; id: string }
+  | { name: "reviews" }
+  | { name: "settings" }
+  | { name: "inbox" }
+  | { name: "chat"; orderId: string | null; book?: { id: string; title: string } | null }
+  | { name: "ai" };
 
-/** Book Store: Bir Ilm ichidagi alohida rejim — pastki dock'da Do‘kon va Hisobim; markazdagi yulduz Bir Ilm'ga qaytaradi. */
-/** Bildirishnomadan Hisobim bo'limini ochish (nonce — har safar qayta ochish uchun). */
-export type StoreRoute = { tab: AccountTab; area?: AdminArea; nonce: number };
+const firstStack = (route?: StoreRoute): View[] =>
+  route?.entry === "messages" ? [{ name: "inbox" }] : route?.entry === "orders" ? [{ name: "orders" }] : [];
 
-export default function BookStore({ shelf, route, onBack, onToggle }: { shelf: string[]; route?: StoreRoute; onBack: () => void; onToggle: (bookId: string) => void }) {
-  const [section, setSection] = useState<Section>(route ? "account" : "catalog");
-  const [accountTab, setAccountTab] = useState<AccountTab>(route?.tab ?? "cart");
-  const [purchaseView, setPurchaseView] = useState<PurchaseView>("cart");
-  const [detailId, setDetailId] = useState<string | null>(null);
-  const [placed, setPlaced] = useState<StoreOrder | null>(null);
-  const [loginOpen, setLoginOpen] = useState(false);
-  /** Xabarlarda ochiladigan yozishma: buyurtma yoki umumiy; bo'sh bo'lsa — yozishmalar ro'yxati. */
-  const [messagesStart, setMessagesStart] = useState<Conversation | null>(null);
-  /** Kitob sahifasidan savol bo'lsa — birinchi xabar shu kitob haqida. */
-  const [chatBook, setChatBook] = useState<StoreBook | null>(null);
-  /** Admin: do'kon mahsulotini qo'shish/tahrirlash (id yo'q — yangi). */
-  const [editing, setEditing] = useState<{ id: string | null } | null>(null);
+const scrollTop = () => window.scrollTo({ top: 0 });
+
+export default function BookStore({ route, onBack }: { route?: StoreRoute; onBack: () => void }) {
   const viewer = useViewer();
-  const isAdmin = viewer?.role === "admin";
+  const signedIn = Boolean(viewer?.signedIn);
+  const me = useStoreMe(signedIn);
+  const staff = Boolean(me?.role);
+
+  // ── Xaridor holati ──
+  const [tab, setTab] = useState<BuyerTab>(route && route.entry !== "home" ? "account" : "home");
+  const [stack, setStack] = useState<View[]>(() => firstStack(route));
+  const [catalogPreset, setCatalogPreset] = useState<{ preset: CatalogPreset; key: number }>({ preset: {}, key: 0 });
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [editingBook, setEditingBook] = useState<string | null>(null);
+
+  // ── Xodim holati ──
+  const [mode, setMode] = useState<"buyer" | "admin">("buyer");
+  const [adminTab, setAdminTab] = useState<AdminTab>("panel");
+  const [adminPreset, setAdminPreset] = useState<{ preset: AdminPreset; key: number }>({ preset: {}, key: 0 });
+  const [adminThread, setAdminThread] = useState<AdminThreadRef | null>(null);
+  const [adminSettings, setAdminSettings] = useState(false);
+  const admin = staff && mode === "admin";
+
   const store = useStoreBooks();
   const cart = useCart(store.items);
-  const detail = detailId ? store.items.find((b) => b.id === detailId) ?? null : null;
+  const settings = useStorePublicSettings();
+  const wishlist = useWishlist();
+  const { inbox, reload: reloadInbox } = useStoreInbox(signedIn);
+  const { orders, reload: reloadOrders } = useMyOrders(signedIn);
+  const attention = useStoreAttention(staff, (grew) => {
+    const parts = [grew.orders && `${grew.orders} ta yangi buyurtma`, grew.chats && `${grew.chats} ta yangi xabar`, grew.receipts && `${grew.receipts} ta chek`].filter(Boolean);
+    if (parts.length) toast.info(`Do‘kon: ${parts.join(", ")}`, { action: { label: "Ochish", onClick: () => { setMode("admin"); openAdminTab(grew.receipts ? "chat" : grew.orders ? "orders" : "chat", grew.receipts ? { chat: "payment" } : {}); } } });
+  });
 
-  // Yozishmalarning o'qilmagani — Hisobim belgisi va Adminga yozish tugmasi uchun.
-  const signedIn = Boolean(viewer?.signedIn);
-  const unread = useStoreInbox(signedIn).inbox?.unread ?? 0;
+  // Hisobga kirilgach jonli ulanish yangi hisob bilan qayta ochiladi.
+  useEffect(() => { resetStoreLive(); }, [signedIn]);
 
-  const resetView = () => { setDetailId(null); setPlaced(null); window.scrollTo({ top: 0 }); };
-  const go = (next: "catalog" | "checkout") => { setSection(next); resetView(); };
-  const openAccount = (tab: AccountTab, conversation: Conversation | null = null, book: StoreBook | null = null) => {
-    setSection("account"); setAccountTab(tab); setMessagesStart(conversation); setChatBook(book); resetView();
+  const top = stack[stack.length - 1] ?? null;
+  const push = (view: View) => { setStack((s) => [...s, view]); scrollTop(); };
+  const replace = (view: View) => { setStack((s) => [...s.slice(0, -1), view]); scrollTop(); };
+  const pop = () => {
+    // Chatdan qaytilganda o'qilgan xabarlar soni darrov yangilansin.
+    if (top?.name === "chat") { reloadInbox(); reloadOrders(); }
+    setStack((s) => s.slice(0, -1));
+    scrollTop();
   };
-  // Kitob haqida savol — shu kitob bilan umumiy yozishma ochiladi; tugmadan — yozishmalar ro'yxati.
-  const askAdmin = (book: StoreBook | null) => (signedIn ? openAccount("messages", book ? { kind: "general" } : null, book) : setLoginOpen(true));
-  const openOrderChat = (order: StoreOrder) => { if (signedIn) openAccount("messages", { kind: "order", order }); };
-  const openCart = () => { openAccount("cart"); setPurchaseView("cart"); };
-  const openOrders = () => { openAccount("cart"); setPurchaseView("orders"); };
-  const open = (book: StoreBook) => { setDetailId(book.id); window.scrollTo({ top: 0 }); };
-  const addToCart = (book: StoreBook) => { cart.add(book.id); toast.success(`«${book.title}» savatga qo‘shildi`); };
-  const active = section === "checkout" ? "account" : section;
-  const catalogItem: DockItem = { id: "catalog", label: "Do‘kon", icon: Store, active: active === "catalog" && !detail, onClick: () => go("catalog") };
-  const accountItem: DockItem = {
-    id: "account", label: "Hisobim", icon: UserRound, active: active === "account" && !detail, badge: cart.count || undefined,
-    onClick: () => openAccount(section === "account" ? accountTab : "cart"),
-  };
+  const goTab = (next: BuyerTab) => { setTab(next); setStack([]); scrollTop(); };
+  const needLogin = () => setLoginOpen(true);
+  const openBook = (book: StoreBook) => push({ name: "book", id: book.id });
+  const openCatalog = (preset: CatalogPreset) => { setCatalogPreset((p) => ({ preset, key: p.key + 1 })); goTab("catalog"); };
+
+  function openAdminTab(next: AdminTab, preset: AdminPreset = {}) {
+    setAdminTab(next);
+    setAdminPreset((p) => ({ preset, key: p.key + 1 }));
+    setAdminThread(null);
+    setAdminSettings(false);
+    scrollTop();
+  }
+
+  function addToCart(book: StoreBook) {
+    if (!inStock(book)) return void toast.error("Bu kitob hozir tugagan.");
+    if (cart.qtyOf(book.id) >= cart.limitOf(book.id)) return void toast.error("Omborda boshqa nusxa qolmadi.");
+    cart.add(book.id);
+    toast.success(`«${book.title}» savatga qo‘shildi`, { action: { label: "Savat", onClick: () => push({ name: "cart" }) } });
+  }
+
+  function toggleSave(bookId: string, saved: boolean, notify?: boolean) {
+    if (!signedIn) return needLogin();
+    wishlist.toggle(bookId, saved, notify)
+      .then(() => toast.success(!saved ? "Javonimdan olindi" : notify ? "Kitob kelganda xabar beramiz" : "Javonimga saqlandi"))
+      .catch((e: Error) => toast.error(e.message));
+  }
+
+  const ask = (book: StoreBook | null) => (signedIn ? push({ name: "chat", orderId: null, book: book ? { id: book.id, title: book.title } : null }) : needLogin());
+  const openInboxItem = (item: StoreInboxItem) => push({ name: "chat", orderId: item.kind === "order" && item.order ? item.order.id : null });
+
+  function accountView(view: AccountView) {
+    if (view === "shelf") return goTab("shelf");
+    if (view === "cart") return push({ name: "cart" });
+    if (view === "inbox") return push({ name: "inbox" });
+    if (view === "orders") return push({ name: "orders" });
+    if (view === "reviews") return push({ name: "reviews" });
+    if (view === "settings") return push({ name: "settings" });
+    push({ name: "ai" });
+  }
+
+  const unread = inbox?.unread ?? 0;
+
+  function buyerScreen(): ReactNode {
+    if (top) {
+      switch (top.name) {
+        case "book": {
+          const book = store.items.find((b) => b.id === top.id);
+          if (!book) return store.loading ? <Loading /> : <><TopBar onBack={pop} title="Kitob" /><Empty icon={BookOpen} title="Kitob topilmadi" text="Sotuvdan olingan bo‘lishi mumkin." /></>;
+          const item = wishlist.items.find((i) => i.bookId === book.id);
+          return (
+            <StoreBookPage
+              key={book.id}
+              book={book}
+              related={store.items}
+              saved={Boolean(item)}
+              notify={Boolean(item?.notify)}
+              inCart={cart.qtyOf(book.id)}
+              cartCount={cart.count}
+              onBack={pop}
+              onOpen={openBook}
+              onAdd={addToCart}
+              onCart={() => push({ name: "cart" })}
+              onToggleSave={(saved, notify) => toggleSave(book.id, saved, notify)}
+              onNeedLogin={needLogin}
+              onAsk={() => ask(book)}
+              onEdit={me?.can.books ? () => setEditingBook(book.id) : undefined}
+            />
+          );
+        }
+        case "cart":
+          return <CartScreen cart={cart} settings={settings} onBack={pop} onCheckout={() => push({ name: "checkout" })} onOpen={openBook} onCatalog={() => openCatalog({})} />;
+        case "checkout":
+          return (
+            <CheckoutScreen
+              cart={cart}
+              settings={settings}
+              signedIn={signedIn}
+              defaultName={viewer?.name ?? ""}
+              onLogin={needLogin}
+              onBack={pop}
+              onPlaced={(order) => { reloadOrders(); setStack([{ name: "placed", order }]); scrollTop(); }}
+            />
+          );
+        case "placed":
+          return <PlacedScreen order={top.order} onChat={() => replace({ name: "chat", orderId: top.order.id })} onOrders={() => { setTab("account"); setStack([{ name: "orders" }]); }} />;
+        case "orders":
+          return <OrdersScreen orders={signedIn ? orders : []} signedIn={signedIn} onBack={pop} onOpen={(o) => push({ name: "order", id: o.id })} onLogin={needLogin} onCatalog={() => openCatalog({})} />;
+        case "order": {
+          const order = orders?.find((o) => o.id === top.id);
+          if (!order) return orders === null ? <Loading /> : <><TopBar onBack={pop} title="Buyurtma" /><Empty icon={Package} title="Buyurtma topilmadi" /></>;
+          return <OrderScreen order={order} books={store.items} onBack={pop} onChat={() => push({ name: "chat", orderId: order.id })} onOpenBook={openBook} onChanged={() => reloadOrders()} />;
+        }
+        case "reviews":
+          return <ReviewsScreen books={store.items} signedIn={signedIn} onBack={pop} onOpen={openBook} onLogin={needLogin} />;
+        case "settings":
+          return <SettingsScreen signedIn={signedIn} onBack={pop} onLogin={needLogin} />;
+        case "inbox":
+          return signedIn
+            ? <StoreMessages inbox={inbox} settings={settings} onBack={pop} onOpen={openInboxItem} onAi={() => push({ name: "ai" })} />
+            : <><TopBar onBack={pop} title="Xabarlar" /><Empty icon={MessageCircle} title="Kirish kerak" text="Operator bilan yozishish faqat ro‘yxatdan o‘tganlar uchun." action={<button type="button" className="sd-btn is-primary" onClick={needLogin}>Kirish</button>} /></>;
+        case "chat":
+          if (!signedIn) return <><TopBar onBack={pop} title="Chat" /><Empty icon={MessageCircle} title="Kirish kerak" action={<button type="button" className="sd-btn is-primary" onClick={needLogin}>Kirish</button>} /></>;
+          return (
+            <div className="sd-thread">
+              <TopBar
+                onBack={pop}
+                title={top.orderId ? `№ ${top.orderId}` : "Bir Ilm do‘koni"}
+                sub={[top.orderId ? "Buyurtma chati" : "", settings ? (settings.open ? "Operator onlayn" : `Operator ${settings.workStart}–${settings.workEnd} da`) : ""].filter(Boolean).join(" · ") || undefined}
+              />
+              <StoreChatThread
+                key={`${top.orderId ?? "general"}-${top.book?.id ?? ""}`}
+                side="user"
+                orderId={top.orderId}
+                book={top.book}
+                onNeedLogin={needLogin}
+                empty={top.orderId ? "Buyurtma bo‘yicha savolingizni yozing." : "Savolingizni yozing — operator javob beradi."}
+              />
+            </div>
+          );
+        case "ai":
+          return <StoreAi onNeedLogin={needLogin} onBack={pop} onHandoff={() => replace({ name: "chat", orderId: null })} />;
+      }
+    }
+    switch (tab) {
+      case "home":
+        return (
+          <ShopHome
+            books={store.items}
+            loading={store.loading}
+            error={store.error}
+            onRetry={store.reload}
+            onOpen={openBook}
+            onAdd={addToCart}
+            settings={settings}
+            cartCount={cart.count}
+            unread={unread}
+            onCart={() => push({ name: "cart" })}
+            onMessages={() => push({ name: "inbox" })}
+            onCatalog={openCatalog}
+            onAi={() => push({ name: "ai" })}
+          />
+        );
+      case "catalog":
+        return <Catalog key={catalogPreset.key} books={store.items} onOpen={openBook} onAdd={addToCart} preset={catalogPreset.preset} cartCount={cart.count} onCart={() => push({ name: "cart" })} />;
+      case "shelf":
+        return <Shelf books={store.items} onOpen={openBook} onAdd={addToCart} items={wishlist.items} signedIn={signedIn} onLogin={needLogin} onToggle={toggleSave} onCatalog={() => openCatalog({})} />;
+      case "account":
+        return (
+          <AccountHome
+            viewer={viewer}
+            me={me}
+            attention={attention}
+            cartCount={cart.count}
+            shelfCount={wishlist.items.length}
+            orders={signedIn ? orders : []}
+            unread={unread}
+            onView={accountView}
+            onAdmin={() => { setMode("admin"); openAdminTab("panel"); }}
+            onLogin={needLogin}
+          />
+        );
+    }
+  }
+
+  function adminScreen(): ReactNode {
+    if (!me || !viewer) return <Loading />;
+    if (adminSettings) return <AdminSettings me={me} myId={viewer.userId} onBack={() => { setAdminSettings(false); scrollTop(); }} />;
+    if (adminThread) return <AdminThread key={`${adminThread.userId}-${adminThread.orderId ?? ""}`} thread={adminThread} myId={viewer.userId} onBack={() => { setAdminThread(null); scrollTop(); }} />;
+    const open = (thread: AdminThreadRef) => { setAdminThread(thread); scrollTop(); };
+    switch (adminTab) {
+      case "panel": return <AdminDashboard onTab={openAdminTab} onSettings={() => { setAdminSettings(true); scrollTop(); }} />;
+      case "orders": return <AdminOrders key={adminPreset.key} initial={adminPreset.preset.orders} onOpen={open} />;
+      case "chat": return <AdminInboxScreen key={adminPreset.key} initial={adminPreset.preset.chat} onOpen={open} />;
+      case "books": return <AdminBooks key={adminPreset.key} me={me} initial={adminPreset.preset.books} />;
+    }
+  }
+
+  const tabItem = (id: BuyerTab, label: string, icon: DockItem["icon"], badge?: number): DockItem => ({
+    id, label, icon, badge, active: tab === id && !top, onClick: () => goTab(id),
+  });
+  const adminItem = (id: AdminTab, label: string, icon: DockItem["icon"], badge?: number): DockItem => ({
+    id, label, icon, badge, active: adminTab === id && !adminThread && !adminSettings, onClick: () => openAdminTab(id),
+  });
+  // Pastki yozish maydoni bor ekranlarda (chat, AI) telefonda dock yashiriladi.
+  const composer = admin ? Boolean(adminThread) : top?.name === "chat" || top?.name === "ai";
 
   return (
-    <div className="zb">
-      <Dock
-        mode="store"
-        label="Book Store bo'limlari"
-        left={[catalogItem]}
-        right={[accountItem]}
-        center={{ label: "Bir Ilm", ariaLabel: "Bir Ilm bosh sahifasiga qaytish", icon: "brand", onClick: onBack }}
-      />
-      <StoreFabs showChat={!(section === "account" && accountTab === "messages")} unread={unread} onChat={() => askAdmin(null)} />
-      <div className="zb-page">
-        {detail ? (
-          <StoreBookPage
-            key={detail.id}
-            book={detail}
-            related={store.items}
-            saved={shelf.includes(detail.id)}
-            onBack={() => setDetailId(null)}
-            onOpen={open}
-            onAdd={() => addToCart(detail)}
-            onToggle={() => onToggle(detail.id)}
-            onNeedLogin={() => setLoginOpen(true)}
-            onAsk={() => askAdmin(detail)}
-            onEdit={isAdmin ? () => setEditing({ id: detail.id }) : undefined}
-          />
-        ) : (
-          <>
-            {section === "checkout" && <header className="zb-head"><button type="button" className="zb-back zb-back-round" onClick={openCart} aria-label="Orqaga" title="Orqaga"><ArrowLeft size={20} /></button><span className="zb-eyebrow">Bir Ilm · Book Store</span><h1>{titles.checkout}</h1></header>}
-            {section === "catalog" && <StoreHome books={store.items} loading={store.loading} error={store.error} onRetry={store.reload} onOpen={open} onAdd={addToCart} isAdmin={isAdmin} onCreate={() => setEditing({ id: null })} onEdit={(b) => setEditing({ id: b.id })} />}
-            {section === "account" && (
-              <StoreAccount
-                tab={accountTab}
-                adminArea={route?.area}
-                purchaseView={purchaseView}
-                onPurchaseView={setPurchaseView}
-                unread={unread}
-                onTab={setAccountTab}
-                cart={cart}
-                books={store.items}
-                messagesStart={messagesStart}
-                chatBook={chatBook}
-                onOpen={open}
-                onCheckout={() => go("checkout")}
-                onCatalog={() => go("catalog")}
-                onOrderChat={openOrderChat}
-                onNeedLogin={() => setLoginOpen(true)}
-              />
-            )}
-            {section === "checkout" && (placed
-              ? <Confirmation order={placed} onChat={() => openOrderChat(placed)} onLibrary={openOrders} />
-              : <Checkout cart={cart} signedIn={Boolean(viewer?.signedIn)} defaultName={viewer?.name ?? ""} onLogin={() => setLoginOpen(true)} onBack={openCart} onPlaced={setPlaced} />)}
-          </>
-        )}
-      </div>
+    <div className="sd" data-mode={admin ? "admin" : "buyer"} data-composer={composer || undefined}>
+      {admin ? (
+        <Dock
+          mode="store"
+          label="Do‘kon boshqaruvi bo‘limlari"
+          left={[adminItem("panel", "Panel", BarChart3), adminItem("orders", "Buyurtmalar", Package, attention.orders)]}
+          right={[adminItem("chat", "Chat", MessageCircle, attention.chats + attention.receipts), ...(me?.can.books ? [adminItem("books", "Kitoblar", BookOpen)] : [])]}
+          center={{ label: "Do‘kon", ariaLabel: "Xaridor ko‘rinishiga qaytish", icon: Store, onClick: () => { setMode("buyer"); scrollTop(); } }}
+        />
+      ) : (
+        <Dock
+          mode="store"
+          label="Book Store bo‘limlari"
+          left={[tabItem("home", "Bozor", Home), tabItem("catalog", "Katalog", LayoutGrid)]}
+          right={[tabItem("shelf", "Javonim", Bookmark), tabItem("account", "Hisobim", UserRound, unread + attention.total)]}
+          center={{ label: "Bir Ilm", ariaLabel: "Bir Ilm bosh sahifasiga qaytish", icon: "brand", onClick: onBack }}
+        />
+      )}
+      <main className="sd-page">{admin ? adminScreen() : buyerScreen()}</main>
 
-      {isAdmin && editing && <StoreBookEditor id={editing.id} onClose={() => { setEditing(null); store.reload(); }} />}
-
+      {editingBook && me?.can.books && <StoreBookEditor id={editingBook} onClose={() => { setEditingBook(null); store.reload(); }} />}
       {viewer && <LoginDialog viewer={viewer} open={loginOpen} onOpenChange={setLoginOpen} />}
     </div>
   );
 }
 
-/** Admin: do'kon mahsuloti muharriri (audio va hafta kitobisiz). Mahsulot ro'yxati yuklangach ochiladi. */
-function StoreBookEditor({ id, onClose }: { id: string | null; onClose: () => void }) {
+/** Kitob sahifasidan tahrirlash (kitob tahrirlash huquqi bor xodim). Mahsulot ro'yxati yuklangach ochiladi. */
+function StoreBookEditor({ id, onClose }: { id: string; onClose: () => void }) {
   const catalog = useStoreCatalog();
-  const book = id ? catalog.items.find((b) => b.id === id) ?? null : null;
-  if (id && !book) return null;
+  const book = catalog.items.find((b) => b.id === id) ?? null;
+  if (!book) return null;
   return <BookEditor kind="store" open book={book} onClose={() => { notifyCatalogChanged(); onClose(); }} />;
 }
-
-function StoreHome({ books, loading, error, onRetry, onOpen, onAdd, isAdmin, onCreate, onEdit }: {
-  books: StoreBook[]; loading: boolean; error: string; onRetry: () => void;
-  onOpen: (b: StoreBook) => void; onAdd: (b: StoreBook) => void;
-  isAdmin: boolean; onCreate: () => void; onEdit: (b: StoreBook) => void;
-}) {
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState(ALL);
-  const q = query.trim().toLocaleLowerCase();
-  // Janrlar va har biridagi kitoblar soni (tugmalarda ko'rsatiladi).
-  const counts = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const b of books) if (b.category) map.set(b.category, (map.get(b.category) ?? 0) + 1);
-    return map;
-  }, [books]);
-  const categories = useMemo(() => [ALL, ...counts.keys()], [counts]);
-  const list = useMemo(
-    () => books.filter((b) => (category === ALL || b.category === category) && `${b.title} ${b.author}`.toLocaleLowerCase().includes(q)),
-    [books, category, q],
-  );
-  // Trend: eng ko'p baholangan kitoblar.
-  const trending = useMemo(() => [...books].filter((b) => b.reviews > 0).sort((a, b) => b.reviews - a.reviews || b.rating - a.rating).slice(0, 8), [books]);
-  // Vitrinadagi uchta muqova: avval ko'p baholanganlar, keyin qolganlari (faqat rasmli muqovalar).
-  const showcase = useMemo(
-    () => [...trending, ...books.filter((b) => !trending.includes(b))].filter((b) => b.coverUrl).slice(0, 3),
-    [books, trending],
-  );
-
-  return (
-    <>
-      <section className="zb-hero" aria-labelledby="zb-hero-title">
-        <div className="zb-hero-text">
-          <span className="zb-eyebrow">Bir Ilm</span>
-          <h1 id="zb-hero-title">Kitob <em>do‘koni</em></h1>
-          <p>{loading ? "Kitoblar yuklanmoqda…" : <><span>{books.length} ta kitob</span>{counts.size > 0 && <> · <span>{counts.size} janr</span></>}</>}</p>
-        </div>
-        {showcase.length > 0 && (
-          <div className="zb-hero-fan">
-            {showcase.map((b, i) => (
-              <button
-                key={b.id}
-                type="button"
-                onClick={() => onOpen(b)}
-                aria-label={`${b.title} haqida`}
-                style={{ "--fan": i - (showcase.length - 1) / 2 } as CSSProperties}
-              >
-                <BookCover book={b} />
-              </button>
-            ))}
-          </div>
-        )}
-      </section>
-
-      <div className="zb-searchrow">
-        <label className="zb-search">
-          <Search size={20} />
-          <input aria-label="Kitob yoki muallifni izlash" placeholder="Kitob yoki muallif..." value={query} onChange={(e) => setQuery(e.target.value)} />
-          {query && <button type="button" aria-label="Tozalash" onClick={() => setQuery("")}><X size={16} /></button>}
-        </label>
-        {isAdmin && <button type="button" className="zb-icon-btn zb-icon-add" onClick={onCreate} aria-label="Kitob qo‘shish" title="Kitob qo‘shish"><Plus size={22} /></button>}
-      </div>
-      {categories.length > 1 && (
-        <div className="zb-chips" role="group" aria-label="Janrlar">
-          {categories.map((c) => (
-            <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)}>
-              {c}<small>{c === ALL ? books.length : counts.get(c)}</small>
-            </button>
-          ))}
-        </div>
-      )}
-      {!q && category === ALL && trending.length > 0 && (
-        <section className="zb-section">
-          <h2>Ko‘p baholangan</h2>
-          <div className="zb-rail">
-            {trending.map((b, i) => (
-              <button key={b.id} className="zb-rail-item" onClick={() => onOpen(b)}>
-                <span className="zb-rank" aria-label={`${i + 1}-o‘rin`}>{i + 1}</span>
-                <BookCover book={b} size="md" />
-                <strong>{b.title}</strong>
-                <RatingLine rating={b.rating} count={b.reviews} />
-              </button>
-            ))}
-          </div>
-        </section>
-      )}
-      <section className="zb-section">
-        <h2>{q ? `Natija: ${list.length}` : category === ALL ? "Barcha kitoblar" : category}</h2>
-        {loading ? (
-          <p className="zb-muted" role="status">Yuklanmoqda...</p>
-        ) : error ? (
-          <div className="zb-error" role="alert"><p>{error}</p><button className="zb-btn zb-btn-ghost" onClick={onRetry}>Qayta urinish</button></div>
-        ) : list.length ? (
-          <div className="zb-grid">
-            {list.map((b) => (
-              <article key={b.id} className="zb-card">
-                <button className="zb-card-cover" onClick={() => onOpen(b)} aria-label={`${b.title} haqida`}><BookCover book={b} /></button>
-                {isAdmin && <button type="button" className="zb-card-edit" onClick={() => onEdit(b)} aria-label={`${b.title} ni tahrirlash`}><Pencil size={15} /></button>}
-                <div className="zb-card-body">
-                  <button className="zb-card-title" onClick={() => onOpen(b)}>{b.title}</button>
-                  <span className="zb-muted">{b.author}</span>
-                  <RatingLine rating={b.rating} count={b.reviews} />
-                  <div className="zb-card-foot">
-                    <strong className="zb-price-tag">{formatPrice(b.price)}</strong>
-                    <button className="zb-add" aria-label={`${b.title}ni savatga qo‘shish`} onClick={() => onAdd(b)}><Plus size={15} strokeWidth={2.4} /></button>
-                  </div>
-                </div>
-              </article>
-            ))}
-          </div>
-        ) : books.length ? (
-          <div className="zb-empty"><Search size={28} /><h3>Kitob topilmadi</h3><button className="zb-btn zb-btn-ghost" onClick={() => { setQuery(""); setCategory(ALL); }}>Filtrlarni tozalash</button></div>
-        ) : (
-          <div className="zb-empty"><Store size={28} /><h3>Do‘kon tez orada ochiladi</h3>{isAdmin && <button className="zb-btn zb-btn-primary" onClick={onCreate}><Plus size={18} />Birinchi kitobni qo‘shish</button>}</div>
-        )}
-      </section>
-    </>
-  );
-}
-
-function Checkout({ cart, signedIn, defaultName, onLogin, onBack, onPlaced }: {
-  cart: Cart; signedIn: boolean; defaultName: string; onLogin: () => void; onBack: () => void; onPlaced: (order: StoreOrder) => void;
-}) {
-  const [form, setForm] = useState({ name: defaultName === "Kitobxon" ? "" : defaultName, phone: "", telegram: "", address: "", note: "" });
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  // Qayta urinishda bir xil raqam yuboriladi — buyurtma ikki marta yozilmaydi.
-  const [orderId] = useState(newOrderId);
-  const set = (key: keyof typeof form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [key]: e.target.value }));
-  // Do'kon sozlamalaridagi yetkazib berish ma'lumotlari — bo'sh maydonlarni oldindan to'ldiradi (yozilgan narsani o'chirmaydi).
-  useEffect(() => {
-    if (!signedIn) return;
-    let alive = true;
-    fetchStoreProfile().then((saved) => {
-      if (!alive) return;
-      setForm((f) => ({ name: f.name || saved.name, phone: f.phone || saved.phone, telegram: f.telegram || saved.telegram, address: f.address || saved.address, note: f.note }));
-    }).catch(() => undefined);
-    return () => { alive = false; };
-  }, [signedIn]);
-
-  if (!cart.items.length) return <div className="zb-empty"><ShoppingCart size={30} /><h3>Savat bo‘sh</h3><button className="zb-btn zb-btn-ghost" onClick={onBack}>Savatga qaytish</button></div>;
-  if (!signedIn) {
-    return (
-      <div className="zb-empty">
-        <ShoppingCart size={30} />
-        <h3>Buyurtma uchun kiring</h3>
-        <p className="zb-muted">Savatingiz saqlanadi — kirgandan keyin shu yerdan davom etasiz.</p>
-        <div className="zb-row"><button className="zb-btn zb-btn-ghost" onClick={onBack}>Savatga qaytish</button><button className="zb-btn zb-btn-primary" onClick={onLogin}>Kirish</button></div>
-      </div>
-    );
-  }
-
-  const submit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (busy) return;
-    const phone = normalizePhone(form.phone);
-    const telegram = normalizeTelegram(form.telegram);
-    const next: Record<string, string> = {};
-    if (form.name.trim().length < 2) next.name = "Ismingizni yozing";
-    if (!PHONE_PATTERN.test(phone)) next.phone = "Telefon +998… yoki +82… (Koreya) ko‘rinishida bo‘lsin";
-    if (telegram && !TELEGRAM_PATTERN.test(telegram)) next.telegram = "Telegram nomi: @nom (5–32 belgi)";
-    if (form.address.trim().length < 8) next.address = "Manzilni to‘liqroq yozing";
-    setErrors(next);
-    if (Object.keys(next).length) return;
-    setBusy(true);
-    try {
-      await cart.commit();
-      const order = await placeOrder({ id: orderId, name: form.name.trim(), phone, telegram, address: form.address.trim(), note: form.note.trim(), payment: "chat", delivery: "post" });
-      cart.clear();
-      onPlaced(order);
-    } catch (error) {
-      if (error instanceof StoreError && error.status === 401) onLogin();
-      else toast.error(error instanceof Error ? error.message : "Buyurtma saqlanmadi.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const fields = [
-    ["name", "Ism", "name", STORE_LIMITS.name, undefined],
-    ["phone", "Telefon", "tel", 24, "+998 90 123 45 67 yoki +82 10 1234 5678"],
-    ["telegram", "Telegram (ixtiyoriy)", "off", 40, "@foydalanuvchi_nomi"],
-    ["address", "Manzil", "street-address", STORE_LIMITS.address, undefined],
-    ["note", "Izoh (ixtiyoriy)", "off", STORE_LIMITS.note, undefined],
-  ] as const;
-
-  return (
-    <form className="zb-checkout" onSubmit={(e) => void submit(e)} noValidate>
-      <section className="zb-panel">
-        <h3>Yetkazib berish</h3>
-        {fields.map(([key, label, autoComplete, max, placeholder]) => (
-          <div className="zb-field" key={key}>
-            <label htmlFor={`co-${key}`}>{label}</label>
-            <input id={`co-${key}`} autoComplete={autoComplete} placeholder={placeholder} inputMode={key === "phone" ? "tel" : undefined} value={form[key]} onChange={set(key)} maxLength={max} aria-invalid={Boolean(errors[key])} aria-describedby={errors[key] ? `co-${key}-err` : undefined} />
-            {errors[key] && <small id={`co-${key}-err`} role="alert">{errors[key]}</small>}
-          </div>
-        ))}
-      </section>
-      <section className="zb-panel zb-pay">
-        <h3>To‘lov</h3>
-        <p className="zb-note">To‘lov chatda: admin hisob raqam yuboradi, siz chek rasmini shu chatga tashlaysiz.</p>
-      </section>
-      <Totals cart={cart} />
-      <div className="zb-row"><button type="button" className="zb-btn zb-btn-ghost" onClick={onBack}>Orqaga</button><button className="zb-btn zb-btn-primary" disabled={busy}>{busy ? "Saqlanmoqda..." : "Buyurtmani tasdiqlash"}</button></div>
-    </form>
-  );
-}
-
-function Confirmation({ order, onChat, onLibrary }: { order: StoreOrder; onChat: () => void; onLibrary: () => void }) {
-  return (
-    <div className="zb-empty zb-success">
-      <span className="zb-success-mark"><Check size={30} /></span>
-      <h3>Buyurtma qabul qilindi</h3>
-      <p>№ {order.id}<br />{formatPrice(order.total)}</p>
-      <p className="zb-muted">Admin chatda hisob raqam yuboradi.</p>
-      <div className="zb-row"><button className="zb-btn zb-btn-ghost" onClick={onLibrary}>Buyurtmalarim</button><button className="zb-btn zb-btn-primary" onClick={onChat}><MessageCircle size={17} />Chatga o‘tish</button></div>
-    </div>
-  );
-}
-

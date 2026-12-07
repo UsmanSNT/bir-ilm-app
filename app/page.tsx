@@ -17,8 +17,7 @@ import {
 } from "lucide-react";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import Dock from "./dock";
-import BookStore, { type StoreRoute } from "./book-store";
-import type { AccountTab, AdminArea } from "./store-account";
+import BookStore, { type StoreEntry, type StoreRoute } from "./book-store";
 import {
   Dialog,
   DialogClose,
@@ -50,8 +49,6 @@ import { RESET_TOKEN_PATTERN, type Book } from "@/shared/contract";
 import { ResetPasswordForm } from "./password-auth";
 import { TwoFactorDialog } from "./two-factor";
 import { useViewer } from "@/lib/api/roles-client";
-import { useAdminAttention } from "@/lib/api/admin-attention";
-import { useStoreInbox } from "@/lib/api/store-client";
 import { markNotificationsRead, refreshNotifications, useNotifications } from "@/lib/api/notifications-client";
 import { absoluteUrl } from "@/lib/api/config";
 import { ExitGuard } from "./exit-guard";
@@ -245,11 +242,11 @@ export default function App() {
   // Yopilayotgan oyna turi: yopilish animatsiyasi (masalan, noma o'ralishi) tugaguncha uslub saqlanadi.
   const [closingModal, setClosingModal] = useState("");
   const dialogKind = modal || closingModal;
-  // Shaxsiy sahifa va do'kon Hisobim bitta joyda: Hisobim ochiladi (bildirishnoma, profil, avatar).
+  // Bir Ilm'dan do'konning kerakli bo'limini ochish (masalan, «Xaridlarim»). Do'kon holati Bir Ilm'ga bog'liq emas.
   const [storeRoute, setStoreRoute] = useState<StoreRoute | undefined>(undefined);
-  const openStoreAccount = (tab: AccountTab, area?: AdminArea) => {
+  const openStoreAccount = (entry: StoreEntry) => {
     setModal("");
-    setStoreRoute({ tab, area, nonce: (storeRoute?.nonce ?? 0) + 1 });
+    setStoreRoute({ entry, nonce: (storeRoute?.nonce ?? 0) + 1 });
     setStore(true);
     window.scrollTo({ top: 0 });
   };
@@ -384,9 +381,9 @@ export default function App() {
   }, [data.note, noteReady]);
 
   const go = (value: string) => {
-    // "store:<bo'lim>" — Book Store hisobining bo'limi (masalan, xabarlar); qolgani — Bir Ilm yorliqlari.
+    // "store:<bo'lim>" — Book Store bo'limi (xaridlar yoki xabarlar); qolgani — Bir Ilm yorliqlari.
     if (value.startsWith("store:")) {
-      openStoreAccount(value.slice("store:".length) as AccountTab);
+      openStoreAccount(value === "store:messages" ? "messages" : "orders");
       return;
     }
     // Mehmon uchun profil = kirish oynasi; joriy bo'lim saqlanadi.
@@ -410,14 +407,6 @@ export default function App() {
   // Parolni tiklash havolasi (/?reset=<token>): token manzildan darhol olib tashlanadi.
   const [resetToken, setResetToken] = useState("");
   const [twoFactorOpen, setTwoFactorOpen] = useState(false);
-  const onAdminNew = useCallback((change: { orders: number; chats: number }) => {
-    if (change.orders) toast.success(change.orders === 1 ? "Yangi buyurtma keldi!" : `${change.orders} ta yangi buyurtma keldi!`);
-    else if (change.chats) toast("Do‘kon chatida yangi xabar bor");
-  }, []);
-  const attention = useAdminAttention(viewer?.role === "admin", onAdminNew);
-  // Qo'ng'iroqcha = yangi e'lonlar + do'kon yozishmalari (xaridor: o'qilmagan xabarlar; admin: yangi buyurtma va chatlar).
-  // Admin ham xarid qilishi mumkin — ikkala hisob birga qo'shiladi.
-  const isAdmin = viewer?.role === "admin";
 
   // Navbar: sahifa surilganda shaffof-xira (blur) holatga o'tadi; balandligi CSS'ga beriladi —
   // bosh sahifadagi koshinli blok navbar ortidan boshlanib, u bilan bitta yaxlit blok bo'lib ko'rinadi.
@@ -438,13 +427,10 @@ export default function App() {
     observer.observe(header);
     headerObserver.current = observer;
   }, []);
-  const storeInbox = useStoreInbox(Boolean(viewer?.signedIn)).inbox;
-  const customerUnread = storeInbox?.unread ?? 0;
-  const storeCount = customerUnread + (isAdmin ? attention.total : 0);
   const inbox = useNotifications(Boolean(viewer?.signedIn));
-  const bell = unreadAnnouncements.length + inbox.unread + storeCount;
+  // Qo'ng'iroqcha — faqat Bir Ilm: yangi e'lonlar va bildirishnomalar. Do'kon xabarlari faqat do'kon ichida.
+  const bell = unreadAnnouncements.length + inbox.unread;
   const badge = bell > 0 ? <span className="bell-badge">{bell > 9 ? "9+" : bell}</span> : null;
-  const unreadThreads = storeInbox?.items.filter((item) => item.unread > 0) ?? [];
   useEffect(() => {
     const token = new URLSearchParams(window.location.search).get("reset");
     if (!token || !RESET_TOKEN_PATTERN.test(token)) return;
@@ -606,13 +592,7 @@ export default function App() {
         <BookStore
           key={storeRoute?.nonce ?? 0}
           route={storeRoute}
-          shelf={data.shelf}
           onBack={() => { setStore(false); window.scrollTo({ top: 0 }); }}
-          onToggle={(id) => {
-            const saved = data.shelf.includes(id);
-            update({ shelf: saved ? data.shelf.filter((item) => item !== id) : [...data.shelf, id] });
-            toast.success(saved ? "Javondan olindi" : "Javonga qo‘shildi");
-          }}
         />
       )}
       <div hidden={store} className={`app-shell${tab === "home" ? " show-mobile-home" : ""}${tab === "community" ? " show-community" : ""}${tab === "shelf" ? " show-mobile-shelf" : ""}${tab === "talks" ? " show-talks" : ""}${tab === "profile" ? " show-profile" : ""}`}>
@@ -635,7 +615,7 @@ export default function App() {
               </button>
               <PomodoroButton className="icon-btn" />
               <button className="icon-btn" aria-label="Bildirishnomalar" onClick={() => setModal("notifications")}><ScrollIcon size={22} />{badge}</button>
-              <button className="topbar-avatar" aria-label={attention.total ? `Profil, ${attention.total} ta yangi` : "Profil"} onClick={() => go("profile")}>{viewer?.avatarUrl ? <img src={absoluteUrl(viewer.avatarUrl)} alt="" referrerPolicy="no-referrer" /> : <span>{shownName.slice(0, 1).toUpperCase()}</span>}{storeCount > 0 && <b className="avatar-badge">{storeCount > 9 ? "9+" : storeCount}</b>}</button>
+              <button className="topbar-avatar" aria-label="Profil" onClick={() => go("profile")}>{viewer?.avatarUrl ? <img src={absoluteUrl(viewer.avatarUrl)} alt="" referrerPolicy="no-referrer" /> : <span>{shownName.slice(0, 1).toUpperCase()}</span>}</button>
             </div>
           </header>
 
@@ -886,10 +866,6 @@ export default function App() {
                 <NotificationCenter
                   notifications={inbox.items}
                   announcements={unreadAnnouncements}
-                  storeThreads={unreadThreads}
-                  isAdmin={isAdmin}
-                  adminOrders={attention.orders}
-                  adminChats={attention.chats}
                   onOpenNotification={(item) => {
                     void markNotificationsRead({ ids: [item.id] });
                     openPost(item.postId, item.replyId);
@@ -898,7 +874,6 @@ export default function App() {
                     markAnnouncementsRead([item.id]);
                     openPost(item.id);
                   }}
-                  onOpenStore={openStoreAccount}
                   onReadAll={() => {
                     if (inbox.items.length) void markNotificationsRead({ all: true });
                     markAnnouncementsRead(unreadAnnouncements.map((item) => item.id));

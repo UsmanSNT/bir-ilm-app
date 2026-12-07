@@ -1,310 +1,367 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { ArrowLeft, BookOpen, CalendarDays, ChevronLeft, ChevronRight, LayoutDashboard, Library, MessageCircle, Minus, Plus, ShoppingBag, ShoppingCart, Star, Trash2, UserRound } from "lucide-react";
-import { fetchMyReviews, fetchOrders, useCart } from "@/lib/api/store-client";
-import { useViewer } from "@/lib/api/roles-client";
-import { useAdminAttention } from "@/lib/api/admin-attention";
-import { formatPrice, type MyReview, ORDER_STATUS_LABELS, STORE_LIMITS, type StoreBook, type StoreOrder } from "@/shared/contract";
-import AdminOrders from "./admin-orders";
-import AdminStoreBooks from "./admin-store-books";
-import AdminStoreChat from "./admin-store-chat";
+/**
+ * «Hisobim» — faqat do'konga tegishli: buyurtmalar, xabarlar, savat, baholar va do'kon sozlamalari
+ * (aloqa ma'lumoti, bildirishnomalar, manzillar). Bir Ilm profili va sozlamalaridan alohida.
+ */
+import { FormEvent, useEffect, useState } from "react";
+import {
+  Bell, Bookmark, BookOpen, Crown, LogIn, MapPin, MessageCircle, Package, Plus, Settings, ShoppingBag, Sparkles, Star, Trash2, UserRound, X,
+} from "lucide-react";
+import { toast } from "sonner";
+import {
+  addAddress,
+  cancelOrder,
+  deleteAddress,
+  fetchAddresses,
+  fetchMyReviews,
+  fetchStoreProfile,
+  saveStoreProfile,
+  updateAddress,
+} from "@/lib/api/store-client";
+import {
+  DEFAULT_STORE_PREFS,
+  DELIVERY_LABELS,
+  formatPrice,
+  ORDER_STATUS_BUYER_LABELS,
+  STORE_ADDRESS_LIMIT,
+  STORE_LIMITS,
+  STORE_ROLE_LABELS,
+  type MyReview,
+  type StoreAddress,
+  type StoreAttention,
+  type StoreBook,
+  type StoreMe,
+  type StoreOrder,
+  type StorePrefs,
+  type StoreProfile,
+  type Viewer,
+} from "@/shared/contract";
 import { OrderProgress } from "./order-status";
-import StoreMessages, { type Conversation } from "./store-messages";
-import StoreSettings from "./store-settings";
 import { BookCover } from "./store-ui";
-import { HeroTop, StatGrid, grouped } from "./profile-hero";
-import ProfileMenu, { type MenuItem } from "./profile-menu";
+import { Card, Chip, dateLabel, Empty, initialOf, Label, Loading, Row, Segmented, SwitchRow, TopBar } from "./store-kit";
 
-export type Cart = ReturnType<typeof useCart>;
-/**
- * Book Store hisobi: faqat do'kon ma'lumotlari (xaridlar, savat, baholar, xabarlar, do'kon boshqaruvi).
- * `cart` — hisobning asosiy sahifasi (muqova, ko'rsatkichlar va xaridlar bo'limlari); qolganlari — ichki ekranlar.
- */
-export type AccountTab = "cart" | "messages" | "settings" | "admin" | "menu";
-export type AdminArea = "orders" | "chat" | "books";
-export type PurchaseView = "orders" | "cart" | "reviews";
-const PURCHASE_VIEWS: [PurchaseView, string][] = [["orders", "Xaridlar"], ["cart", "Savat"], ["reviews", "Baholar"]];
+export type AccountView = "orders" | "inbox" | "cart" | "shelf" | "reviews" | "settings" | "ai";
 
-const SCREEN_TITLES: Record<Exclude<AccountTab, "cart">, string> = {
-  menu: "Do‘kon boshqaruvi",
-  messages: "Xabarlar",
-  settings: "Hisob sozlamalari",
-  admin: "Do‘kon boshqaruvi",
-};
-const ADMIN_AREAS: [AdminArea, string][] = [
-  ["orders", "Buyurtmalar"],
-  ["chat", "Do‘kon chati"],
-  ["books", "Kitoblar"],
-];
-
-export type StoreAccountProps = {
-  tab: AccountTab;
-  /** Admin «Boshqaruv» ichida ochiladigan bo'lim (bildirishnomadan). */
-  adminArea?: AdminArea;
-  /** Savat bo'limidagi ko'rinish: oxirgi xaridlar, savat yoki baholar. */
-  purchaseView: PurchaseView;
-  onPurchaseView: (view: PurchaseView) => void;
-  /** Do'kon yozishmalarining o'qilmaganlari. */
-  unread: number;
-  onTab: (tab: AccountTab) => void;
-  cart: Cart;
-  books: StoreBook[];
-  messagesStart: Conversation | null;
-  chatBook: StoreBook | null;
-  onOpen: (book: StoreBook) => void;
-  onCheckout: () => void;
-  onCatalog: () => void;
-  onOrderChat: (order: StoreOrder) => void;
-  onNeedLogin: () => void;
-};
-
-/** Xaridlar va baholar bir marta yuklanadi: ko'rsatkichlar ham, bo'limlar ham shu ma'lumotdan foydalanadi. */
-function useStoreSummary(signedIn: boolean) {
-  const [orders, setOrders] = useState<StoreOrder[] | null>(null);
-  const [reviews, setReviews] = useState<MyReview[] | null>(null);
-  useEffect(() => {
-    if (!signedIn) return;
-    let alive = true;
-    fetchOrders().then((items) => { if (alive) setOrders(items); }).catch(() => { if (alive) setOrders([]); });
-    fetchMyReviews().then((items) => { if (alive) setReviews(items); }).catch(() => { if (alive) setReviews([]); });
-    return () => { alive = false; };
-  }, [signedIn]);
-  return { orders, reviews };
-}
-
-/**
- * Book Store hisobi — Bir Ilm profili bilan bir xil ko'rinish (muqova, avatar, ko'rsatkich kartalari, menyu),
- * lekin faqat do'kon ma'lumotlari: xaridlar, olingan kitoblar, savat, baholar, xabarlar va hisob sozlamalari.
- */
-export default function StoreAccount({ tab, adminArea, purchaseView, onPurchaseView, unread, onTab, cart, books, messagesStart, chatBook, onOpen, onCheckout, onCatalog, onOrderChat, onNeedLogin }: StoreAccountProps) {
-  const viewer = useViewer();
-  const signedIn = Boolean(viewer?.signedIn);
-  const isAdmin = viewer?.role === "admin";
-  const attention = useAdminAttention(isAdmin);
-  const { orders, reviews } = useStoreSummary(signedIn);
-  // Menyudan tanlangan boshqaruv bo'limi; bildirishnomadan kelgan `adminArea` o'zgarsa, o'sha ustun turadi.
-  const [areaPick, setAreaPick] = useState<{ base?: AdminArea; area: AdminArea } | null>(null);
-  const area = areaPick && areaPick.base === adminArea ? areaPick.area : adminArea;
-  // Ichki ekrandan «orqaga»: menyudan ochilgan bo'lsa — menyuga, aks holda — hisob sahifasiga.
-  const [backTo, setBackTo] = useState<AccountTab>("cart");
-
-  const go = (next: AccountTab) => {
-    setBackTo(next === "menu" || tab === "cart" ? "cart" : tab === "menu" ? "menu" : backTo);
-    onTab(next);
-    window.scrollTo({ top: 0, behavior: "instant" });
-  };
-  const showView = (view: PurchaseView) => { onPurchaseView(view); onTab("cart"); };
-  const openArea = (next: AdminArea) => { setAreaPick({ base: adminArea, area: next }); go("admin"); };
-
-  if (!viewer) return <section className="sa" aria-busy="true" />;
-
-  if (tab !== "cart") {
-    // Menyu faqat adminga: unda do'kon boshqaruvi. Hisob sozlamalari, xabarlar va xaridlar asosiy sahifaning o'zida.
-    const adminItems: MenuItem[] = [
-      { id: "admin-orders", title: "Buyurtmalar", icon: ShoppingBag, tone: "tilla", value: attention.orders ? `${attention.orders} ta yangi` : undefined, onClick: () => openArea("orders") },
-      { id: "admin-chat", title: "Do‘kon chati", icon: MessageCircle, tone: "firuza", value: attention.chats ? `${attention.chats} ta yangi` : undefined, onClick: () => openArea("chat") },
-      { id: "admin-books", title: "Kitoblar", icon: LayoutDashboard, tone: "lojuvard", onClick: () => openArea("books") },
-    ];
-    return (
-      <section className="sa sa-screen" aria-label={SCREEN_TITLES[tab]}>
-        <header className="sa-head">
-          <button type="button" className="sa-head-back" onClick={() => go(tab === "menu" ? "cart" : backTo)} aria-label="Orqaga"><ChevronLeft size={23} /></button>
-          <h1>{SCREEN_TITLES[tab]}</h1>
-          <span />
-        </header>
-        {tab === "menu" && isAdmin && <ProfileMenu search={false} groups={[{ id: "admin", title: "Boshqaruv", items: adminItems }]} />}
-        {tab === "messages" && (signedIn
-          ? <StoreMessages key={`${messagesStart?.kind === "order" ? messagesStart.order.id : "list"}-${chatBook?.id ?? ""}`} initial={messagesStart} bookId={chatBook?.id} bookTitle={chatBook?.title} onNeedLogin={onNeedLogin} />
-          : <SignInPrompt text="Admin bilan yozishish faqat ro‘yxatdan o‘tgan kitobxonlar uchun." onNeedLogin={onNeedLogin} />)}
-        {tab === "settings" && (signedIn ? <StoreSettings /> : <SignInPrompt text="Yetkazib berish ma’lumotlari kirgan hisobingizda saqlanadi." onNeedLogin={onNeedLogin} />)}
-        {tab === "admin" && isAdmin && <AdminArea key={area ?? "list"} initial={area} embedded={backTo === "menu"} />}
-      </section>
-    );
-  }
-
-  const joinedYear = viewer.joinedAt ? new Date(viewer.joinedAt).getFullYear() : null;
-  const count = (value: number | null | undefined) => (signedIn ? (value == null ? "—" : grouped(value)) : "0");
-
-  return (
-    <section className="sa" aria-label="Book Store hisobi">
-      <header className="pv">
-        <HeroTop
-          viewer={viewer}
-          tone="firuza"
-          onMenu={isAdmin ? () => go("menu") : undefined}
-          actions={signedIn ? <>
-            <button type="button" className="pv-edit" onClick={() => go("settings")}>Hisob sozlamalari</button>
-            <button type="button" className="pv-share sa-msg" onClick={() => go("messages")} aria-label={unread ? `Xabarlar, ${unread} ta yangi` : "Xabarlar"} title="Xabarlar">
-              <MessageCircle size={19} />
-              {unread > 0 && <b>{unread > 9 ? "9+" : unread}</b>}
-            </button>
-          </> : <button type="button" className="pv-edit" onClick={onNeedLogin}>Kirish</button>}
-        />
-        <div className="pv-identity">
-          <h2>{viewer.name || "Kitobxon"}</h2>
-          <p className="pv-handle">
-            {viewer.username && <span>@{viewer.username}</span>}
-            <b className="pv-role-chip is-store">Book Store xaridori</b>
-          </p>
-          {joinedYear && <ul className="pv-meta"><li><CalendarDays size={17} />{joinedYear}-yildan beri a’zo</li></ul>}
-        </div>
-        <StatGrid
-          columns={3}
-          items={[
-            { key: "orders", label: "Xaridlar", icon: ShoppingBag, tone: "tilla", value: count(orders?.length), onClick: () => showView("orders") },
-            { key: "cart", label: "Savatda", icon: ShoppingCart, tone: "anor", value: grouped(cart.count), onClick: () => showView("cart") },
-            { key: "reviews", label: "Baholar", icon: Star, tone: "lojuvard", value: count(reviews?.length), onClick: () => showView("reviews") },
-          ]}
-        />
-      </header>
-      <PurchasesView view={purchaseView} onView={onPurchaseView} cart={cart} books={books} signedIn={signedIn} orders={orders} reviews={reviews} onCheckout={onCheckout} onCatalog={onCatalog} onOpen={onOpen} onOrderChat={onOrderChat} onNeedLogin={onNeedLogin} />
-    </section>
-  );
-}
-
-function SignInPrompt({ text, onNeedLogin }: { text: string; onNeedLogin: () => void }) {
-  return (
-    <div className="zb-empty">
-      <UserRound size={30} />
-      <h3>Kirish kerak</h3>
-      <p className="zb-muted">{text}</p>
-      <button className="zb-btn zb-btn-primary" onClick={onNeedLogin}>Kirish</button>
-    </div>
-  );
-}
-
-/** Admin «Boshqaruv»: do'kon boshqaruvi. Avval ro'yxat, bo'lim tanlanganda — shu bo'lim bilan (filtrlar bitta qatorda). */
-function AdminArea({ initial, embedded = false }: { initial?: AdminArea; embedded?: boolean }) {
-  const [area, setArea] = useState<AdminArea | null>(initial ?? null);
-  const attention = useAdminAttention(true);
-  const counts: Partial<Record<AdminArea, number>> = { orders: attention.orders, chat: attention.chats };
-  if (!area) {
-    return (
-      <section className="sa-admin" aria-label="Do‘kon boshqaruvi">
-        <div className="sa-menu">
-          {ADMIN_AREAS.map(([id, label]) => (
-            <button key={id} type="button" className="sa-row" onClick={() => setArea(id)}>
-              <span>{label}</span>
-              {(counts[id] ?? 0) > 0 && <small>{counts[id]} ta yangi</small>}
-              <ChevronRight size={17} aria-hidden="true" />
-            </button>
-          ))}
-        </div>
-      </section>
-    );
-  }
-  return (
-    <section className="sa-admin" aria-label={ADMIN_AREAS.find(([id]) => id === area)?.[1]}>
-      {!embedded && <button type="button" className="sa-back-link" onClick={() => setArea(null)}><ArrowLeft size={17} aria-hidden="true" />Boshqaruv</button>}
-      {area === "orders" && <AdminOrders />}
-      {area === "chat" && <AdminStoreChat />}
-      {area === "books" && <AdminStoreBooks />}
-    </section>
-  );
-}
-
-function CartView({ cart, onCheckout, onCatalog, onOpen }: { cart: Cart; onCheckout: () => void; onCatalog: () => void; onOpen: (b: StoreBook) => void }) {
-  if (!cart.ready) return <p className="zb-muted" role="status">Yuklanmoqda...</p>;
-  if (!cart.items.length) return <div className="zb-empty"><ShoppingCart size={30} /><h3>Savat bo‘sh</h3><button className="zb-btn zb-btn-primary" onClick={onCatalog}>Do‘konga o‘tish</button></div>;
-  return (
-    <div className="zb-cart">
-      {cart.items.map(({ book, qty }) => (
-        <article className="zb-line" key={book.id}>
-          <button className="zb-line-cover" onClick={() => onOpen(book)} aria-label={`${book.title} haqida`}><BookCover book={book} size="sm" /></button>
-          <div className="zb-line-info"><strong>{book.title}</strong><span className="zb-muted">{book.author}</span><span className="zb-line-price">{formatPrice(book.price * qty)}</span></div>
-          <div className="zb-qty">
-            <button aria-label="Kamaytirish" onClick={() => cart.setQty(book.id, qty - 1)}>{qty === 1 ? <Trash2 size={15} /> : <Minus size={15} />}</button>
-            <span aria-live="polite">{qty}</span>
-            <button aria-label="Ko‘paytirish" disabled={qty >= STORE_LIMITS.maxQty} onClick={() => cart.setQty(book.id, qty + 1)}><Plus size={15} /></button>
-          </div>
-        </article>
-      ))}
-      <Totals cart={cart} />
-      <button className="zb-btn zb-btn-primary zb-btn-block" onClick={onCheckout}>Rasmiylashtirish · {formatPrice(cart.total)}</button>
-    </div>
-  );
-}
-
-export function Totals({ cart }: { cart: Cart }) {
-  return (
-    <dl className="zb-totals">
-      <div><dt>Kitoblar ({cart.count})</dt><dd>{formatPrice(cart.total)}</dd></div>
-      <div><dt>Yetkazib berish</dt><dd>Operator aytadi</dd></div>
-      <div className="zb-totals-sum"><dt>Jami</dt><dd>{formatPrice(cart.total)}</dd></div>
-    </dl>
-  );
-}
-
-
-/** Savat bo'limi: Oxirgi xaridlar | Savat | Baholar. */
-function PurchasesView({ view, onView, cart, books, signedIn, orders, reviews, onCheckout, onCatalog, onOpen, onOrderChat, onNeedLogin }: {
-  view: PurchaseView; onView: (view: PurchaseView) => void; cart: Cart; books: StoreBook[]; signedIn: boolean;
-  orders: StoreOrder[] | null; reviews: MyReview[] | null;
-  onCheckout: () => void; onCatalog: () => void; onOpen: (book: StoreBook) => void; onOrderChat: (order: StoreOrder) => void; onNeedLogin: () => void;
+export function AccountHome({ viewer, me, attention, cartCount, shelfCount, orders, unread, onView, onAdmin, onLogin }: {
+  viewer: Viewer | null; me: StoreMe | null; attention: StoreAttention; cartCount: number; shelfCount: number;
+  orders: StoreOrder[] | null; unread: number; onView: (view: AccountView) => void; onAdmin: () => void; onLogin: () => void;
 }) {
+  const signedIn = Boolean(viewer?.signedIn);
+  const active = orders?.filter((o) => o.status !== "delivered" && o.status !== "cancelled").length ?? 0;
   return (
     <>
-      <div className="p-tabs p-main-tabs sa-tabs-main" role="tablist" aria-label="Xaridlar bo‘limlari">
-        {PURCHASE_VIEWS.map(([id, label]) => (
-          <button key={id} type="button" role="tab" aria-selected={view === id} onClick={() => onView(id)}>
-            {label}
-            {id === "cart" && cart.count > 0 && <i aria-label={`${cart.count} ta mahsulot`}>{cart.count}</i>}
-          </button>
-        ))}
-      </div>
-      {view === "orders" && <OrdersView signedIn={signedIn} orders={orders} onOrderChat={onOrderChat} onNeedLogin={onNeedLogin} />}
-      {view === "cart" && <CartView cart={cart} onCheckout={onCheckout} onCatalog={onCatalog} onOpen={onOpen} />}
-      {view === "reviews" && <ReviewsView signedIn={signedIn} reviews={reviews} books={books} onOpen={onOpen} onNeedLogin={onNeedLogin} />}
+      <TopBar large title="Hisobim" sub="Do‘kon hisobi" />
+      <Card className="sd-profile">
+        <span className="sd-avatar">
+          {/* eslint-disable-next-line @next/next/no-img-element -- profil rasmi tashqi manzil bo'lishi mumkin */}
+          {viewer?.avatarUrl ? <img src={viewer.avatarUrl} alt="" /> : initialOf(viewer?.name ?? "")}
+        </span>
+        <span className="sd-profile-text">
+          <strong>{signedIn ? viewer?.name || "Kitobxon" : "Mehmon"}</strong>
+          <small>{signedIn ? (viewer?.username ? `@${viewer.username}` : "Kitob do‘koni xaridori") : "Buyurtma va javon uchun kiring"}</small>
+          {me?.role && <Chip tone="tilla">{STORE_ROLE_LABELS[me.role]}</Chip>}
+        </span>
+        {!signedIn && <button type="button" className="sd-btn is-primary is-small" onClick={onLogin}><LogIn size={16} />Kirish</button>}
+      </Card>
+
+      {signedIn && (
+        <div className="sd-stats">
+          <button type="button" onClick={() => onView("orders")}><strong>{orders?.length ?? "—"}</strong><small>Buyurtma</small></button>
+          <button type="button" onClick={() => onView("cart")}><strong>{cartCount}</strong><small>Savatda</small></button>
+          <button type="button" onClick={() => onView("shelf")}><strong>{shelfCount}</strong><small>Javonda</small></button>
+        </div>
+      )}
+
+      {me?.role && (
+        <>
+          <Label>Boshqaruv</Label>
+          <Card>
+            <Row icon={Crown} tone="tilla" title="Do‘kon boshqaruvi" sub="Panel, buyurtmalar, chat, kitoblar" badge={attention.total} onClick={onAdmin} />
+          </Card>
+        </>
+      )}
+
+      <Label>Xaridlar</Label>
+      <Card>
+        <Row icon={Package} tone="lojuvard" title="Buyurtmalarim" value={active ? `${active} ta faol` : undefined} onClick={() => onView("orders")} />
+        <Row icon={MessageCircle} tone="firuza" title="Xabarlar" sub="Operator va buyurtma yozishmalari" badge={unread} onClick={() => onView("inbox")} />
+        <Row icon={ShoppingBag} tone="anor" title="Savat" value={cartCount ? `${cartCount} ta` : undefined} onClick={() => onView("cart")} />
+        <Row icon={Star} tone="tilla" title="Baholarim" onClick={() => onView("reviews")} />
+      </Card>
+
+      <Label>Sozlamalar</Label>
+      <Card>
+        <Row icon={Settings} title="Do‘kon sozlamalari" sub="Aloqa, manzillar, bildirishnomalar" onClick={() => onView("settings")} />
+        <Row icon={Sparkles} tone="lojuvard" title="AI maslahatchi" onClick={() => onView("ai")} />
+      </Card>
+      <p className="sd-foot">Do‘kon hisobi Bir Ilm sozlamalaridan alohida: bu yerdagi o‘zgarishlar faqat do‘konga tegishli.</p>
     </>
   );
 }
 
-function OrdersView({ signedIn, orders, onOrderChat, onNeedLogin }: { signedIn: boolean; orders: StoreOrder[] | null; onOrderChat: (order: StoreOrder) => void; onNeedLogin: () => void }) {
-  if (!signedIn) return <SignInPrompt text="Xaridlaringiz kirgan hisobingizda saqlanadi." onNeedLogin={onNeedLogin} />;
-  if (orders === null) return <p className="zb-muted" role="status">Yuklanmoqda...</p>;
-  if (!orders.length) return <div className="zb-empty"><Library size={30} /><h3>Hali kitob olinmagan</h3><p className="zb-muted">Buyurtma bergach, bu yerda holati ko‘rinadi.</p></div>;
+function SignIn({ text, onLogin }: { text: string; onLogin: () => void }) {
+  return <Empty icon={UserRound} title="Kirish kerak" text={text} action={<button type="button" className="sd-btn is-primary" onClick={onLogin}>Kirish</button>} />;
+}
+
+type OrderFilter = "active" | "all";
+const isActive = (o: StoreOrder) => o.status !== "delivered" && o.status !== "cancelled";
+
+export function OrdersScreen({ orders, signedIn, onBack, onOpen, onLogin, onCatalog }: {
+  orders: StoreOrder[] | null; signedIn: boolean; onBack: () => void; onOpen: (order: StoreOrder) => void; onLogin: () => void; onCatalog: () => void;
+}) {
+  const [filter, setFilter] = useState<OrderFilter>("active");
+  const shown = (orders ?? []).filter((o) => filter === "all" || isActive(o));
   return (
-    <div className="zb-cart">
-      {orders.map((o) => (
-        <article className="zb-order" key={o.id}>
-          <div className="zb-order-head"><strong>№ {o.id}</strong><span className="zb-status" data-status={o.status}>{ORDER_STATUS_LABELS[o.status]}</span></div>
-          <p className="zb-muted">{new Date(o.createdAt).toLocaleDateString("ru-RU")} · {o.lines.map((l) => `${l.title} ×${l.qty}`).join(", ")}</p>
-          <strong>{formatPrice(o.total)}</strong>
-          <OrderProgress status={o.status} />
-          <button type="button" className="zb-btn zb-btn-ghost zb-order-chat" onClick={() => onOrderChat(o)}>
-            <MessageCircle size={16} />Buyurtma yozishmasi
-            {o.userUnread > 0 && <b aria-label={`${o.userUnread} ta yangi xabar`}>{o.userUnread}</b>}
-          </button>
-        </article>
-      ))}
-    </div>
+    <>
+      <TopBar onBack={onBack} title="Buyurtmalarim" />
+      {!signedIn ? <SignIn text="Buyurtmalaringiz kirgan hisobingizda saqlanadi." onLogin={onLogin} /> : orders === null ? <Loading /> : !orders.length ? (
+        <Empty icon={Package} title="Hali buyurtma yo‘q" text="Buyurtma bergach, holati shu yerda ko‘rinadi." action={<button type="button" className="sd-btn is-primary" onClick={onCatalog}>Katalogga o‘tish</button>} />
+      ) : (
+        <>
+          <Segmented label="Buyurtmalar" value={filter} onChange={setFilter} options={[["active", "Faol"], ["all", "Hammasi"]]} />
+          {!shown.length ? <p className="sd-note">Faol buyurtma yo‘q.</p> : (
+            <ul className="sd-list">
+              {shown.map((o) => (
+                <li key={o.id}>
+                  <button type="button" className="sd-order" onClick={() => onOpen(o)}>
+                    <span className="sd-order-head"><strong>№ {o.id}</strong><span className="sd-status" data-status={o.status}>{ORDER_STATUS_BUYER_LABELS[o.status]}</span></span>
+                    <span className="sd-muted">{dateLabel(o.createdAt)} · {o.lines.reduce((n, l) => n + l.qty, 0)} ta kitob · {DELIVERY_LABELS[o.delivery]}</span>
+                    <span className="sd-order-foot">
+                      <strong>{formatPrice(o.total)}</strong>
+                      {o.receiptPending && <Chip tone="tilla">Chek tekshirilmoqda</Chip>}
+                      {o.userUnread > 0 && <b className="sd-count">{o.userUnread}</b>}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </>
   );
 }
 
-function ReviewsView({ signedIn, reviews, books, onOpen, onNeedLogin }: { signedIn: boolean; reviews: MyReview[] | null; books: StoreBook[]; onOpen: (book: StoreBook) => void; onNeedLogin: () => void }) {
-  if (!signedIn) return <SignInPrompt text="Baholaringiz kirgan hisobingizda saqlanadi." onNeedLogin={onNeedLogin} />;
-  if (reviews === null) return <p className="zb-muted" role="status">Yuklanmoqda...</p>;
-  if (!reviews.length) return <div className="zb-empty"><Star size={30} /><h3>Baholar yo‘q</h3><p className="zb-muted">Kitob sahifasida baho va sharh qoldirsangiz, shu yerda chiqadi.</p></div>;
+/** Buyurtma sahifasi: jarayon, kitoblar, yetkazish, jami; chat va (to'lovgacha) bekor qilish. */
+export function OrderScreen({ order, books, onBack, onChat, onOpenBook, onChanged }: {
+  order: StoreOrder; books: StoreBook[]; onBack: () => void; onChat: () => void; onOpenBook: (book: StoreBook) => void; onChanged: (order: StoreOrder) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const byId = new Map(books.map((b) => [b.id, b]));
+  const itemsTotal = order.lines.reduce((n, l) => n + l.price * l.qty, 0);
+
+  async function cancel() {
+    if (!window.confirm("Buyurtma bekor qilinsinmi?")) return;
+    setBusy(true);
+    try {
+      onChanged(await cancelOrder(order.id));
+      toast.success("Buyurtma bekor qilindi");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Bekor qilinmadi.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <ul className="sa-reviews">
-      {reviews.map((r) => {
-        const book = books.find((b) => b.id === r.bookId);
-        return (
-          <li key={r.bookId}>
-            <button type="button" className="sa-review" onClick={() => book && onOpen(book)} disabled={!book}>
-              <span className="sa-review-cover">{r.coverUrl ? <img src={r.coverUrl} alt="" /> : <BookOpen size={18} />}</span>
-              <span className="sa-review-body">
-                <strong>{r.title}</strong>
-                <small>{r.author}</small>
-                <span className="sa-stars" aria-label={`${r.rating} yulduz`}>{"★".repeat(r.rating)}{"☆".repeat(5 - r.rating)}</span>
-                {r.body && <em>{r.body}</em>}
-                <time dateTime={r.updatedAt}>{new Date(r.updatedAt).toLocaleDateString("ru-RU")}</time>
-              </span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
+    <>
+      <TopBar onBack={onBack} title={`№ ${order.id}`} sub={dateLabel(order.createdAt)} />
+      <Card className="sd-pad">
+        <div className="sd-order-head"><strong>{ORDER_STATUS_BUYER_LABELS[order.status]}</strong>{order.receiptPending && <Chip tone="tilla">Chek tekshirilmoqda</Chip>}</div>
+        <OrderProgress status={order.status} />
+        {order.status === "new" && !order.receiptPending && <p className="sd-hint">To‘lov rekvizitlari chatda. To‘lagach, chek rasmini chatga yuboring.</p>}
+      </Card>
+
+      <Label>Kitoblar</Label>
+      <Card>
+        {order.lines.map((l) => {
+          const book = byId.get(l.bookId);
+          return (
+            <div key={l.bookId} className="sd-order-line">
+              {book ? <button type="button" className="sd-line-cover" onClick={() => onOpenBook(book)} aria-label={`${l.title} haqida`}><BookCover book={book} size="sm" /></button> : <span className="sd-line-cover is-missing"><BookOpen size={18} /></span>}
+              <span className="sd-line-info"><strong>{l.title}</strong><small>{l.qty} × {formatPrice(l.price)}</small></span>
+              <strong>{formatPrice(l.qty * l.price)}</strong>
+            </div>
+          );
+        })}
+      </Card>
+
+      <Label>Yetkazish</Label>
+      <Card className="sd-pad">
+        <p className="sd-addr"><MapPin size={17} />{order.delivery === "pickup" ? DELIVERY_LABELS.pickup : order.address}</p>
+        <p className="sd-muted">{order.name} · {order.phone}{order.telegram ? ` · @${order.telegram}` : ""}</p>
+        {order.note && <p className="sd-muted">Izoh: {order.note}</p>}
+      </Card>
+
+      <Card className="sd-totals">
+        <dl>
+          <div><dt>Kitoblar</dt><dd>{formatPrice(itemsTotal)}</dd></div>
+          <div><dt>Yetkazish</dt><dd>{order.deliveryFee ? formatPrice(order.deliveryFee) : "Bepul"}</dd></div>
+          <div className="is-sum"><dt>Jami</dt><dd>{formatPrice(order.total)}</dd></div>
+        </dl>
+      </Card>
+
+      <div className="sd-actions">
+        {order.status === "new" && <button type="button" className="sd-btn is-ghost is-danger" disabled={busy} onClick={() => void cancel()}><X size={16} />Bekor qilish</button>}
+        <button type="button" className="sd-btn is-primary" onClick={onChat}>
+          <MessageCircle size={17} />Buyurtma chati{order.userUnread > 0 && <b className="sd-count">{order.userUnread}</b>}
+        </button>
+      </div>
+    </>
+  );
+}
+
+export function ReviewsScreen({ books, signedIn, onBack, onOpen, onLogin }: { books: StoreBook[]; signedIn: boolean; onBack: () => void; onOpen: (book: StoreBook) => void; onLogin: () => void }) {
+  const [reviews, setReviews] = useState<MyReview[] | null>(null);
+  useEffect(() => {
+    if (!signedIn) return;
+    let alive = true;
+    fetchMyReviews().then((r) => { if (alive) setReviews(r); }).catch(() => { if (alive) setReviews([]); });
+    return () => { alive = false; };
+  }, [signedIn]);
+  return (
+    <>
+      <TopBar onBack={onBack} title="Baholarim" />
+      {!signedIn ? <SignIn text="Baholaringiz kirgan hisobingizda saqlanadi." onLogin={onLogin} /> : reviews === null ? <Loading /> : !reviews.length ? (
+        <Empty icon={Star} title="Baholar yo‘q" text="Kitob sahifasida baho va sharh qoldirsangiz, shu yerda chiqadi." />
+      ) : (
+        <ul className="sd-list">
+          {reviews.map((r) => {
+            const book = books.find((b) => b.id === r.bookId);
+            return (
+              <li key={r.bookId}>
+                <button type="button" className="sd-line is-button" onClick={() => book && onOpen(book)} disabled={!book}>
+                  {book ? <span className="sd-line-cover"><BookCover book={book} size="sm" /></span> : <span className="sd-line-cover is-missing"><BookOpen size={18} /></span>}
+                  <span className="sd-line-info">
+                    <strong>{r.title}</strong>
+                    <span className="sd-stars" aria-label={`${r.rating} yulduz`}>{"★".repeat(r.rating)}{"☆".repeat(5 - r.rating)}</span>
+                    {r.body && <em>{r.body}</em>}
+                    <small>{dateLabel(r.updatedAt)}</small>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+}
+
+const PREF_ROWS: [keyof StorePrefs, string, string][] = [
+  ["notifyOrders", "Buyurtma holati", "Tasdiqlandi, yo‘lga chiqdi, yetkazildi"],
+  ["notifyReplies", "Operator javoblari", "Chatdagi yangi xabarlar"],
+  ["notifyRestock", "Kitob qaytib keldi", "Javonimdagi tugagan kitob kelganda"],
+  ["notifyPromos", "Chegirmalar", "Do‘kon aksiyalari va yangi kitoblar"],
+];
+
+/** Do'kon sozlamalari: aloqa ma'lumoti, bildirishnomalar va manzillar. */
+export function SettingsScreen({ signedIn, onBack, onLogin }: { signedIn: boolean; onBack: () => void; onLogin: () => void }) {
+  const [profile, setProfile] = useState<StoreProfile | null>(null);
+  const [addresses, setAddresses] = useState<StoreAddress[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [adding, setAdding] = useState<{ label: string; address: string } | null>(null);
+
+  useEffect(() => {
+    if (!signedIn) return;
+    let alive = true;
+    fetchStoreProfile().then((p) => { if (alive) setProfile(p); }).catch(() => { if (alive) setProfile({ name: "", phone: "", telegram: "", address: "", prefs: DEFAULT_STORE_PREFS }); });
+    fetchAddresses().then((a) => { if (alive) setAddresses(a); }).catch(() => { if (alive) setAddresses([]); });
+    return () => { alive = false; };
+  }, [signedIn]);
+
+  if (!signedIn) return <><TopBar onBack={onBack} title="Do‘kon sozlamalari" /><SignIn text="Do‘kon sozlamalari kirgan hisobingizda saqlanadi." onLogin={onLogin} /></>;
+  if (!profile) return <><TopBar onBack={onBack} title="Do‘kon sozlamalari" /><Loading /></>;
+
+  const set = (key: "name" | "phone" | "telegram") => (e: { target: { value: string } }) => setProfile((p) => (p ? { ...p, [key]: e.target.value } : p));
+
+  async function save(next: StoreProfile, quiet = false) {
+    setBusy(true);
+    setError("");
+    try {
+      setProfile(await saveStoreProfile({ name: next.name, phone: next.phone, telegram: next.telegram, prefs: next.prefs }));
+      if (!quiet) toast.success("Saqlandi");
+      return true;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Saqlanmadi.");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const submit = (e: FormEvent) => { e.preventDefault(); void save(profile); };
+  const togglePref = (key: keyof StorePrefs, value: boolean) => {
+    const next = { ...profile, prefs: { ...profile.prefs, [key]: value } };
+    setProfile(next);
+    void save(next, true);
+  };
+
+  async function addressAction(action: () => Promise<StoreAddress[]>, success?: string) {
+    setBusy(true);
+    try {
+      setAddresses(await action());
+      if (success) toast.success(success);
+      return true;
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Saqlanmadi.");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function addNew(e: FormEvent) {
+    e.preventDefault();
+    if (!adding) return;
+    const ok = await addressAction(() => addAddress({ label: adding.label.trim(), address: adding.address.trim(), isDefault: !addresses?.length }), "Manzil qo‘shildi");
+    if (ok) setAdding(null);
+  }
+
+  return (
+    <>
+      <TopBar onBack={onBack} title="Do‘kon sozlamalari" />
+      <form onSubmit={submit} aria-label="Aloqa ma’lumoti">
+        <Label>Aloqa</Label>
+        <Card className="sd-pad">
+          <div className="sd-field"><label htmlFor="sp-name">Ism</label><input id="sp-name" value={profile.name} maxLength={STORE_LIMITS.name} onChange={set("name")} autoComplete="name" disabled={busy} /></div>
+          <div className="sd-field"><label htmlFor="sp-phone">Telefon</label><input id="sp-phone" inputMode="tel" placeholder="+998 90 123 45 67" value={profile.phone} onChange={set("phone")} autoComplete="tel" disabled={busy} /></div>
+          <div className="sd-field"><label htmlFor="sp-tg">Telegram</label><input id="sp-tg" placeholder="@nom" value={profile.telegram} onChange={set("telegram")} autoComplete="off" disabled={busy} /></div>
+          {error && <p className="sd-error" role="alert">{error}</p>}
+          <button type="submit" className="sd-btn is-primary is-block" disabled={busy}>{busy ? "Saqlanmoqda…" : "Saqlash"}</button>
+        </Card>
+      </form>
+
+      <Label action={addresses && addresses.length < STORE_ADDRESS_LIMIT && !adding ? <button type="button" className="sd-link" onClick={() => setAdding({ label: "", address: "" })}><Plus size={14} />Qo‘shish</button> : undefined}>Manzillar</Label>
+      <Card>
+        {addresses === null ? <Loading /> : !addresses.length && !adding ? <p className="sd-note">Hali manzil yo‘q. Buyurtma berishda yozgan manzilingiz shu yerga saqlanadi.</p> : addresses.map((a) => (
+          <div key={a.id} className="sd-address">
+            <MapPin size={17} />
+            <span className="sd-row-text"><strong>{a.label || "Manzil"}{a.isDefault && <Chip tone="firuza">Asosiy</Chip>}</strong><small>{a.address}</small></span>
+            {!a.isDefault && <button type="button" className="sd-link" disabled={busy} onClick={() => void addressAction(() => updateAddress(a.id, { isDefault: true }), "Asosiy manzil o‘zgardi")}>Asosiy qilish</button>}
+            <button type="button" className="sd-icon" disabled={busy} aria-label="Manzilni o‘chirish" onClick={() => window.confirm("Manzil o‘chirilsinmi?") && void addressAction(() => deleteAddress(a.id))}><Trash2 size={17} /></button>
+          </div>
+        ))}
+        {adding && (
+          <form className="sd-pad sd-address-form" onSubmit={(e) => void addNew(e)}>
+            <div className="sd-field"><label htmlFor="ad-label">Nomi (ixtiyoriy)</label><input id="ad-label" placeholder="Uy, ish…" maxLength={30} value={adding.label} onChange={(e) => setAdding({ ...adding, label: e.target.value })} /></div>
+            <div className="sd-field"><label htmlFor="ad-address">Manzil</label><textarea id="ad-address" rows={3} maxLength={STORE_LIMITS.address} placeholder="Shahar, ko‘cha, uy, pochta indeksi" value={adding.address} onChange={(e) => setAdding({ ...adding, address: e.target.value })} /></div>
+            <div className="sd-actions">
+              <button type="button" className="sd-btn is-ghost" onClick={() => setAdding(null)}>Bekor</button>
+              <button type="submit" className="sd-btn is-primary" disabled={busy || adding.address.trim().length < 8}>Saqlash</button>
+            </div>
+          </form>
+        )}
+      </Card>
+
+      <Label>Bildirishnomalar</Label>
+      <Card>
+        {PREF_ROWS.map(([key, title, sub]) => <SwitchRow key={key} title={title} sub={sub} checked={profile.prefs[key]} disabled={busy} onChange={(v) => togglePref(key, v)} />)}
+      </Card>
+      <p className="sd-foot"><Bell size={13} /> Do‘kon xabarlari faqat do‘kon ichida ko‘rinadi — Bir Ilm bildirishnomalariga aralashmaydi.</p>
+      <p className="sd-foot"><Bookmark size={13} /> Javonim va savat ham faqat do‘konga tegishli.</p>
+    </>
   );
 }

@@ -3,9 +3,8 @@
 import { useState } from "react";
 import { Check, X } from "lucide-react";
 import { toast } from "sonner";
-import { refreshAdminAttention } from "@/lib/api/admin-attention";
 import { setAdminOrderStatus } from "@/lib/api/store-client";
-import { formatPrice, ORDER_PROGRESS, ORDER_STATUS_LABELS, type OrderStatus, type StoreOrder } from "@/shared/contract";
+import { DELIVERY_LABELS, formatPrice, ORDER_PROGRESS, ORDER_STATUS_LABELS, type OrderStatus, type StoreOrder } from "@/shared/contract";
 
 const PROGRESS: readonly OrderStatus[] = ORDER_PROGRESS;
 
@@ -39,6 +38,7 @@ export function OrderSummary({ order }: { order: StoreOrder }) {
         <span className="os-total">{formatPrice(order.total)}</span>
       </div>
       <p className="os-lines">{order.lines.map((l) => `${l.title} ×${l.qty}`).join(", ")}</p>
+      <p className="os-lines">{DELIVERY_LABELS[order.delivery]}{order.deliveryFee > 0 ? ` · yetkazish ${formatPrice(order.deliveryFee)}` : ""}{order.delivery === "post" && order.address ? ` · ${order.address}` : ""}</p>
       <OrderProgress status={order.status} />
     </section>
   );
@@ -62,7 +62,6 @@ export function OrderStatusActions({ order, onChange }: { order: StoreOrder; onC
     try {
       const updated = await setAdminOrderStatus(order.id, status);
       onChange(updated);
-      refreshAdminAttention();
       toast.success(`Holat: ${ORDER_STATUS_LABELS[status]}`);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Holat o‘zgarmadi.");

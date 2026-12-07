@@ -1,122 +1,192 @@
 "use client";
 
+/**
+ * Do'kon yozishmasi (xaridor ham, xodim ham shu oynadan foydalanadi).
+ * Xabar turlari: matn, rasm, buyurtma kartasi, to'lov rekvizitlari (nusxalash bilan), chek (holati bilan), tizim xabari.
+ * Yangi xabarlar jonli keladi (WS belgisi → HTTP orqali qayta o'qish); o'qildi belgisi va tezkor javoblar bor.
+ */
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { BookOpen, ImagePlus, Send, ShoppingBag } from "lucide-react";
+import { BookOpen, Bot, Check, CheckCheck, Clock, Copy, CreditCard, ImagePlus, Receipt, Send, ShoppingBag, X } from "lucide-react";
 import { toast } from "sonner";
-import { fetchAdminThread, fetchChat, sendAdminImage, sendAdminReply, sendChatImage, sendChatMessage, StoreError } from "@/lib/api/store-client";
-import { STORE_CHAT_IMAGE_TYPES, STORE_LIMITS, type StoreMessage, type StoreOrder } from "@/shared/contract";
+import {
+  fetchAdminThread,
+  fetchChat,
+  reviewReceipt,
+  sendAdminImage,
+  sendAdminReply,
+  sendChatImage,
+  sendChatMessage,
+  sendRequisites,
+  StoreError,
+} from "@/lib/api/store-client";
+import { useStoreRefresh } from "@/lib/api/store-live";
+import {
+  formatPrice,
+  ORDER_STATUS_BUYER_LABELS,
+  ORDER_STATUS_LABELS,
+  STORE_CHAT_IMAGE_TYPES,
+  STORE_LIMITS,
+  type QuickReply,
+  type StoreMessage,
+  type StoreOrder,
+} from "@/shared/contract";
 import { OrderStatusActions, OrderSummary } from "./order-status";
 
-const POLL_MS = 4000;
-
-const timeOf = (iso: string) => {
+const hm = (iso: string) => new Date(iso).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
+function dayOf(iso: string): string {
   const d = new Date(iso);
-  const sameDay = d.toDateString() === new Date().toDateString();
-  const hm = d.toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
-  return sameDay ? hm : `${d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit" })} ${hm}`;
-};
-
-type Loaded = { messages: StoreMessage[]; order?: StoreOrder | null };
-
-/** Yozishmani yuklaydi va har bir necha soniyada yangilarini so'raydi (faqat ko'rinib turganda). Buyurtma holati ham shu bilan yangilanadi. */
-function useThread(load: (after: number) => Promise<Loaded>, key: string, onOrder: (order: StoreOrder) => void) {
-  const [messages, setMessages] = useState<StoreMessage[] | null>(null);
-  const [error, setError] = useState("");
-  const lastId = useRef(0);
-  const loadRef = useRef(load);
-  const orderRef = useRef(onOrder);
-  useEffect(() => { loadRef.current = load; orderRef.current = onOrder; });
-
-  const append = useCallback((incoming: StoreMessage[]) => {
-    if (!incoming.length) return;
-    setMessages((prev) => {
-      const seen = new Set((prev ?? []).map((m) => m.id));
-      return [...(prev ?? []), ...incoming.filter((m) => !seen.has(m.id))];
-    });
-    lastId.current = Math.max(lastId.current, ...incoming.map((m) => m.id));
-  }, []);
-
-  useEffect(() => {
-    let alive = true;
-    lastId.current = 0;
-    const tick = async (first: boolean) => {
-      if (!first && document.visibilityState !== "visible") return;
-      try {
-        const next = await loadRef.current(lastId.current);
-        if (!alive) return;
-        if (first) setMessages([]);
-        if (next.order) orderRef.current(next.order);
-        append(next.messages);
-        setError("");
-      } catch (e) {
-        if (alive && first) { setMessages([]); setError(e instanceof Error ? e.message : "Yuklanmadi."); }
-      }
-    };
-    void tick(true);
-    const timer = setInterval(() => void tick(false), POLL_MS);
-    return () => { alive = false; clearInterval(timer); };
-  }, [key, append]);
-
-  return { messages, error, append };
+  const today = new Date();
+  const yesterday = new Date(today.getTime() - 86_400_000);
+  if (d.toDateString() === today.toDateString()) return "Bugun";
+  if (d.toDateString() === yesterday.toDateString()) return "Kecha";
+  return d.toLocaleDateString("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric" });
 }
 
-function Bubble({ m, mine, onZoom }: { m: StoreMessage; mine: boolean; onZoom: (url: string) => void }) {
-  if (m.kind === "status") {
-    return <li className="zc-status"><span>{m.body} · {timeOf(m.createdAt)}</span></li>;
+const RECEIPT_LABEL = { pending: "Chek · tekshirilmoqda", approved: "Chek · tasdiqlandi", rejected: "Chek · rad etildi" } as const;
+
+async function copy(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast.success("Nusxalandi");
+  } catch {
+    toast.error("Nusxalab bo‘lmadi — qo‘lda belgilang.");
   }
+}
+
+function Bubble({ m, mine, read, side, onZoom, onReview }: {
+  m: StoreMessage; mine: boolean; read: boolean; side: "user" | "admin";
+  onZoom: (url: string) => void; onReview: (m: StoreMessage, decision: "approve" | "reject") => void;
+}) {
+  if (m.kind === "status" || m.kind === "system") return <li className="sc-system"><span>{m.body}</span></li>;
+
+  const meta = (
+    <span className="sc-meta">
+      {m.auto && <em>Avtojavob</em>}
+      {m.viaAi && <em><Bot size={12} />AI orqali</em>}
+      <time dateTime={m.createdAt}>{hm(m.createdAt)}</time>
+      {mine && (read ? <CheckCheck size={14} aria-label="O‘qildi" /> : <Check size={14} aria-label="Yuborildi" />)}
+    </span>
+  );
+
+  if (m.kind === "requisites" && m.requisites) {
+    const r = m.requisites;
+    return (
+      <li className={`sc-msg is-card ${mine ? "is-mine" : "is-theirs"}`}>
+        <section className="sc-req" aria-label="To‘lov rekvizitlari">
+          <header><span><CreditCard size={16} /></span><strong>To‘lov rekvizitlari</strong></header>
+          {r.bank && <small>{r.bank}</small>}
+          <div className="sc-req-account">
+            <strong>{r.account}</strong>
+            <button type="button" onClick={() => void copy(r.account.replace(/\s+/g, ""))} aria-label="Hisob raqamini nusxalash"><Copy size={14} />Nusxa</button>
+          </div>
+          {r.holder && <small>Qabul qiluvchi: {r.holder}</small>}
+          {r.amount !== null && (
+            <div className="sc-req-amount">
+              <strong>Summa: {formatPrice(r.amount)}</strong>
+              <button type="button" onClick={() => void copy(String(r.amount))} aria-label="Summani nusxalash"><Copy size={14} /></button>
+            </div>
+          )}
+          {r.note && <p>{r.note}</p>}
+        </section>
+        {meta}
+      </li>
+    );
+  }
+
+  const receipt = m.kind === "receipt" ? m.receiptStatus ?? "pending" : null;
   return (
-    <li className={`zc-msg ${mine ? "is-mine" : "is-theirs"}${m.kind === "order" ? " is-order" : ""}`}>
-      {m.kind === "order" && <span className="zc-tag"><ShoppingBag size={13} />Buyurtma</span>}
-      {m.bookTitle && <span className="zc-tag"><BookOpen size={13} />{m.bookTitle}</span>}
+    <li className={`sc-msg ${mine ? "is-mine" : "is-theirs"}${m.kind === "order" ? " is-order" : ""}${receipt ? ` is-receipt is-${receipt}` : ""}`}>
+      {m.kind === "order" && <span className="sc-tag"><ShoppingBag size={13} />Buyurtma</span>}
+      {m.bookTitle && <span className="sc-tag"><BookOpen size={13} />{m.bookTitle}</span>}
       {m.imageUrl && (
-        <button type="button" className="zc-image" onClick={() => onZoom(m.imageUrl!)} aria-label="Rasmni kattalashtirish">
-          <img src={m.imageUrl} alt={m.body || "Yuborilgan rasm"} loading="lazy" />
+        <button type="button" className="sc-image" onClick={() => onZoom(m.imageUrl!)} aria-label="Rasmni kattalashtirish">
+          {/* eslint-disable-next-line @next/next/no-img-element -- chat rasmi himoyalangan media yo'lidan */}
+          <img src={m.imageUrl} alt={m.body || (receipt ? "To‘lov cheki" : "Yuborilgan rasm")} loading="lazy" />
         </button>
       )}
-      {m.body && <p>{m.body}</p>}
-      <time dateTime={m.createdAt}>{timeOf(m.createdAt)}</time>
+      {m.body && m.kind !== "receipt" && <p>{m.body}</p>}
+      {receipt && (
+        <span className="sc-receipt">
+          {receipt === "pending" ? <Clock size={13} /> : receipt === "approved" ? <Check size={13} /> : <X size={13} />}
+          {RECEIPT_LABEL[receipt]}
+        </span>
+      )}
+      {receipt === "pending" && side === "admin" && (
+        <span className="sc-receipt-actions">
+          <button type="button" className="is-ok" onClick={() => onReview(m, "approve")}><Check size={14} />Tasdiqlash</button>
+          <button type="button" onClick={() => onReview(m, "reject")}><X size={14} />Rad etish</button>
+        </span>
+      )}
+      {meta}
     </li>
   );
 }
 
 type Props = {
-  /** Xabarni yozgan tomon: xaridor oynasida "user", admin oynasida "admin". */
-  me: "user" | "admin";
-  /** Admin oynasida — qaysi xaridor bilan. */
+  /** Kim yozmoqda: xaridor oynasida "user", xodim oynasida "admin". */
+  side: "user" | "admin";
+  /** Xodim oynasida — qaysi xaridor bilan. */
   customerId?: string;
-  /** Buyurtma yozishmasi bo'lsa — shu buyurtmaning xabarlari; tepada buyurtma holati ko'rinadi. */
-  order?: StoreOrder | null;
-  /** Kitob sahifasidan ochilsa — birinchi xabar shu kitob haqida. */
-  bookId?: string;
-  bookTitle?: string;
+  /** Buyurtma yozishmasi (null — umumiy savollar). */
+  orderId: string | null;
+  /** Kitob sahifasidan savol: birinchi xabar shu kitob haqida. */
+  book?: { id: string; title: string } | null;
+  /** Xodim uchun tezkor javoblar (sozlamalardan). */
+  quickReplies?: QuickReply[];
   onNeedLogin?: () => void;
+  /** Buyurtma holati o'zgarganda (sarlavha va ro'yxat uchun). */
+  onOrder?: (order: StoreOrder) => void;
+  /** Xodim oynasi: xaridor ismi, kimga biriktirilgan va hal qilinganmi. */
+  onMeta?: (meta: ThreadMeta) => void;
   empty: string;
 };
 
-/** Xaridor ↔ admin yozishmasi (ikkala tomon uchun bitta komponent). */
-export default function StoreChatThread({ me, customerId, order: initialOrder, bookId, bookTitle, onNeedLogin, empty }: Props) {
-  const orderId = initialOrder?.id;
-  const [order, setOrder] = useState<StoreOrder | null>(initialOrder ?? null);
-  const { messages, error, append } = useThread(
-    async (after) => {
-      if (me === "admin") {
-        const res = await fetchAdminThread(customerId!, after, orderId);
-        return { messages: res.messages, order: res.order };
-      }
-      const res = await fetchChat(after, orderId);
-      return { messages: res.messages, order: res.order };
-    },
-    `${me}:${customerId ?? ""}:${orderId ?? "general"}`,
-    setOrder,
-  );
+export type ThreadMeta = { name: string; assigneeId: string | null; resolved: boolean };
+
+type Loaded = { messages: StoreMessage[]; order: StoreOrder | null; readId: number };
+
+export default function StoreChatThread({ side, customerId, orderId, book, quickReplies = [], onNeedLogin, onOrder, onMeta, empty }: Props) {
+  const [data, setData] = useState<Loaded | null>(null);
+  const [error, setError] = useState("");
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [zoom, setZoom] = useState<string | null>(null);
-  const [aboutBook, setAboutBook] = useState(bookId);
+  const [details, setDetails] = useState(false);
+  const [aboutBook, setAboutBook] = useState(book ?? null);
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
+  const receiptRef = useRef(false);
+  const onOrderRef = useRef(onOrder);
+  const onLoginRef = useRef(onNeedLogin);
+  const onMetaRef = useRef(onMeta);
+  useEffect(() => { onOrderRef.current = onOrder; onLoginRef.current = onNeedLogin; onMetaRef.current = onMeta; });
 
-  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [messages?.length]);
+  // Chek holati va buyurtma o'zgarishi ham ko'rinishi uchun har safar to'liq o'qiladi (yozishma kichik).
+  const load = useCallback(() => {
+    const request: Promise<Loaded> = side === "admin"
+      ? fetchAdminThread(customerId!, 0, orderId).then((res) => {
+          onMetaRef.current?.({ name: res.thread.name, assigneeId: res.assigneeId, resolved: res.resolved });
+          return res;
+        })
+      : fetchChat(0, orderId);
+    request
+      .then((next) => {
+        setData({ messages: next.messages, order: next.order, readId: next.readId });
+        if (next.order) onOrderRef.current?.(next.order);
+        setError("");
+      })
+      .catch((e: unknown) => {
+        if (e instanceof StoreError && e.status === 401) onLoginRef.current?.();
+        setError(e instanceof Error ? e.message : "Yuklanmadi.");
+        setData((prev) => prev ?? { messages: [], order: null, readId: 0 });
+      });
+  }, [side, customerId, orderId]);
+
+  useEffect(load, [load]);
+  useStoreRefresh(load, { match: (c) => side === "user" || (customerId ? c.userIds.includes(customerId) : false) });
+
+  const count = data?.messages.length ?? 0;
+  useEffect(() => { endRef.current?.scrollIntoView({ block: "end" }); }, [count]);
   useEffect(() => {
     if (!zoom) return;
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setZoom(null); };
@@ -124,10 +194,12 @@ export default function StoreChatThread({ me, customerId, order: initialOrder, b
     return () => window.removeEventListener("keydown", onKey);
   }, [zoom]);
 
+  const append = (m: StoreMessage) => setData((d) => (d ? { ...d, messages: d.messages.some((x) => x.id === m.id) ? d.messages : [...d.messages, m] } : d));
+
   async function run(action: () => Promise<StoreMessage>) {
     setBusy(true);
     try {
-      append([await action()]);
+      append(await action());
       return true;
     } catch (e) {
       if (e instanceof StoreError && e.status === 401 && onNeedLogin) onNeedLogin();
@@ -138,52 +210,125 @@ export default function StoreChatThread({ me, customerId, order: initialOrder, b
     }
   }
 
-  async function submit(e: FormEvent) {
-    e.preventDefault();
-    const body = draft.trim();
+  async function sendText(text: string) {
+    const body = text.trim();
     if (!body || busy) return;
-    const ok = await run(() => (me === "admin" ? sendAdminReply(customerId!, body, orderId) : sendChatMessage(body, aboutBook, orderId)));
-    if (ok) { setDraft(""); setAboutBook(undefined); }
+    const ok = await run(() => (side === "admin"
+      ? sendAdminReply(customerId!, body, orderId)
+      : sendChatMessage(body, { bookId: aboutBook?.id, orderId })));
+    if (ok) { setDraft(""); setAboutBook(null); }
   }
 
-  async function pick(file: File | undefined) {
+  function submit(e: FormEvent) {
+    e.preventDefault();
+    void sendText(draft);
+  }
+
+  function pickFile(receipt: boolean) {
+    receiptRef.current = receipt;
+    fileRef.current?.click();
+  }
+
+  async function onFile(file: File | undefined) {
     if (fileRef.current) fileRef.current.value = "";
     if (!file || busy) return;
     if (!(STORE_CHAT_IMAGE_TYPES as readonly string[]).includes(file.type)) return void toast.error("Faqat JPG, PNG yoki WebP rasm yuboring.");
     if (file.size > STORE_LIMITS.chatImageBytes) return void toast.error("Rasm 5 MB dan oshmasin.");
-    await run(() => (me === "admin" ? sendAdminImage(customerId!, file, orderId) : sendChatImage(file, orderId)));
+    const receipt = receiptRef.current;
+    const ok = await run(() => (side === "admin" ? sendAdminImage(customerId!, file, orderId) : sendChatImage(file, orderId, receipt)));
+    if (ok && receipt) toast.success("Chek yuborildi — tekshirilgach buyurtma tasdiqlanadi.");
+  }
+
+  async function review(m: StoreMessage, decision: "approve" | "reject") {
+    let reason = "";
+    if (decision === "reject") {
+      const answer = window.prompt("Rad etish sababi (xaridorga ko‘rinadi):", "Summa yoki chek mos kelmadi.");
+      if (answer === null) return;
+      reason = answer;
+    }
+    setBusy(true);
+    try {
+      const res = await reviewReceipt(m.id, { decision, reason });
+      setData((d) => (d ? { ...d, messages: d.messages.map((x) => (x.id === res.message.id ? res.message : x)), order: res.order ?? d.order } : d));
+      if (res.order) onOrderRef.current?.(res.order);
+      toast.success(decision === "approve" ? "To‘lov tasdiqlandi" : "Chek rad etildi");
+      load();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Saqlanmadi.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function requisites() {
+    if (await run(() => sendRequisites(customerId!, orderId))) toast.success("Rekvizitlar yuborildi");
+  }
+
+  const order = data?.order ?? null;
+  const setOrder = (o: StoreOrder) => { setData((d) => (d ? { ...d, order: o } : d)); onOrder?.(o); load(); };
+  const waitingPayment = order?.status === "new";
+  const buyerChips = side === "user"
+    ? (order ? ["Yetkazish qachon bo‘ladi?", "Manzilni o‘zgartirmoqchiman"] : ["Kitob bormi?", "Yetkazish narxi qancha?"])
+    : [];
+
+  // Kun ajratgichlari bilan ro'yxat.
+  const rows: (StoreMessage | { day: string })[] = [];
+  let lastDay = "";
+  for (const m of data?.messages ?? []) {
+    const day = dayOf(m.createdAt);
+    if (day !== lastDay) { rows.push({ day }); lastDay = day; }
+    rows.push(m);
   }
 
   return (
-    <div className="zc">
+    <div className="sc">
       {order && (
-        <div className="zc-order">
-          <OrderSummary order={order} />
-          {me === "admin" && <OrderStatusActions order={order} onChange={setOrder} />}
+        <div className={`sc-order is-${order.status}`}>
+          <button type="button" className="sc-order-strip" onClick={() => setDetails((v) => !v)} aria-expanded={details}>
+            <Receipt size={17} />
+            <span>№ {order.id} · {(side === "admin" ? ORDER_STATUS_LABELS : ORDER_STATUS_BUYER_LABELS)[order.status]}{order.receiptPending ? " · chek keldi" : ""}</span>
+            <small>{details ? "Yopish" : "Batafsil"}</small>
+          </button>
+          {details && (
+            <div className="sc-order-body">
+              <OrderSummary order={order} />
+              {side === "admin" && <OrderStatusActions order={order} onChange={setOrder} />}
+            </div>
+          )}
         </div>
       )}
-      <ul className="zc-list" aria-live="polite" aria-label="Yozishma">
-        {messages === null && <li className="zc-note" role="status">Yuklanmoqda…</li>}
-        {error && <li className="zc-note" role="alert">{error}</li>}
-        {messages?.length === 0 && !error && <li className="zc-note">{empty}</li>}
-        {messages?.map((m) => <Bubble key={m.id} m={m} mine={m.sender === me} onZoom={setZoom} />)}
+
+      <ul className="sc-list" aria-live="polite" aria-label="Yozishma">
+        {data === null && <li className="sc-note" role="status">Yuklanmoqda…</li>}
+        {error && <li className="sc-note" role="alert">{error}</li>}
+        {data?.messages.length === 0 && !error && <li className="sc-note">{empty}</li>}
+        {rows.map((r) => ("day" in r
+          ? <li key={`d-${r.day}`} className="sc-day"><span>{r.day}</span></li>
+          : <Bubble key={r.id} m={r} side={side} mine={r.sender === side} read={r.id <= (data?.readId ?? 0)} onZoom={setZoom} onReview={(m, d) => void review(m, d)} />))}
         <div ref={endRef} />
       </ul>
 
-      {aboutBook && bookTitle && (
-        <p className="zc-about"><BookOpen size={14} />«{bookTitle}» haqida yozasiz <button type="button" onClick={() => setAboutBook(undefined)} aria-label="Kitobni olib tashlash">×</button></p>
-      )}
-      <form className="zc-form" onSubmit={(e) => void submit(e)}>
-        <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => void pick(e.target.files?.[0])} />
-        <button type="button" className="zc-attach" onClick={() => fileRef.current?.click()} disabled={busy} aria-label={me === "admin" ? "Rasm yuborish" : "Chek rasmini yuborish"} title={me === "admin" ? "Rasm yuborish" : "Chek rasmini yuborish"}>
-          <ImagePlus size={20} />
-        </button>
-        <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={STORE_LIMITS.chatBody} placeholder={me === "admin" ? "Javob yozing…" : "Xabar yozing…"} aria-label="Xabar matni" autoComplete="off" />
-        <button className="zc-send" disabled={busy || !draft.trim()} aria-label="Yuborish"><Send size={18} /></button>
-      </form>
+      <div className="sc-composer">
+        {aboutBook && (
+          <p className="sc-about"><BookOpen size={14} />«{aboutBook.title}» haqida yozasiz <button type="button" onClick={() => setAboutBook(null)} aria-label="Kitobni olib tashlash"><X size={14} /></button></p>
+        )}
+        <div className="sc-chips" role="group" aria-label="Tezkor amallar">
+          {side === "user" && order && waitingPayment && <button type="button" className="is-accent" disabled={busy} onClick={() => pickFile(true)}><Receipt size={14} />Chek yuborish</button>}
+          {side === "admin" && <button type="button" className="is-accent" disabled={busy} onClick={() => void requisites()}><CreditCard size={14} />Rekvizit yuborish</button>}
+          {side === "admin" && quickReplies.map((q) => <button key={q.id} type="button" disabled={busy} onClick={() => setDraft(q.body)} title={q.body}>{q.title}</button>)}
+          {buyerChips.map((text) => <button key={text} type="button" disabled={busy} onClick={() => void sendText(text)}>{text}</button>)}
+        </div>
+        <form className="sc-form" onSubmit={submit}>
+          <input ref={fileRef} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={(e) => void onFile(e.target.files?.[0])} />
+          <button type="button" className="sc-attach" onClick={() => pickFile(false)} disabled={busy} aria-label="Rasm yuborish" title="Rasm yuborish"><ImagePlus size={21} /></button>
+          <input value={draft} onChange={(e) => setDraft(e.target.value)} maxLength={STORE_LIMITS.chatBody} placeholder={side === "admin" ? "Javob yozing…" : "Xabar yozing…"} aria-label="Xabar matni" autoComplete="off" />
+          <button type="submit" className="sc-send" disabled={busy || !draft.trim()} aria-label="Yuborish"><Send size={18} /></button>
+        </form>
+      </div>
 
       {zoom && (
-        <div className="zc-zoom" role="dialog" aria-modal="true" aria-label="Rasm" onClick={() => setZoom(null)}>
+        <div className="sc-zoom" role="dialog" aria-modal="true" aria-label="Rasm" onClick={() => setZoom(null)}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- chat rasmi himoyalangan media yo'lidan */}
           <img src={zoom} alt="Kattalashtirilgan rasm" />
         </div>
       )}
