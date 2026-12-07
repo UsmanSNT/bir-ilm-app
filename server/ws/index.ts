@@ -4,7 +4,7 @@
  * Asosiy ilovadan alohida port (8788) da ishlaydi. Foydalanuvchilar
  * shu portga WebSocket orqali ulanadi.
  *
- * Xabar tiplari: shared/contract/live.ts da aniqlangan.
+ * Xabar tiplari: shared/contract/live.ts (suhbat), quiz-game.ts (`qz:`), store-live.ts (`st:` — do'kon chati).
  */
 import { WebSocketServer, WebSocket } from "ws";
 import type { Database } from "@/server/db/client";
@@ -20,6 +20,7 @@ import { canManageSession } from "@/server/services/quizzes";
 import { LIMITS_LIVE, type WsClientMessage, type WsServerMessage, type LiveRole } from "@/shared/contract/live";
 import type { GameClientMessage, GameServerMessage } from "@/shared/contract/quiz-game";
 import { canModerate } from "@/shared/contract/roles";
+import { dropStoreWatcher, handleStoreLiveMessage, isStoreLiveMessage } from "./store-live";
 
 type Client = {
   ws: WebSocket;
@@ -113,7 +114,8 @@ export function startWsServer(db: Database, port = 8788) {
     ws.on("message", async (raw) => {
       try {
         const msg: WsClientMessage | GameClientMessage = JSON.parse(String(raw));
-        if (isGameMessage(msg)) await handleQuizMessage(db, client, msg);
+        if (isStoreLiveMessage(msg)) await handleStoreLiveMessage(db, ws, msg);
+        else if (isGameMessage(msg)) await handleQuizMessage(db, client, msg);
         else await handleMessage(db, client, msg);
       } catch (err) {
         send(ws, { type: "error", message: err instanceof Error ? err.message : "Xato." });
@@ -122,6 +124,7 @@ export function startWsServer(db: Database, port = 8788) {
 
     ws.on("close", () => {
       clients.delete(ws);
+      dropStoreWatcher(ws);
       if (client.sessionId) scheduleDeparture(db, client.sessionId, client.userId);
       leaveQuiz(client);
     });
