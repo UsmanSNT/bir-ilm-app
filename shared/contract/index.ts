@@ -7,6 +7,8 @@ export * from "./roles";
 export * from "./community";
 export * from "./notifications";
 export * from "./store";
+export * from "./store-manage";
+export * from "./store-chat";
 export * from "./site";
 export * from "./quiz";
 export * from "./quiz-game";

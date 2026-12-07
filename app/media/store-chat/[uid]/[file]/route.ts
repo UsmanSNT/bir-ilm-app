@@ -1,9 +1,10 @@
-/** Chatdagi rasm: faqat xaridorning o'zi va admin ko'radi. */
+/** Chatdagi rasm: faqat xaridorning o'zi va do'kon xodimlari (chat huquqi bilan) ko'radi. */
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { resolveIdentity } from "@/server/auth/identity";
 import { tryGetDb } from "@/server/db/client";
-import { getUserRole } from "@/server/services/roles";
+import { storeRoleOf } from "@/server/services/store-staff";
+import { storeCan } from "@/shared/contract";
 import { CHAT_FILE_PATTERN, CHAT_USER_PATTERN, chatDir } from "@/server/services/store-chat";
 
 type Segment = { params: Promise<Record<string, string | string[]>> };
@@ -20,7 +21,7 @@ export async function GET(request: Request, segment: Segment) {
   const db = await tryGetDb();
   if (!db) return notFound();
   const { userId } = await resolveIdentity(request);
-  if (userId !== uid && (await getUserRole(db, userId)) !== "admin") return notFound();
+  if (userId !== uid && !storeCan(await storeRoleOf(db, userId), "chat")) return notFound();
 
   const bytes = await readFile(path.join(chatDir(uid), file)).catch(() => null);
   if (!bytes) return notFound();

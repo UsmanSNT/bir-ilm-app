@@ -99,6 +99,12 @@ export type Book = {
   price: number;
   /** Do'kon janri. */
   category: string;
+  /** Do'kon: chegirma narxi (0 — yo'q), uning oxirgi kuni, ombor (null — hisobsiz), kayfiyat teglari, «Haftaning tanlovi». */
+  salePrice: number;
+  saleUntil: string | null;
+  stock: number | null;
+  tags: string[];
+  featured: boolean;
   /** Elektron kitob (matn rejimi); null — yuklanmagan. */
   ebook: EbookInfo | null;
   /** «Bir Ilm yo'li» dagi suhbat raqami (shu kitob muhokama qilingan hafta); null — bog'lanmagan. */
@@ -154,6 +160,12 @@ export const createBookSchema = z.object({
     }),
   price: z.coerce.number().int("Narx butun wonda bo'lsin.").min(0).max(10_000_000).default(0),
   category: z.string().trim().max(40).default(""),
+  /** Do'kon mahsuloti uchun (kutubxona kitobida e'tiborga olinmaydi). */
+  salePrice: z.coerce.number().int("Narx butun wonda bo'lsin.").min(0).max(10_000_000).default(0),
+  saleUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Sana YYYY-MM-DD ko'rinishida bo'lsin.").nullable().default(null),
+  stock: z.coerce.number().int("Nusxa soni butun son bo'lsin.").min(0).max(100_000).nullable().default(null),
+  tags: z.array(z.string().trim().min(1).max(30)).max(8, "Teglar 8 tadan oshmasin.").default([]),
+  featured: z.boolean().default(false),
   /** Suhbat raqami («Bir Ilm yo'li» haftasi); null — bog'lanmasin. Faqat kutubxona kitobi uchun. */
   journeyNumber: z.number().int("Suhbat raqami butun son bo'lsin.").min(1, "Suhbat raqami 1 dan boshlanadi.").max(100_000).nullable().optional(),
 });

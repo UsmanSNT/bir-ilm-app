@@ -2,24 +2,24 @@
  * Elektron kitob matni: saqlash, o'chirish va o'quvchiga berish.
  *
  * Ruxsat bitta joyda — `canReadFull`. Hozir: `free` kitob hammaga to'liq; `preview` kitobda (do'kon)
- * hamma boshlang'ich qismini o'qiydi, to'liq matnni admin va moderator (tekshirish uchun) o'qiydi.
+ * hamma boshlang'ich qismini o'qiydi, to'liq matnni kitob muharriri (tekshirish uchun) o'qiydi: kutubxonada
+ * Bir Ilm admin/moderatori, do'konda do'kon egasi/menejeri.
  * Premium yoki xarid qo'shilganda faqat shu funksiya kengayadi.
  */
 import { eq } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
 import { notFound } from "@/server/http/errors";
-import { getUserRole } from "@/server/services/roles";
+import { canEditBookKind } from "@/server/services/store-staff";
 import { EBOOK_PREVIEW, ebookAccessFor, ebookSourceOf, type Book, type Ebook, type EbookAccess, type EbookSourceData, type SaveEbookInput } from "@/shared/contract";
 import { ebookPreview, ebookTextLength } from "@/shared/ebook-markup";
 import { getBook, getBookRow } from "./books";
 
 const { books, bookEbooks } = schema;
 
-async function canReadFull(db: Database, userId: string, access: EbookAccess): Promise<boolean> {
+async function canReadFull(db: Database, userId: string, access: EbookAccess, kind: Book["kind"]): Promise<boolean> {
   if (access === "free") return true;
-  const role = await getUserRole(db, userId);
-  return role === "admin" || role === "moderator";
+  return canEditBookKind(db, userId, kind);
 }
 
 export async function readEbook(db: Database, bookId: string, userId: string): Promise<Ebook> {
@@ -27,7 +27,7 @@ export async function readEbook(db: Database, bookId: string, userId: string): P
   const row = await db.query.bookEbooks.findFirst({ where: eq(bookEbooks.bookId, bookId) });
   if (!row) throw notFound("Bu kitobning elektron shakli hali qo‘yilmagan.");
   const access = ebookAccessFor(book.kind);
-  const full = await canReadFull(db, userId, access);
+  const full = await canReadFull(db, userId, access, book.kind);
   return {
     bookId,
     title: book.title,

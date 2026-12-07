@@ -95,6 +95,8 @@ try {
   const reader = await client();
   setRole(admin.userId, "admin");
   setRole(moderator.userId, "moderator");
+  // Do'kon roli Bir Ilm rolidan mustaqil: admin do'kon egasi ham, moderator esa do'konda xodim emas.
+  sqlite.prepare("INSERT INTO store_staff (user_id, role) VALUES (?, 'owner') ON CONFLICT(user_id) DO UPDATE SET role = 'owner'").run(admin.userId);
 
   const library = (await admin.call(booksRoute.POST, "/api/v1/books", { method: "POST", body: { title: "E-kitob testi", author: "Muallif" }, expect: 201 })).data;
   const store = (await admin.call(booksRoute.POST, "/api/v1/books", { method: "POST", body: { kind: "store", title: "Do'kon e-kitobi", author: "Muallif", price: 30000 }, expect: 201 })).data;
@@ -123,7 +125,7 @@ try {
   assert.deepEqual({ access: catalog.ebook.access, chars: catalog.ebook.chars }, { access: "free", chars: full.chars });
   console.log("PASS: Javon kitobi: matn hammaga to'liq, tozalangan holda; katalogda e-kitob belgisi bor.");
 
-  // ── Do'kon kitobi: boshlang'ich qismi hammaga, to'liq — admin/moderatorga ──
+  // ── Do'kon kitobi: boshlang'ich qismi hammaga, to'liq — do'kon egasi/menejeriga ──
   await admin.call(ebookRoute.PUT, `/api/v1/books/${store.id}/ebook`, { method: "PUT", body: { body }, ...p(store) });
   const preview = (await reader.call(ebookRoute.GET, `/api/v1/books/${store.id}/ebook`, p(store))).data;
   assert.equal(preview.access, "preview");
@@ -134,10 +136,12 @@ try {
   assert.ok(shown >= EBOOK_PREVIEW.minChars && shown < full.chars * 0.2, `Tanishuv qismi ~10%: ${shown} / ${full.chars}`);
   assert.ok(full.body.startsWith(preview.body), "Tanishuv qismi — matn boshi");
   assert.ok(!/^#/.test(preview.body.split("\n").at(-1)), "Oxirida yolg'iz sarlavha qolmaydi");
-  for (const staff of [admin, moderator]) assert.equal((await staff.call(ebookRoute.GET, `/api/v1/books/${store.id}/ebook`, p(store))).data.full, true);
+  assert.equal((await admin.call(ebookRoute.GET, `/api/v1/books/${store.id}/ebook`, p(store))).data.full, true, "Do'kon egasi to'liq o'qiydi");
+  assert.equal((await moderator.call(ebookRoute.GET, `/api/v1/books/${store.id}/ebook`, p(store))).data.full, false, "Bir Ilm moderatori do'konda xodim emas");
+  await moderator.call(ebookRoute.PUT, `/api/v1/books/${store.id}/ebook`, { method: "PUT", body: { body }, ...p(store), expect: 403 });
   const listed = (await reader.call(storeBooks.GET, "/api/v1/store/books")).data.items.find((b) => b.id === store.id);
   assert.deepEqual(listed.ebook, { access: "preview", chars: full.chars, updatedAt: listed.ebook.updatedAt, source: null });
-  console.log("PASS: Do'kon kitobi: oddiy o'quvchiga faqat boshlang'ich qismi, admin/moderatorga to'liq; vitrinada belgisi bor.");
+  console.log("PASS: Do'kon kitobi: oddiy o'quvchiga faqat boshlang'ich qismi, do'kon egasiga to'liq (Bir Ilm moderatoriga emas); vitrinada belgisi bor.");
 
   // ── Manba: matn qayerdan olingani (kitobga kirishdan oldin ko'rsatiladi) ──
   const sourceOf = async (who, book) => (await who.call(booksRoute.GET, "/api/v1/books")).data.items.find((b) => b.id === book.id).ebook.source;
@@ -196,6 +200,7 @@ try {
   if (unique.length) {
     const ph = unique.map(() => "?").join(",");
     sqlite.prepare(`DELETE FROM user_sessions WHERE user_id IN (${ph})`).run(...unique);
+    sqlite.prepare(`DELETE FROM store_staff WHERE user_id IN (${ph})`).run(...unique);
     sqlite.prepare(`DELETE FROM users WHERE id IN (${ph})`).run(...unique);
   }
   console.log(`Tozalandi: ${unique.length} ta foydalanuvchi, ${createdBooks.length} ta kitob.`);

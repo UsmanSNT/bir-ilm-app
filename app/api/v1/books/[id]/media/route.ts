@@ -1,5 +1,5 @@
 /**
- * Kitob muqovasi va audio qismlarini bo'laklab yuklash (admin/moderator).
+ * Kitob muqovasi va audio qismlarini bo'laklab yuklash (kutubxona — Bir Ilm admin/moderatori, do'kon — do'kon egasi/menejeri).
  * `kind=audio` har safar oxiriga yangi qism qo'shadi (X-Track-Title — qism nomi, URL-kodlangan).
  *
  *   GET  ?kind=audio  → { received }  — uzilgan yuklash qayerdan davom etishi
@@ -14,7 +14,7 @@ import { resolveIdentity } from "@/server/auth/identity";
 import { tryGetDb } from "@/server/db/client";
 import { isAllowedOrigin, parseAllowedOrigins } from "@/server/http/cors";
 import { addTrack, ensureBookDir, getBookRow, setBookCover, trackUsage } from "@/server/services/books";
-import { getUserRole } from "@/server/services/roles";
+import { canEditBookKind } from "@/server/services/store-staff";
 import { BOOK_LIMITS } from "@/shared/contract";
 
 type Kind = "cover" | "audio";
@@ -60,12 +60,10 @@ async function authorize(request: Request, segment: Segment) {
   const db = await tryGetDb();
   if (!db) throw new UploadError("Ma'lumotlar bazasi ulanmagan.", 503);
   const { userId } = await resolveIdentity(request);
-  const role = await getUserRole(db, userId);
-  if (role !== "admin" && role !== "moderator") throw new UploadError("Faylni faqat admin yoki moderator yuklaydi.", 403);
-
   const raw = (await segment.params).id;
   const id = Array.isArray(raw) ? raw[0] : raw;
-  await getBookRow(db, id).catch(() => { throw new UploadError("Kitob topilmadi.", 404); });
+  const book = await getBookRow(db, id).catch(() => { throw new UploadError("Kitob topilmadi.", 404); });
+  if (!(await canEditBookKind(db, userId, book.kind))) throw new UploadError("Bu kitobga fayl yuklash huquqingiz yo‘q.", 403);
 
   const kind = new URL(request.url).searchParams.get("kind");
   if (kind !== "cover" && kind !== "audio") throw new UploadError("kind=cover yoki kind=audio bo'lsin.");

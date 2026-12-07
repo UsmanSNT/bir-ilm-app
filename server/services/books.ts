@@ -77,10 +77,28 @@ function buildBook(row: BookRow, trackRows: TrackRow[], ebook: EbookMeta | undef
     kind: row.kind,
     price: row.price,
     category: row.category,
+    salePrice: row.salePrice,
+    saleUntil: row.saleUntil,
+    stock: row.stock,
+    tags: parseTags(row.tags),
+    featured: row.featured,
     ebook: ebook ? { access: ebookAccessFor(row.kind), chars: ebook.chars, updatedAt: ebook.updatedAt, source: ebookSourceOf(ebook.sourceName, ebook.sourceUrl) } : null,
     journeyNumber: null,
   };
 }
+
+/** Teglar bazada JSON massiv sifatida; buzilgan qiymat bo'sh ro'yxat bo'ladi. */
+export function parseTags(raw: string): string[] {
+  try {
+    const value = JSON.parse(raw) as unknown;
+    return Array.isArray(value) ? value.filter((t): t is string => typeof t === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Takrorlanmagan, bo'sh bo'lmagan teglar (JSON). */
+const tagsJson = (tags: string[]) => JSON.stringify([...new Set(tags.map((t) => t.trim()).filter(Boolean))]);
 
 function groupByBook<T>(items: T[], bookId: (item: T) => string): Map<string, T[]> {
   const groups = new Map<string, T[]>();
@@ -196,9 +214,11 @@ const now = () => new Date().toISOString();
 export async function createBook(db: Database, userId: string, input: CreateBookInput): Promise<Book> {
   const id = newBookId();
   const stamp = now();
-  const { journeyNumber, ...rest } = input;
-  // Ikki ro'yxat aralashmaydi: kutubxona kitobida narx/janr yo'q, do'kon mahsuloti haftaning kitobi bo'lmaydi.
-  const fields = rest.kind === "store" ? { ...rest, audioLink: "" } : { ...rest, price: 0, category: "" };
+  const { journeyNumber, tags, ...rest } = input;
+  // Ikki ro'yxat aralashmaydi: kutubxona kitobida narx/janr/chegirma/ombor yo'q, do'kon mahsuloti haftaning kitobi bo'lmaydi.
+  const fields = rest.kind === "store"
+    ? { ...rest, audioLink: "", tags: tagsJson(tags) }
+    : { ...rest, price: 0, category: "", salePrice: 0, saleUntil: null, stock: null, tags: "[]", featured: false };
   await db.insert(books).values({ id, ...fields, createdBy: userId, createdAt: stamp, updatedAt: stamp });
   // Suhbat raqami berilsa — kitob «Bir Ilm yo'li» dagi o'sha haftaga bog'lanadi (alohida kiritish shart emas).
   if (rest.kind !== "store" && journeyNumber != null) await setBookJourneyNumber(db, id, journeyNumber);
@@ -216,8 +236,10 @@ export async function createLibraryBookFromJourney(db: Database, userId: string,
 export async function updateBook(db: Database, id: string, input: UpdateBookInput): Promise<Book> {
   const row = await getBookRow(db, id);
   const store = row.kind === "store";
-  const { active, price, category, audioLink, journeyNumber, ...common } = input;
-  const patch: Partial<typeof books.$inferInsert> = store ? { ...common, price, category } : { ...common, active, audioLink };
+  const { active, price, category, audioLink, journeyNumber, salePrice, saleUntil, stock, tags, featured, ...common } = input;
+  const patch: Partial<typeof books.$inferInsert> = store
+    ? { ...common, price, category, salePrice, saleUntil, stock, featured, tags: tags === undefined ? undefined : tagsJson(tags) }
+    : { ...common, active, audioLink };
   // Haftaning kitobi bitta bo'ladi (faqat kutubxona kitoblari orasida).
   if (!store && active) {
     await db.update(books).set({ active: false }).where(and(ne(books.id, id), eq(books.kind, "library")));

@@ -1,7 +1,7 @@
-/** Admin xaridorga rasm yuboradi (masalan, kitob rasmi yoki hisob raqam): xom tana, Content-Type = image/*. `?order=` — buyurtma yozishmasi. */
+/** Do'kon xodimi xaridorga rasm yuboradi (masalan, kitob rasmi yoki hisob raqam): xom tana, Content-Type = image/*. `?order=` — buyurtma yozishmasi. */
 import { z } from "zod";
 import { defineRoute } from "@/server/http/handler";
-import { requireRole } from "@/server/services/roles";
+import { requireStore } from "@/server/services/store-staff";
 import { sendImage } from "@/server/services/store-chat";
 import type { StoreMessage } from "@/shared/contract";
 
@@ -15,7 +15,7 @@ export const POST = defineRoute<Query, StoreMessage>({
   source: "query",
   status: 201,
   handler: async ({ db, identity, request, params, input }) => {
-    await requireRole(db, identity.userId, ["admin"], "Rasmni faqat admin yuboradi.");
+    await requireStore(db, identity.userId, "chat");
     const mime = (request.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
     return sendImage(db, identity.userId, "admin", params.userId, mime, new Uint8Array(await request.arrayBuffer()), "", input.order ?? null);
   },

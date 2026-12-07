@@ -117,6 +117,9 @@ const signIn = (userId, name = "Test") => {
   sqlite.prepare("INSERT OR IGNORE INTO auth_accounts (provider, subject, user_id, display_name) VALUES ('google', ?, ?, 'Test')").run(`store-test-${userId}`, userId);
 };
 const promote = (userId) => sqlite.prepare("INSERT INTO users (id, role) VALUES (?, 'admin') ON CONFLICT(id) DO UPDATE SET role = 'admin'").run(userId);
+/** Do'kon roli Bir Ilm rolidan mustaqil: test admini do'kon egasi ham bo'ladi. */
+const storeRole = (userId, role) => sqlite.prepare("INSERT INTO store_staff (user_id, role) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET role = excluded.role").run(userId, role);
+const DEFAULT_PREFS = { notifyOrders: true, notifyReplies: true, notifyPromos: false, notifyRestock: true };
 const orderId = () => `BI-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
 
 try {
@@ -125,6 +128,7 @@ try {
   const other = await client();
   const guest = await client();
   promote(admin.userId);
+  storeRole(admin.userId, "owner");
   signIn(buyer.userId, "Xaridor");
   signIn(other.userId, "Boshqa");
 
@@ -255,10 +259,10 @@ try {
     // Do'kon sozlamalari: yetkazib berish ma'lumotlari — alohida saqlanadi, buyurtma formasini to'ldiradi.
   const profileRoute = await load("app/api/v1/store/profile/route.ts");
   const emptyProfile = (await buyer.call(profileRoute.GET, "/api/v1/store/profile")).data;
-  assert.deepEqual(emptyProfile, { name: "", phone: "", telegram: "", address: "" }, "Boshida bo'sh");
+  assert.deepEqual(emptyProfile, { name: "", phone: "", telegram: "", address: "", prefs: DEFAULT_PREFS }, "Boshida bo'sh");
   await buyer.call(profileRoute.PUT, "/api/v1/store/profile", { method: "PUT", body: { name: "Xaridor", phone: "+998 90 123 45 67", telegram: "@xaridor_tg", address: "Toshkent, Chilonzor 9", extra: 1 }, expect: 200 });
   const savedProfile = (await buyer.call(profileRoute.GET, "/api/v1/store/profile")).data;
-  assert.deepEqual(savedProfile, { name: "Xaridor", phone: "+998901234567", telegram: "xaridor_tg", address: "Toshkent, Chilonzor 9" }, "Telefon va Telegram normallashadi");
+  assert.deepEqual(savedProfile, { name: "Xaridor", phone: "+998901234567", telegram: "xaridor_tg", address: "Toshkent, Chilonzor 9", prefs: DEFAULT_PREFS }, "Telefon va Telegram normallashadi");
   await buyer.call(profileRoute.PUT, "/api/v1/store/profile", { method: "PUT", body: { name: "", phone: "12345", telegram: "", address: "" }, expect: 422 });
   await guest.call(profileRoute.PUT, "/api/v1/store/profile", { method: "PUT", body: { name: "", phone: "", telegram: "", address: "" }, expect: 401 });
   assert.equal((await other.call(profileRoute.GET, "/api/v1/store/profile")).data.name, "", "Boshqaruvchining ma'lumoti aralashmaydi");
@@ -272,7 +276,7 @@ try {
   assert.deepEqual(ochat.messages.map((m) => m.kind), ["order", "status"], "Buyurtma + holat (qabul qilindi)");
   assert.equal(ochat.messages[0].orderId, order.id);
   assert.match(ochat.messages[0].body, /Jami: ₩177,000/);
-  assert.equal(ochat.messages[1].body, "Holat: Qabul qilindi");
+  assert.equal(ochat.messages[1].body, "Holat: To‘lov tasdiqlandi");
   assert.equal(ochat.unread, 1, "Holat o'zgarishi xaridorga belgi beradi");
   assert.equal(ochat.order.id, order.id);
   assert.equal((await buyer.call(chat.GET, `/api/v1/store/chat?order=${order.id}`)).data.unread, 0, "Ochilgach nolga tushadi");
@@ -384,6 +388,10 @@ try {
     sqlite.prepare(`DELETE FROM store_orders WHERE user_id IN (${ph})`).run(...unique);
     sqlite.prepare(`DELETE FROM store_cart_items WHERE user_id IN (${ph})`).run(...unique);
     sqlite.prepare(`DELETE FROM book_reviews WHERE user_id IN (${ph})`).run(...unique);
+    sqlite.prepare(`DELETE FROM store_addresses WHERE user_id IN (${ph})`).run(...unique);
+    sqlite.prepare(`DELETE FROM store_wishlist WHERE user_id IN (${ph})`).run(...unique);
+    sqlite.prepare(`DELETE FROM store_profiles WHERE user_id IN (${ph})`).run(...unique);
+    sqlite.prepare(`DELETE FROM store_staff WHERE user_id IN (${ph})`).run(...unique);
     sqlite.prepare(`DELETE FROM auth_accounts WHERE user_id IN (${ph})`).run(...unique);
   }
   for (const id of createdBooks) sqlite.prepare("DELETE FROM books WHERE id = ?").run(id);

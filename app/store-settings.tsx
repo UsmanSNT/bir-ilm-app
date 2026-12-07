@@ -3,9 +3,9 @@
 import { FormEvent, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { fetchStoreProfile, saveStoreProfile } from "@/lib/api/store-client";
-import { STORE_LIMITS, type StoreProfile } from "@/shared/contract";
+import { DEFAULT_STORE_PREFS, STORE_LIMITS, type StoreProfile } from "@/shared/contract";
 
-const EMPTY: StoreProfile = { name: "", phone: "", telegram: "", address: "" };
+const EMPTY: StoreProfile = { name: "", phone: "", telegram: "", address: "", prefs: DEFAULT_STORE_PREFS };
 
 /**
  * Do'kon sozlamalari: yetkazib berish ma'lumotlari. Bir Ilm sozlamalaridan alohida.

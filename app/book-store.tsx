@@ -311,7 +311,7 @@ function Checkout({ cart, signedIn, defaultName, onLogin, onBack, onPlaced }: {
     setBusy(true);
     try {
       await cart.commit();
-      const order = await placeOrder({ id: orderId, name: form.name.trim(), phone, telegram, address: form.address.trim(), note: form.note.trim(), payment: "chat" });
+      const order = await placeOrder({ id: orderId, name: form.name.trim(), phone, telegram, address: form.address.trim(), note: form.note.trim(), payment: "chat", delivery: "post" });
       cart.clear();
       onPlaced(order);
     } catch (error) {

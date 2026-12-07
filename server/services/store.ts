@@ -11,15 +11,17 @@ import { schema } from "@/server/db/client";
 import { ApiException, badRequest, notFound, validationFailed } from "@/server/http/errors";
 import { requireSignedIn } from "./community";
 import { orderMessageStatements, orderStatusStatements } from "./store-chat";
-import { withItems } from "./store-order-view";
+import { activeSalePrice, withItems } from "./store-order-view";
+import { getStoreSettings } from "./store-settings";
+import { parseTags } from "./books";
 import { ensureUser } from "./social";
 import { alertAdminsOfOrder } from "./admin-alerts";
-import { ebookAccessFor, ebookSourceOf } from "@/shared/contract";
+import { deliveryFeeFor, ebookAccessFor, ebookSourceOf, storeToday } from "@/shared/contract";
 import type {
+  OrderDelivery,
   BookReview,
   CartInput,
   MyReview,
-  StoreProfile,
   CartLine,
   OrderStatus,
   PlaceOrderInput,
@@ -29,7 +31,7 @@ import type {
   StoreOrder,
 } from "@/shared/contract";
 
-const { books, bookReviews, storeCartItems, storeOrders, storeOrderItems, storeProfiles, users } = schema;
+const { books, bookReviews, storeCartItems, storeOrders, storeOrderItems, users } = schema;
 
 // Jadval nomlari to'g'ridan-to'g'ri: drizzle korrelyatsion subquery'da ustunni jadvalsiz yozadi.
 const ratingSql = sql<number>`coalesce((select avg(rating) from book_reviews where book_reviews.book_id = books.id), 0)`;
@@ -60,6 +62,12 @@ export async function listStoreBooks(db: Database): Promise<StoreBook[]> {
       updatedAt: books.updatedAt,
       pages: books.pages,
       price: books.price,
+      salePrice: books.salePrice,
+      saleUntil: books.saleUntil,
+      stock: books.stock,
+      tags: books.tags,
+      featured: books.featured,
+      createdAt: books.createdAt,
       category: books.category,
       rating: ratingSql,
       reviews: reviewsSql,
@@ -72,8 +80,12 @@ export async function listStoreBooks(db: Database): Promise<StoreBook[]> {
     .where(onSale)
     .orderBy(desc(books.active), desc(books.createdAt));
 
-  return rows.map(({ coverFile, updatedAt, rating, reviews, ebookChars, ebookUpdatedAt, ebookSourceName, ebookSourceUrl, ...row }) => ({
+  const today = storeToday();
+  return rows.map(({ coverFile, updatedAt, rating, reviews, ebookChars, ebookUpdatedAt, ebookSourceName, ebookSourceUrl, tags, ...row }) => ({
     ...row,
+    salePrice: activeSalePrice(row, today),
+    saleUntil: activeSalePrice(row, today) ? row.saleUntil : null,
+    tags: parseTags(tags),
     coverUrl: coverUrl(row.id, coverFile, updatedAt),
     hasAudio: false,
     rating: Math.round(Number(rating) * 10) / 10,
@@ -141,22 +153,37 @@ export async function placeOrder(db: Database, userId: string, input: PlaceOrder
   const existing = await findOwnOrder(db, userId, input.id);
   if (existing) return existing;
 
-  const lines = await db
-    .select({ bookId: books.id, title: books.title, price: books.price, qty: storeCartItems.qty })
+  const rows = await db
+    .select({ bookId: books.id, title: books.title, price: books.price, salePrice: books.salePrice, saleUntil: books.saleUntil, stock: books.stock, qty: storeCartItems.qty })
     .from(storeCartItems)
     .innerJoin(books, eq(books.id, storeCartItems.bookId))
     .where(and(eq(storeCartItems.userId, userId), onSale));
-  if (!lines.length) throw badRequest("Savat bo'sh.");
+  if (!rows.length) throw badRequest("Savat bo'sh.");
+  const short = rows.filter((row) => row.stock !== null && row.stock < row.qty);
+  if (short.length) {
+    throw validationFailed({ items: short.map((row) => (row.stock ? `«${row.title}»: omborda ${row.stock} ta qoldi.` : `«${row.title}» tugagan.`)) }, "Ba'zi kitoblar omborda yetarli emas.");
+  }
 
-  const total = lines.reduce((sum, line) => sum + line.price * line.qty, 0);
+  // Narx — chegirma bo'lsa chegirma narxi; buyurtma qatorida muzlatiladi.
+  const today = storeToday();
+  const lines = rows.map((row) => ({ bookId: row.bookId, title: row.title, qty: row.qty, price: activeSalePrice(row, today) || row.price }));
+  const itemsTotal = lines.reduce((sum, line) => sum + line.price * line.qty, 0);
+  const settings = await getStoreSettings(db);
+  const delivery: OrderDelivery = input.delivery === "pickup" && settings.pickupEnabled ? "pickup" : "post";
+  const deliveryFee = deliveryFeeFor(settings, itemsTotal, delivery);
+  const total = itemsTotal + deliveryFee;
+  const address = delivery === "pickup" ? input.address || settings.pickupAddress || "O‘zi olib ketadi" : input.address;
+  if (delivery === "post" && address.length < 8) throw validationFailed({ address: ["Manzilni to‘liqroq yozing."] });
   const stamp = new Date().toISOString();
+  const order = { ...input, address, delivery, deliveryFee };
   try {
     await db.batch([
-      db.insert(storeOrders).values({ ...input, userId, total, createdAt: stamp, updatedAt: stamp }),
+      db.insert(storeOrders).values({ ...order, userId, total, createdAt: stamp, updatedAt: stamp }),
       ...lines.map((line) => db.insert(storeOrderItems).values({ orderId: input.id, ...line })),
+      ...stockStatements(db, lines, -1),
       db.delete(storeCartItems).where(eq(storeCartItems.userId, userId)),
       // Buyurtma xaridorning chatiga ham tushadi — admin shu yerda hisob raqam yuboradi.
-      ...orderMessageStatements(db, userId, { ...input, total, lines }),
+      ...orderMessageStatements(db, userId, { ...order, total, lines }),
     ]);
   } catch (error) {
     // Parallel takroriy so'rov birinchi yozgan bo'lishi mumkin.
@@ -170,6 +197,16 @@ export async function placeOrder(db: Database, userId: string, input: PlaceOrder
   // Adminga xabar (Telegram/email): buyurtmani sekinlashtirmaydi va xatosi uni buzmaydi.
   void alertAdminsOfOrder(db, created).catch((error) => console.error("[store] admin xabari ketmadi:", error));
   return created;
+}
+
+/** Omborni o'zgartirish: `sign` -1 — buyurtma (kamayadi, 0 dan pastga tushmaydi), +1 — bekor qilindi (qaytadi). Hisobsiz kitobga tegmaydi. */
+function stockStatements(db: Database, lines: { bookId: string; qty: number }[], sign: 1 | -1) {
+  return lines.map((line) =>
+    db
+      .update(books)
+      .set({ stock: sql`max(${books.stock} + ${sign * line.qty}, 0)` })
+      .where(and(eq(books.id, line.bookId), sql`${books.stock} is not null`)),
+  );
 }
 
 async function findOwnOrder(db: Database, userId: string, id: string): Promise<StoreOrder | null> {
@@ -196,8 +233,12 @@ export async function setOrderStatus(db: Database, id: string, status: OrderStat
   const row = await db.query.storeOrders.findFirst({ where: eq(storeOrders.id, id) });
   if (!row) throw notFound("Buyurtma topilmadi.");
   if (row.status !== status) {
+    // Bekor qilinsa — nusxalar omborga qaytadi; qayta ochilsa — yana olinadi.
+    const restock = status === "cancelled" ? 1 : row.status === "cancelled" ? -1 : 0;
+    const items = restock ? await db.select({ bookId: storeOrderItems.bookId, qty: storeOrderItems.qty }).from(storeOrderItems).where(eq(storeOrderItems.orderId, id)) : [];
     await db.batch([
       db.update(storeOrders).set({ status, updatedAt: new Date().toISOString() }).where(eq(storeOrders.id, id)),
+      ...(restock ? stockStatements(db, items, restock) : []),
       ...orderStatusStatements(db, adminId, row, status),
     ]);
   }
@@ -207,23 +248,26 @@ export async function setOrderStatus(db: Database, id: string, status: OrderStat
   return order;
 }
 
+/**
+ * Xaridor o'z buyurtmasini bekor qiladi: faqat to'lov tasdiqlanmagan (yangi) bo'lsa.
+ * Holat xabari buyurtma chatiga tushadi va adminga ko'rinadi.
+ */
+export async function cancelOwnOrder(db: Database, userId: string, id: string): Promise<StoreOrder> {
+  const row = await db.query.storeOrders.findFirst({ where: and(eq(storeOrders.id, id), eq(storeOrders.userId, userId)) });
+  if (!row) throw notFound("Buyurtma topilmadi.");
+  if (row.status !== "new") throw badRequest("To‘lov tasdiqlangan buyurtmani bekor qilish uchun adminga yozing.");
+  const items = await db.select({ bookId: storeOrderItems.bookId, qty: storeOrderItems.qty }).from(storeOrderItems).where(eq(storeOrderItems.orderId, id));
+  await db.batch([
+    db.update(storeOrders).set({ status: "cancelled", updatedAt: new Date().toISOString() }).where(eq(storeOrders.id, id)),
+    ...stockStatements(db, items, 1),
+    ...orderStatusStatements(db, userId, row, "cancelled", "user"),
+  ]);
+  const fresh = await db.query.storeOrders.findFirst({ where: eq(storeOrders.id, id) });
+  const [order] = await withItems(db, [fresh!]);
+  return order;
+}
+
 // ── Sharhlar ────────────────────────────────────────────────────────
-
-/** Do'kon hisobining yetkazib berish ma'lumotlari (yo'q bo'lsa — bo'sh). */
-export async function getStoreProfile(db: Database, userId: string): Promise<StoreProfile> {
-  const row = await db.query.storeProfiles.findFirst({ where: eq(storeProfiles.userId, userId) });
-  return { name: row?.name ?? "", phone: row?.phone ?? "", telegram: row?.telegram ?? "", address: row?.address ?? "" };
-}
-
-export async function saveStoreProfile(db: Database, userId: string, input: StoreProfile): Promise<StoreProfile> {
-  await requireSignedIn(db, userId, "Yetkazib berish ma'lumotlari");
-  const stamp = new Date().toISOString();
-  await db
-    .insert(storeProfiles)
-    .values({ userId, ...input, updatedAt: stamp })
-    .onConflictDoUpdate({ target: storeProfiles.userId, set: { ...input, updatedAt: stamp } });
-  return getStoreProfile(db, userId);
-}
 
 /** Xaridorning barcha baholari — eng yangisi birinchi. */
 export async function listMyReviews(db: Database, userId: string): Promise<MyReview[]> {
@@ -299,7 +343,7 @@ export async function deleteReview(db: Database, userId: string, bookId: string)
 export async function catalogForAi(db: Database): Promise<{ text: string; books: StoreBook[] }> {
   const list = await listStoreBooks(db);
   const text = list
-    .map((b) => `${b.id} | ${b.title} | ${b.author} | ${b.category || "—"} | ₩${b.price} | ${b.pages} bet${b.hasAudio ? " | audio bor" : ""}`)
+    .map((b) => `${b.id} | ${b.title} | ${b.author} | ${b.category || "—"} | ₩${b.salePrice || b.price} | ${b.pages} bet${b.tags.length ? ` | ${b.tags.join(", ")}` : ""}${b.stock === 0 ? " | tugagan" : ""}`)
     .join("\n");
   return { text, books: list };
 }

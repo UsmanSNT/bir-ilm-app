@@ -226,6 +226,16 @@ export const books = sqliteTable("books", {
   price: integer("price").notNull().default(0),
   /** Do'kon janri (filtr uchun). */
   category: text("category").notNull().default(""),
+  /** Chegirma narxi (₩); 0 — chegirma yo'q. `price` dan kichik bo'lsagina amal qiladi. */
+  salePrice: integer("sale_price").notNull().default(0),
+  /** Chegirma oxirgi kuni (YYYY-MM-DD, Seul vaqti) shu kun oxirigacha; null — muddatsiz. */
+  saleUntil: text("sale_until"),
+  /** Omborda nechta nusxa; null — hisob yuritilmaydi (cheksiz). 0 — tugagan. */
+  stock: integer("stock"),
+  /** Kayfiyat teglari (JSON massiv: «Kechki mutolaa», …). */
+  tags: text("tags").notNull().default("[]"),
+  /** «Haftaning tanlovi» to'plamida. */
+  featured: integer("featured", { mode: "boolean" }).notNull().default(false),
   createdBy: text("created_by"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
@@ -451,9 +461,79 @@ export const storeProfiles = sqliteTable("store_profiles", {
   name: text("name").notNull().default(""),
   phone: text("phone").notNull().default(""),
   telegram: text("telegram").notNull().default(""),
+  /** Eski ustun: manzillar endi `store_addresses` da (migratsiyada ko'chirilgan). */
   address: text("address").notNull().default(""),
+  /** Do'kon bildirishnomalari (faqat do'kon ichida ko'rinadi). */
+  notifyOrders: integer("notify_orders", { mode: "boolean" }).notNull().default(true),
+  notifyReplies: integer("notify_replies", { mode: "boolean" }).notNull().default(true),
+  notifyPromos: integer("notify_promos", { mode: "boolean" }).notNull().default(false),
+  notifyRestock: integer("notify_restock", { mode: "boolean" }).notNull().default(true),
   updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 });
+
+/** Xaridorning yetkazish manzillari (bir nechta; bittasi asosiy). */
+export const storeAddresses = sqliteTable("store_addresses", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  label: text("label").notNull().default(""),
+  address: text("address").notNull(),
+  isDefault: integer("is_default", { mode: "boolean" }).notNull().default(false),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (t) => [index("idx_store_addresses_user").on(t.userId)]);
+
+/**
+ * Do'kon xodimlari va rollari — Bir Ilm rollaridan (users.role) mustaqil.
+ * owner — hammasi, xodimlar ham; manager — buyurtma, chat, kitoblar, sozlamalar; operator — buyurtma va chat.
+ */
+export const storeStaff = sqliteTable("store_staff", {
+  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  role: text("role", { enum: ["owner", "manager", "operator"] }).notNull(),
+  addedBy: text("added_by"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+/** Do'kon sozlamalari: bitta qator (id = "main"). Bir Ilm sayt sozlamalari va donat rekvizitlaridan alohida. */
+export const storeSettings = sqliteTable("store_settings", {
+  id: text("id").primaryKey(),
+  bankName: text("bank_name").notNull().default(""),
+  accountNumber: text("account_number").notNull().default(""),
+  accountHolder: text("account_holder").notNull().default(""),
+  paymentNote: text("payment_note").notNull().default(""),
+  /** Pochta orqali yetkazish narxi (₩). */
+  deliveryFee: integer("delivery_fee").notNull().default(0),
+  /** Shu summadan boshlab yetkazish bepul (₩); 0 — chegarasiz (har doim narx bo'yicha). */
+  freeDeliveryFrom: integer("free_delivery_from").notNull().default(0),
+  /** Yetkazish muddati matni, masalan «2–3». */
+  deliveryDays: text("delivery_days").notNull().default(""),
+  pickupEnabled: integer("pickup_enabled", { mode: "boolean" }).notNull().default(false),
+  pickupAddress: text("pickup_address").notNull().default(""),
+  /** Ish vaqti (HH:MM, Seul vaqti). */
+  workStart: text("work_start").notNull().default("09:00"),
+  workEnd: text("work_end").notNull().default("21:00"),
+  autoReply: integer("auto_reply", { mode: "boolean" }).notNull().default(false),
+  autoReplyText: text("auto_reply_text").notNull().default(""),
+  updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+/** Admin chatidagi tezkor javob shablonlari. */
+export const storeQuickReplies = sqliteTable("store_quick_replies", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  sort: integer("sort").notNull().default(0),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+/** «Javonim»: do'kondagi saqlangan kitoblar (Bir Ilm javonidan alohida). Saqlangandagi narx — narx tushganini bilish uchun. */
+export const storeWishlist = sqliteTable("store_wishlist", {
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  bookId: text("book_id").notNull().references(() => books.id, { onDelete: "cascade" }),
+  priceAtSave: integer("price_at_save").notNull().default(0),
+  /** Kitob tugagan bo'lsa — kelganda xabar berish. */
+  notify: integer("notify", { mode: "boolean" }).notNull().default(false),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (t) => [uniqueIndex("idx_store_wishlist_user_book").on(t.userId, t.bookId)]);
 
 export const storeCartItems = sqliteTable("store_cart_items", {
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
@@ -476,11 +556,25 @@ export const storeOrders = sqliteTable("store_orders", {
   note: text("note").notNull().default(""),
   payment: text("payment", { enum: ["cash", "click", "payme", "uzum", "card", "chat"] }).notNull(),
   status: text("status", { enum: ["new", "confirmed", "preparing", "shipped", "delivered", "cancelled"] }).notNull().default("new"),
+  /** Yetkazish usuli: pochta yoki o'zi olib ketadi. */
+  delivery: text("delivery", { enum: ["post", "pickup"] }).notNull().default("post"),
+  /** Yetkazish narxi (₩), buyurtma paytida muzlatiladi; `total` ichida. */
+  deliveryFee: integer("delivery_fee").notNull().default(0),
+  /** Jami: kitoblar (chegirma bilan) + yetkazish. */
   total: integer("total").notNull(),
   /** Buyurtma yozishmasi: admin hali o'qimagan xaridor xabarlari. */
   adminUnread: integer("admin_unread").notNull().default(0),
   /** Buyurtma yozishmasi: xaridor hali o'qimagan admin xabarlari va holat o'zgarishlari. */
   userUnread: integer("user_unread").notNull().default(0),
+  /** Yozishmaga biriktirilgan xodim (operator). */
+  assigneeId: text("assignee_id"),
+  /** Yozishma «hal qilingan» (xaridor yangi xabar yozsa — qayta ochiladi). */
+  resolved: integer("resolved", { mode: "boolean" }).notNull().default(false),
+  /** O'qildi belgisi: har tomon o'qigan oxirgi xabar id si. */
+  userReadId: integer("user_read_id").notNull().default(0),
+  adminReadId: integer("admin_read_id").notNull().default(0),
+  /** Ish vaqtidan tashqari avtojavob oxirgi marta qachon ketgan. */
+  autoRepliedAt: text("auto_replied_at"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 }, (t) => [
@@ -559,6 +653,11 @@ export const storeThreads = sqliteTable("store_threads", {
   adminUnread: integer("admin_unread").notNull().default(0),
   /** Xaridor hali o'qimagan admin xabarlari soni. */
   userUnread: integer("user_unread").notNull().default(0),
+  assigneeId: text("assignee_id"),
+  resolved: integer("resolved", { mode: "boolean" }).notNull().default(false),
+  userReadId: integer("user_read_id").notNull().default(0),
+  adminReadId: integer("admin_read_id").notNull().default(0),
+  autoRepliedAt: text("auto_replied_at"),
 }, (t) => [index("idx_store_threads_last").on(t.lastMessageAt)]);
 
 export const storeMessages = sqliteTable("store_messages", {
@@ -568,15 +667,23 @@ export const storeMessages = sqliteTable("store_messages", {
   sender: text("sender", { enum: ["user", "admin"] }).notNull(),
   /** Xabarni yozgan hisob (admin javobida — qaysi admin). */
   senderId: text("sender_id").notNull(),
-  kind: text("kind", { enum: ["text", "order", "image", "status"] }).notNull().default("text"),
+  /**
+   * text, image; order — buyurtma kartasi; status — holat o'zgarishi; requisites — to'lov rekvizitlari kartasi;
+   * receipt — to'lov cheki (receipt_status bilan); system — tizim xabari (chek tasdig'i, avtojavob).
+   */
+  kind: text("kind", { enum: ["text", "order", "image", "status", "requisites", "receipt", "system"] }).notNull().default("text"),
   body: text("body").notNull().default(""),
+  /** Qo'shimcha ma'lumot (JSON): rekvizitlar, AI'dan o'tgan savol, avtojavob belgisi. */
+  meta: text("meta"),
+  /** Faqat kind=receipt: pending → approved | rejected. */
+  receiptStatus: text("receipt_status", { enum: ["pending", "approved", "rejected"] }),
   orderId: text("order_id"),
   /** Savol qaysi kitob haqida (ixtiyoriy). */
   bookId: text("book_id"),
   bookTitle: text("book_title"),
   imageFile: text("image_file"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
-}, (t) => [index("idx_store_messages_user").on(t.userId, t.id)]);
+}, (t) => [index("idx_store_messages_user").on(t.userId, t.id), index("idx_store_messages_order").on(t.orderId, t.id)]);
 
 /** Bir Ilm'ning ijtimoiy tarmoq havolalari (telegram, youtube, instagram, facebook) — admin kiritadi. */
 /** Donat rekvizitlari: bitta qator (id = "main"); faqat admin o'zgartiradi. */

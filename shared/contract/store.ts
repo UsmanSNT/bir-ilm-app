@@ -17,7 +17,12 @@ export const STORE_LIMITS = {
   chatBody: 1000,
   chatImageBytes: 5 * 1024 * 1024,
   chatPerMinute: 20,
+  tag: 30,
+  maxTags: 8,
 } as const;
+
+/** Kayfiyat teglari tavsiyalari (admin boshqasini ham yozishi mumkin). */
+export const STORE_MOODS = ["Kechki mutolaa", "Yo‘lda tinglash", "Ilhom uchun", "Qisqa hikoyalar", "Sovg‘aga", "Oila bilan"] as const;
 
 /** Janr tavsiyalari (admin boshqasini ham yozishi mumkin). */
 export const STORE_CATEGORIES = ["Badiiy adabiyot", "O‘zbek adabiyoti", "Shaxsiy rivojlanish", "Biznes va moliya", "Psixologiya", "Tarix", "Bolalar uchun", "Diniy-ma’rifiy"] as const;
@@ -37,12 +42,14 @@ export const ORDER_STATUSES = ["new", "confirmed", "preparing", "shipped", "deli
 export type OrderStatus = (typeof ORDER_STATUSES)[number];
 export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   new: "Yangi",
-  confirmed: "Qabul qilindi",
+  confirmed: "To‘lov tasdiqlandi",
   preparing: "Tayyorlanmoqda",
-  shipped: "Yuborildi",
+  shipped: "Yo‘lga chiqdi",
   delivered: "Yetkazildi",
   cancelled: "Bekor qilindi",
 };
+/** Xaridor ko'radigan nom: yangi buyurtma — to'lov kutilmoqda. */
+export const ORDER_STATUS_BUYER_LABELS: Record<OrderStatus, string> = { ...ORDER_STATUS_LABELS, new: "To‘lov kutilmoqda" };
 /** Xaridor ko'radigan jarayon bosqichlari (ketma-ket). */
 export const ORDER_PROGRESS = ["confirmed", "preparing", "shipped", "delivered"] as const;
 
@@ -92,10 +99,14 @@ export const placeOrderSchema = z.object({
     .transform(normalizeTelegram)
     .pipe(z.string().refine((v) => v === "" || TELEGRAM_PATTERN.test(v), "Telegram nomi: @nom (5–32 belgi: harf, raqam, _)."))
     .default(""),
-  address: z.string().trim().min(8, "Manzilni to‘liqroq yozing.").max(STORE_LIMITS.address),
+  address: z.string().trim().max(STORE_LIMITS.address).default(""),
   note: z.string().trim().max(STORE_LIMITS.note).default(""),
   // To'lov ilovada emas: hisob raqamni admin chatda yuboradi. Eski mijozlar boshqa qiymat yuborishi mumkin.
   payment: z.enum(PAYMENT_METHODS).default("chat"),
+  /** Pochta orqali (manzil kerak) yoki o'zi olib ketadi. */
+  delivery: z.enum(["post", "pickup"]).default("post"),
+}).superRefine((value, ctx) => {
+  if (value.delivery === "post" && value.address.length < 8) ctx.addIssue({ code: "custom", path: ["address"], message: "Manzilni to‘liqroq yozing." });
 });
 export type PlaceOrderInput = z.infer<typeof placeOrderSchema>;
 
@@ -111,9 +122,22 @@ export const storeProfileSchema = z.object({
     .string()
     .transform(normalizeTelegram)
     .pipe(z.string().refine((v) => v === "" || TELEGRAM_PATTERN.test(v), "Telegram nomi: @nom (5–32 belgi: harf, raqam, _).")),
-  address: z.string().trim().max(STORE_LIMITS.address),
+  /** Asosiy manzil (eski mijozlar uchun): yuborilsa — asosiy manzil yangilanadi. Manzillar `/store/addresses` da. */
+  address: z.string().trim().max(STORE_LIMITS.address).optional(),
+  prefs: z
+    .object({ notifyOrders: z.boolean(), notifyReplies: z.boolean(), notifyPromos: z.boolean(), notifyRestock: z.boolean() })
+    .partial()
+    .optional(),
 });
-export type StoreProfile = z.infer<typeof storeProfileSchema>;
+export type StoreProfileInput = z.infer<typeof storeProfileSchema>;
+/** Do'kon profili (Bir Ilm profilidan alohida). `address` — asosiy manzil. */
+export type StoreProfile = {
+  name: string;
+  phone: string;
+  telegram: string;
+  address: string;
+  prefs: { notifyOrders: boolean; notifyReplies: boolean; notifyPromos: boolean; notifyRestock: boolean };
+};
 
 export const orderStatusSchema = z.object({ status: z.enum(ORDER_STATUSES) });
 export type OrderStatusInput = z.infer<typeof orderStatusSchema>;
@@ -146,7 +170,19 @@ export type StoreBook = {
   color: string;
   coverUrl: string | null;
   pages: number;
+  /** Asosiy narx. */
   price: number;
+  /** Amaldagi chegirma narxi; 0 — chegirma yo'q (yoki muddati o'tgan). */
+  salePrice: number;
+  /** Chegirma oxirgi kuni (YYYY-MM-DD); null — muddatsiz yoki chegirma yo'q. */
+  saleUntil: string | null;
+  /** Omborda; null — hisob yuritilmaydi. 0 — tugagan (savatga qo'shib bo'lmaydi). */
+  stock: number | null;
+  /** Kayfiyat teglari. */
+  tags: string[];
+  /** «Haftaning tanlovi». */
+  featured: boolean;
+  createdAt: string;
   category: string;
   /** Audiokitob ham bormi (Javonda tinglash mumkin). */
   hasAudio: boolean;
@@ -155,6 +191,12 @@ export type StoreBook = {
   /** Elektron shakli: hamma boshlang'ich qismini o'qiy oladi; null — qo'yilmagan. */
   ebook: EbookInfo | null;
 };
+
+/** Xaridor to'laydigan narx: chegirma bo'lsa — chegirma narxi. */
+export const priceOf = (book: Pick<StoreBook, "price" | "salePrice">) => (book.salePrice > 0 ? book.salePrice : book.price);
+export const inStock = (book: Pick<StoreBook, "stock">) => book.stock === null || book.stock > 0;
+/** Taxminiy mutolaa vaqti: o'rtacha 40 bet/soat. */
+export const readingHours = (pages: number) => (pages > 0 ? Math.max(1, Math.round(pages / 40)) : 0);
 
 export type CartLine = { bookId: string; qty: number };
 
@@ -172,9 +214,15 @@ export type StoreOrder = {
   note: string;
   payment: PaymentMethod;
   status: OrderStatus;
+  delivery: "post" | "pickup";
+  /** Yetkazish narxi (`total` ichida). */
+  deliveryFee: number;
   total: number;
   createdAt: string;
+  updatedAt: string;
   lines: OrderLine[];
+  /** Chek tekshirilmoqda (xaridor yuborgan, hali tasdiqlanmagan). */
+  receiptPending: boolean;
   /** Admin: o'qilmagan xaridor xabarlari (buyurtma yozishmasi). */
   adminUnread: number;
   /** Xaridor: o'qilmagan admin xabarlari va holat o'zgarishlari (buyurtma yozishmasi). */
@@ -210,6 +258,8 @@ export const formatPrice = (value: number) => `₩${Math.round(value).toLocaleSt
 // ── Do'kon chati ────────────────────────────────────────────────────
 
 export const storeMessageSchema = z.object({
+  /** AI maslahatchidan operatorga o'tgan savol. */
+  via: z.enum(["ai"]).optional(),
   body: z.string().trim().min(1, "Xabar bo‘sh bo‘lmasin.").max(STORE_LIMITS.chatBody, "Xabar 1000 belgidan oshmasin."),
   /** Savol qaysi kitob haqida (ixtiyoriy). Buyurtma yozishmasida bo'sh. */
   bookId: bookId.optional(),
@@ -220,12 +270,26 @@ export type StoreMessageInput = z.infer<typeof storeMessageSchema>;
 
 export const STORE_CHAT_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 
+export type StoreMessageKind = "text" | "order" | "image" | "status" | "requisites" | "receipt" | "system";
+
+/** To'lov rekvizitlari kartasi (yuborilgan paytdagi holatda muzlatiladi). */
+export type Requisites = { bank: string; account: string; holder: string; amount: number | null; note: string };
+
 export type StoreMessage = {
   id: number;
   sender: "user" | "admin";
-  /** `status` — buyurtma holati o'zgarganda tizim xabari. */
-  kind: "text" | "order" | "image" | "status";
+  /**
+   * `status` — buyurtma holati o'zgarishi; `requisites` — to'lov rekvizitlari kartasi;
+   * `receipt` — to'lov cheki (`receiptStatus` bilan); `system` — tizim xabari.
+   */
+  kind: StoreMessageKind;
   body: string;
+  receiptStatus: "pending" | "approved" | "rejected" | null;
+  requisites: Requisites | null;
+  /** AI maslahatchidan o'tgan savol. */
+  viaAi: boolean;
+  /** Ish vaqtidan tashqari avtojavob. */
+  auto: boolean;
   orderId: string | null;
   bookId: string | null;
   bookTitle: string | null;
@@ -234,7 +298,14 @@ export type StoreMessage = {
 };
 
 /** Xaridorning yozishmasi. `unread` — o'qilmagan admin javoblari (ochilganda nolga tushadi). */
-export type StoreChat = { messages: StoreMessage[]; unread: number; /** Buyurtma yozishmasi bo'lsa — buyurtmaning joriy holati. */ order: StoreOrder | null };
+export type StoreChat = {
+  messages: StoreMessage[];
+  unread: number;
+  /** Buyurtma yozishmasi bo'lsa — buyurtmaning joriy holati. */
+  order: StoreOrder | null;
+  /** Boshqa tomon o'qigan oxirgi xabar (o'qildi belgisi uchun). */
+  readId: number;
+};
 
 /**
  * Xaridorning barcha yozishmalari: «Umumiy savollar» (`kind: "general"`) va har bir buyurtma alohida (`kind: "order"`).
@@ -259,4 +330,12 @@ export type StoreThread = {
   unread: number;
 };
 
-export type AdminStoreChat = { thread: StoreThread; messages: StoreMessage[]; order: StoreOrder | null };
+export type AdminStoreChat = {
+  thread: StoreThread;
+  messages: StoreMessage[];
+  order: StoreOrder | null;
+  /** Xaridor o'qigan oxirgi xabar. */
+  readId: number;
+  assigneeId: string | null;
+  resolved: boolean;
+};
