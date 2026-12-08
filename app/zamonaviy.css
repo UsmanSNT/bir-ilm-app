@@ -117,6 +117,39 @@ html[data-ui="zamonaviy"] {
 [data-ui="zamonaviy"] body .app-shell .page-heading h1 { font-weight: 800; letter-spacing: -.04em; }
 [data-ui="zamonaviy"] body .app-shell .page-heading h1 em { font-style: normal; color: var(--z-iris); }
 
+/* Ichki sahifa paneli: «Orqaga» · sarlavha · bitta amal. Telefonda navbarda, kompyuterda sarlavha qatorida. */
+.inner-bar { display: none; }
+[data-ui="zamonaviy"] :is(.inner-back, .heading-back) {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%;
+  background: var(--qogoz); color: var(--z-ink); cursor: pointer; transition: background .15s ease;
+}
+[data-ui="zamonaviy"] .heading-back { background: #fff; }
+[data-ui="zamonaviy"] :is(.inner-back, .heading-back):hover { background: var(--qogoz-2); }
+[data-ui="zamonaviy"] .inner-title {
+  flex: 1; min-width: 0; margin: 0; overflow: hidden; color: var(--z-ink);
+  font: 800 19px/1.2 var(--f-display); letter-spacing: -.03em; text-overflow: ellipsis; white-space: nowrap;
+}
+[data-ui="zamonaviy"] .inner-action {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 14px 0 12px; border: 0; border-radius: 999px;
+  font: 800 13.5px/1 var(--f-ui); white-space: nowrap; cursor: pointer; transition: background .15s ease, opacity .15s ease;
+}
+[data-ui="zamonaviy"] .inner-action.is-soft { background: var(--z-iris-soft); color: var(--z-iris); }
+[data-ui="zamonaviy"] .inner-action.is-soft:hover:not(:disabled) { background: #e2deff; }
+[data-ui="zamonaviy"] .inner-action.is-primary { padding: 0 16px; background: var(--z-iris); color: #fff; }
+[data-ui="zamonaviy"] .inner-action.is-primary:hover:not(:disabled) { background: #4a3be0; }
+[data-ui="zamonaviy"] .inner-action:disabled { opacity: .45; cursor: default; }
+[data-ui="zamonaviy"] :is(.inner-back, .heading-back, .inner-action):focus-visible { outline: 2px solid var(--z-iris); outline-offset: 2px; }
+[data-ui="zamonaviy"] .heading-inner { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; }
+[data-ui="zamonaviy"] body .app-shell .heading-inner h1 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+[data-ui="zamonaviy"] .heading-inner .inner-action { margin-left: auto; }
+@media (max-width: 980px) {
+  [data-ui="zamonaviy"] body .app-shell .app-header.is-inner { height: auto; min-height: 58px; padding: 7px 12px; }
+  .app-header.is-inner > :not(.inner-bar) { display: none; }
+  .app-header.is-inner .inner-bar { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; }
+  .app-shell.has-inner .page-heading { display: none; }
+  [data-ui="zamonaviy"] body .app-shell.has-inner .workspace { padding-top: 12px; padding-inline: 16px; }
+}
+
 /* ───────────── Pastki navbar: tuzilishi o'sha (suzuvchi shisha, markazda Do'kon), ranglari yangi ───────────── */
 [data-ui="zamonaviy"] .dock,
 [data-ui="zamonaviy"] .dock[data-mode="store"] {
@@ -456,109 +489,129 @@ html[data-ui="zamonaviy"] {
 [data-ui="zamonaviy"] .lib-parts b { color: var(--z-iris); }
 
 /* ───────────── Biz haqimizda ───────────── */
+[data-ui="zamonaviy"] .ab { gap: 16px; }
 [data-ui="zamonaviy"] .ab :is(button, a, summary):focus-visible { outline-color: var(--z-iris); }
-[data-ui="zamonaviy"] .ab-eyebrow { color: var(--z-iris); letter-spacing: .1em; }
-[data-ui="zamonaviy"] .ab-eyebrow::before { display: none; }
-[data-ui="zamonaviy"] .ab-back { background: #fff; color: var(--z-ink); box-shadow: none; }
-[data-ui="zamonaviy"] :is(.ab-admin-tools button, .ab-team-edit, .ab-shelf-admin button) { background: var(--z-iris-soft); color: var(--z-iris); box-shadow: none; }
-[data-ui="zamonaviy"] :is(.ab-admin-tools button, .ab-team-edit, .ab-shelf-admin button):hover:not(:disabled) { background: #e2deff; }
 
-/* Hero: to'q karta, media birinchi (telefonda), sarlavha qalin sans. */
+/* Hero: kompyuterda matn va video to'q kartada; telefonda faqat video — birinchi ekranga to'liq sig'adi. */
 [data-ui="zamonaviy"] .ab-hero { border-radius: 28px; background: var(--z-ink); color: #fff; box-shadow: none; }
 [data-ui="zamonaviy"] .ab-hero::after { display: none; }
-[data-ui="zamonaviy"] .ab-hero .ab-eyebrow { color: #c8c3ff; }
 [data-ui="zamonaviy"] .ab-hero h2 { font-weight: 800; line-height: 1.04; letter-spacing: -.045em; }
 [data-ui="zamonaviy"] .ab-hero h2 em { color: #9d94ff; font-style: normal; }
 [data-ui="zamonaviy"] .ab-hero p { color: #e4e4ec; line-height: 1.6; }
-[data-ui="zamonaviy"] .ab-next { background: #ffffff17; color: #fff; box-shadow: none; }
-[data-ui="zamonaviy"] .ab-next.is-live { background: var(--z-like); }
-[data-ui="zamonaviy"] :is(.ab-video, .ab-video.is-portrait) { border-radius: 22px; background: #1a1b26; box-shadow: 0 24px 48px -26px #000; }
-[data-ui="zamonaviy"] .ab-video.is-loading { background: linear-gradient(100deg, #ffffff0d 30%, #ffffff24 50%, #ffffff0d 70%) 0 0 / 200% 100%; }
+[data-ui="zamonaviy"] :is(.ab-video, .ab-video.is-portrait) { border-radius: 24px; background: #1a1b26; box-shadow: 0 24px 48px -26px #000; }
 [data-ui="zamonaviy"] .ab-video-cover { background: #1a1b26; }
-[data-ui="zamonaviy"] .ab-video-cover::after { background: linear-gradient(180deg, transparent 50%, #0b0b12e6); }
-[data-ui="zamonaviy"] .ab-video-label { font-weight: 800; font-size: 15px; letter-spacing: -.01em; }
+[data-ui="zamonaviy"] .ab-video-cover::after { background: linear-gradient(180deg, #0b0b1226 0%, #0b0b1200 30% 52%, #0b0b12e6 100%); }
+[data-ui="zamonaviy"] .ab-video-play .qz-medal { --qz-medal: 68px; }
+[data-ui="zamonaviy"] .ab-video-play .qz-medal > span { border-radius: 24px; background: #ffffffd9; }
+[data-ui="zamonaviy"] .ab-video-play .qz-medal > span > span { width: 80%; height: 80%; border-radius: 19px; }
+.ab-video-caption { display: none; }
 
-/* Raqamlar: bitta oq karta, ichida ajratgichlar. */
-[data-ui="zamonaviy"] .ab-stats { gap: 0; padding: 6px; border-radius: 24px; background: #fff; box-shadow: 0 12px 30px -20px #0b0b1259; }
-[data-ui="zamonaviy"] .ab-stats > div { padding: 16px; border-radius: 0; background: none; box-shadow: none; }
+/* Raqamlar: bitta oq karta, uch ustun. */
+[data-ui="zamonaviy"] .ab-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0; padding: 14px 6px; border-radius: 20px; background: #fff; box-shadow: none; }
+[data-ui="zamonaviy"] .ab-stats > div { align-items: center; padding: 2px 6px; border-radius: 0; background: none; box-shadow: none; text-align: center; }
 [data-ui="zamonaviy"] .ab-stats > div + div { box-shadow: inset 1px 0 0 var(--z-line); }
-[data-ui="zamonaviy"] .ab-stats dd { color: var(--z-ink); font-weight: 800; letter-spacing: -.045em; }
-[data-ui="zamonaviy"] .ab-unit { color: var(--z-muted); }
-[data-ui="zamonaviy"] .ab-stats dt { font-size: 13px; }
-@media (max-width: 1100px) {
-  [data-ui="zamonaviy"] .ab-stats > div + div { box-shadow: none; }
-  [data-ui="zamonaviy"] .ab-stats > div:nth-child(even) { box-shadow: inset 1px 0 0 var(--z-line); }
-  [data-ui="zamonaviy"] .ab-stats > div:nth-child(n + 3) { box-shadow: inset 0 1px 0 var(--z-line); }
-  [data-ui="zamonaviy"] .ab-stats > div:nth-child(4) { box-shadow: inset 1px 1px 0 var(--z-line); }
-}
+[data-ui="zamonaviy"] .ab-stats dd { color: var(--z-ink); font: 800 clamp(22px, 2.6vw, 32px)/1.1 var(--f-display); letter-spacing: -.03em; white-space: nowrap; }
+[data-ui="zamonaviy"] .ab-unit { margin: 0 2px 0 3px; color: var(--z-muted); font: 700 13px var(--f-ui); letter-spacing: 0; }
+[data-ui="zamonaviy"] .ab-stats dt { margin-top: 2px; color: var(--z-muted); font-size: 12px; font-weight: 600; }
 
-/* Haftalik muhokama: to'q karta, sana — iris qirqim. */
-[data-ui="zamonaviy"] .ab-ticket { filter: none; }
-[data-ui="zamonaviy"] .ab-ticket-card { border-radius: 24px; background: var(--z-ink); -webkit-mask: none; mask: none; }
-[data-ui="zamonaviy"] .ab-ticket-stub { margin: 10px 0 10px 10px; border-radius: 16px; background: var(--z-iris); color: #fff; }
+/* Haftalik muhokama: ixcham to'q chipta — sana, kitob raqami, vaqt, qolgan vaqt va o'tish tugmasi. */
+[data-ui="zamonaviy"] .ab-ticket { display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 22px; background: var(--z-ink); color: #fff; filter: none; }
+[data-ui="zamonaviy"] .ab-ticket-stub { flex: none; display: grid; justify-items: center; width: 58px; padding: 8px 0; border-radius: 14px; background: var(--z-iris); color: #fff; text-align: center; }
 [data-ui="zamonaviy"] .ab-ticket.is-live .ab-ticket-stub { background: var(--z-like); }
-[data-ui="zamonaviy"] .ab-ticket-stub::after { display: none; }
-[data-ui="zamonaviy"] .ab-ticket-stub span { color: #ffffffd9; }
-[data-ui="zamonaviy"] .ab-ticket-stub strong { font-weight: 800; letter-spacing: -.04em; }
-[data-ui="zamonaviy"] .ab-ticket-body .ab-eyebrow { color: var(--z-sun); }
-[data-ui="zamonaviy"] .ab-ticket-body h3 { color: #fff; font-weight: 800; letter-spacing: -.03em; }
-[data-ui="zamonaviy"] .ab-ticket-body > p,
-[data-ui="zamonaviy"] .ab-ticket-local,
-[data-ui="zamonaviy"] .ab-zones span,
-[data-ui="zamonaviy"] .ab-timer small { color: #c9cad6; }
-[data-ui="zamonaviy"] .ab-zones li { background: #ffffff14; box-shadow: none; }
-[data-ui="zamonaviy"] .ab-zones b { background: var(--z-iris); color: #fff; }
-[data-ui="zamonaviy"] .ab-zones strong,
-[data-ui="zamonaviy"] .ab-timer strong { color: #fff; font-weight: 800; }
-[data-ui="zamonaviy"] .ab-ticket-foot { border-top: 1px solid #ffffff1f; }
-[data-ui="zamonaviy"] .ab-timer span { background: #ffffff14; box-shadow: none; }
-[data-ui="zamonaviy"] .ab-ticket-go { background: #fff; color: var(--z-ink); box-shadow: none; }
-[data-ui="zamonaviy"] .ab-ticket-go:hover { box-shadow: 0 10px 22px -12px #000; }
-
-/* Yo'l va jamoa kartalari. */
-[data-ui="zamonaviy"] :is(.ab-journey, .ab-team) { border-radius: 24px; background: #fff; box-shadow: none; }
-[data-ui="zamonaviy"] :is(.ab-journey, .ab-team) h3 { font-weight: 800; letter-spacing: -.035em; }
-[data-ui="zamonaviy"] .ab-growth-line polyline { stroke: var(--z-iris); filter: none; }
-[data-ui="zamonaviy"] .ab-step-plot {
-  background: repeating-linear-gradient(0deg, transparent 0 calc((var(--plot) - var(--head)) / 4 - 1px), var(--z-line) calc((var(--plot) - var(--head)) / 4 - 1px) calc((var(--plot) - var(--head)) / 4)) bottom / 100% calc(var(--plot) - var(--head)) no-repeat;
-  border-bottom-color: var(--z-line);
+[data-ui="zamonaviy"] .ab-ticket-stub span { color: #ffffffe6; font-size: 11px; font-weight: 700; letter-spacing: 0; text-transform: none; }
+[data-ui="zamonaviy"] .ab-ticket-stub strong { color: #fff; font: 800 24px/1.1 var(--f-display); letter-spacing: -.03em; }
+[data-ui="zamonaviy"] .ab-ticket-body { flex: 1; min-width: 0; display: grid; gap: 3px; padding: 0; }
+[data-ui="zamonaviy"] .ab-ticket-body h3 { margin: 0; color: #fff; font: 800 15.5px/1.25 var(--f-display); letter-spacing: -.02em; }
+[data-ui="zamonaviy"] .ab-ticket-body > p { margin: 0; color: #c9cad6; font-size: 12.5px; line-height: 1.35; }
+[data-ui="zamonaviy"] .ab-ticket-body > .ab-ticket-left { color: var(--z-sun); font-weight: 700; font-variant-numeric: tabular-nums; }
+[data-ui="zamonaviy"] .ab-ticket-body > .ab-ticket-left.is-live { display: inline-flex; align-items: center; gap: 7px; color: #ff8fa3; }
+.ab-ticket-left i { width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: ab-live 1.4s ease-out infinite; }
+[data-ui="zamonaviy"] .ab-ticket-go {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 14px;
+  background: #fff; color: var(--z-ink); cursor: pointer; box-shadow: none; transition: transform .15s ease;
 }
-[data-ui="zamonaviy"] .stage-0 .ab-step-bar { background: #e4e1ff; }
+[data-ui="zamonaviy"] .ab-ticket-go:hover { transform: translateX(2px); box-shadow: none; }
+
+/* Bir Ilm yo'li: yillar ustunlari va «har bir hafta» qatori. */
+[data-ui="zamonaviy"] :is(.ab-journey, .ab-team) { padding: 22px 24px 10px; border-radius: 22px; background: #fff; box-shadow: none; }
+[data-ui="zamonaviy"] .ab-team { padding-bottom: 22px; }
+[data-ui="zamonaviy"] :is(.ab-journey, .ab-team) h3 { margin: 0; color: var(--z-ink); font: 800 clamp(18px, 2vw, 22px)/1.2 var(--f-display); letter-spacing: -.03em; }
+.ab-journey-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ab-journey-head span { color: var(--z-muted); font-size: 12.5px; font-weight: 600; }
+[data-ui="zamonaviy"] .ab-growth { --plot: 190px; --head: 24px; margin-top: 14px; }
+[data-ui="zamonaviy"] .ab-steps { gap: 10px; }
+[data-ui="zamonaviy"] .ab-step { gap: 0; padding: 0; }
+[data-ui="zamonaviy"] .ab-step-plot { background: none; border-bottom: 0; }
+[data-ui="zamonaviy"] :is(.ab-step-bar, .ab-step-ghost) { width: 100%; max-width: 76px; }
+[data-ui="zamonaviy"] .ab-step-bar { border-radius: 8px 8px 4px 4px; box-shadow: none; }
+[data-ui="zamonaviy"] .ab-step-ghost { border: 1.5px dashed #9d94ff; border-bottom: 0; border-radius: 8px 8px 0 0; background: #efedff99; }
+[data-ui="zamonaviy"] .ab-step-head { bottom: calc((var(--plot) - var(--head)) * (var(--f) + var(--g)) + 4px); }
+[data-ui="zamonaviy"] .ab-step-head strong { padding: 0; background: none; color: var(--z-ink); font: 800 13px/1 var(--f-ui); }
+[data-ui="zamonaviy"] .ab-step:last-child .ab-step-head strong { color: var(--z-iris); }
+[data-ui="zamonaviy"] .ab-step-year { margin-top: 6px; color: var(--z-muted); font: 700 12px var(--f-ui); }
+[data-ui="zamonaviy"] .ab-step:last-child .ab-step-year { color: var(--z-ink); }
+[data-ui="zamonaviy"] .stage-0 .ab-step-bar { background: #dcd8ff; }
 [data-ui="zamonaviy"] .stage-1 .ab-step-bar { background: #c8c1ff; }
-[data-ui="zamonaviy"] .stage-2 .ab-step-bar { background: #9d94ff; }
-[data-ui="zamonaviy"] .stage-3 .ab-step-bar { background: #7b6ff8; }
+[data-ui="zamonaviy"] .stage-2 .ab-step-bar { background: #aea5ff; }
+[data-ui="zamonaviy"] .stage-3 .ab-step-bar { background: #8c81fa; }
 [data-ui="zamonaviy"] .stage-4 .ab-step-bar { background: var(--z-iris); }
-[data-ui="zamonaviy"] .stage-4 .ab-step-icon { background: var(--z-iris); color: #fff; box-shadow: none; }
-[data-ui="zamonaviy"] .ab-step-ghost { border-color: #9d94ff; background: #efedff99; }
-[data-ui="zamonaviy"] .ab-step-head strong { color: var(--z-ink); font-weight: 800; }
-[data-ui="zamonaviy"] .ab-step-year { font-weight: 800; }
-[data-ui="zamonaviy"] .ab-step-planned { color: var(--z-muted); }
-[data-ui="zamonaviy"] .ab-step-marks,
-[data-ui="zamonaviy"] .ab-step.is-current .ab-step-year::after { color: var(--z-iris); }
-[data-ui="zamonaviy"] .ab-jubilee { background: var(--z-iris); color: #fff; box-shadow: none; }
-[data-ui="zamonaviy"] .ab-jubilee-copy .ab-eyebrow { color: #ffffffcc; }
-[data-ui="zamonaviy"] .ab-jubilee-copy strong { font-weight: 800; letter-spacing: -.03em; }
-[data-ui="zamonaviy"] .ab-jubilee-track span { background: #fff; box-shadow: none; }
-[data-ui="zamonaviy"] .ab-jubilee b { color: #fff; font-weight: 800; }
-[data-ui="zamonaviy"] .ab-shelf-books { border-image: none; border-bottom: 3px solid var(--z-line); }
-[data-ui="zamonaviy"] .ab-shelf-books .ab-spine.is-active { box-shadow: 0 0 0 1.5px var(--z-ink); }
-[data-ui="zamonaviy"] .ab-shelf-label strong { font-weight: 800; }
+.ab-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 48px; margin-top: 12px; padding: 0;
+  border: 0; border-top: 1px solid var(--z-line); background: none; color: var(--z-ink); font: 800 14px var(--f-ui); text-align: left; cursor: pointer;
+}
+.ab-row svg { flex: none; color: var(--z-muted); transition: transform .15s ease; }
+.ab-row:hover svg { transform: translateX(2px); }
+
+/* Jamoa: sahifada avatarli bitta qator, to'liq ro'yxat — alohida «Jamoa» sahifasida. */
+.ab-team-row { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border: 0; border-radius: 22px; background: #fff; color: var(--z-ink); font: inherit; text-align: left; cursor: pointer; }
+.ab-team-row > svg { flex: none; color: var(--z-muted); transition: transform .15s ease; }
+.ab-team-row:hover > svg { transform: translateX(2px); }
+.ab-team-row-label { flex: 1; min-width: 0; font-size: 15px; font-weight: 800; }
+.ab-faces { display: flex; flex: none; }
+.ab-face { position: relative; display: grid; place-items: center; overflow: hidden; width: 36px; height: 36px; border: 2.5px solid #fff; border-radius: 50%; background: linear-gradient(150deg, #7b6ff8, #3b2fc9); color: #fff; font: 800 13px var(--f-ui); }
+.ab-face + .ab-face { margin-left: -12px; }
+.ab-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
+.ab-team-page .ab-team:not(.ab-alumni) { padding: 0; background: none; }
 [data-ui="zamonaviy"] .ab-member-caption h3,
 [data-ui="zamonaviy"] .ab-alumnus-body h4 { font-weight: 800; letter-spacing: -.03em; }
-[data-ui="zamonaviy"] .ab-team-hint { background: var(--z-iris-soft); }
-[data-ui="zamonaviy"] .ab-team-hint svg { color: var(--z-iris); }
-[data-ui="zamonaviy"] .ab-team-empty:hover { border-color: var(--z-iris); }
-[data-ui="zamonaviy"] .ab-donate { border-radius: 24px; background: var(--z-iris-soft); box-shadow: none; }
-[data-ui="zamonaviy"] .ab-donate h3 { color: var(--z-ink); font-weight: 800; letter-spacing: -.03em; }
-[data-ui="zamonaviy"] .ab-donate.is-unset { border: 1.5px dashed #c8c1ff; background: #fff; }
-[data-ui="zamonaviy"] .ab-entry-icon { border-radius: 12px; background: var(--z-iris-soft); color: var(--z-iris); }
-[data-ui="zamonaviy"] .ab-entry-go { color: var(--z-iris); }
+[data-ui="zamonaviy"] .ab-alumnus { background: var(--qogoz); box-shadow: none; }
+
+/* Qo'llab-quvvatlash va kichik footer (ijtimoiy tarmoqlar — kichik doiralar). */
+[data-ui="zamonaviy"] .ab-donate { margin: 0; padding: 22px 18px; border-radius: 22px; background: var(--z-iris-soft); box-shadow: none; }
+[data-ui="zamonaviy"] .ab-donate h3 { color: var(--z-ink); font: 800 19px/1.2 var(--f-display); letter-spacing: -.03em; }
+[data-ui="zamonaviy"] .ab-donate p { color: var(--z-muted); font-size: 13.5px; }
+.ab-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; padding: 12px 2px 0; border-top: 1px solid #e4e4ea; }
+.ab-foot > span { color: var(--z-muted); font-size: 12.5px; font-weight: 600; }
+.social-links-footer ul { gap: 6px; }
+.social-links-footer .social-link { justify-content: center; width: 34px; height: 34px; min-height: 34px; padding: 0; border-radius: 50%; background: #fff; box-shadow: none; }
+.social-links-footer .social-link:hover { box-shadow: inset 0 0 0 1.5px var(--z-line); }
+/* Kompyuterda umumiy pastki qator (ijtimoiy tarmoqlar bilan) bor — takrorlanmaydi. */
+@media (min-width: 981px) { .ab-foot { display: none; } }
+
+@media (min-width: 761px) {
+  [data-ui="zamonaviy"] .ab-ticket { gap: 16px; padding: 14px; border-radius: 24px; }
+  [data-ui="zamonaviy"] .ab-ticket-stub { width: 72px; padding: 10px 0; border-radius: 16px; }
+  [data-ui="zamonaviy"] .ab-ticket-stub strong { font-size: 30px; }
+  [data-ui="zamonaviy"] .ab-ticket-body h3 { font-size: 19px; }
+  [data-ui="zamonaviy"] .ab-ticket-body > p { font-size: 13.5px; }
+  [data-ui="zamonaviy"] .ab-ticket-go { width: 52px; height: 52px; border-radius: 16px; }
+}
 @media (max-width: 760px) {
-  [data-ui="zamonaviy"] .ab-hero { gap: 18px; padding: 8px 8px 26px; border-radius: 26px; }
-  [data-ui="zamonaviy"] .ab-hero-copy { padding: 0 12px; }
-  [data-ui="zamonaviy"] .ab-hero .ab-video { order: -1; max-width: none; }
-  [data-ui="zamonaviy"] .ab-hero .ab-video.is-portrait { aspect-ratio: 4 / 5; }
-  [data-ui="zamonaviy"] .ab-ticket { --stub: 84px; }
-  [data-ui="zamonaviy"] .ab-ticket-body { padding: 16px 16px 16px 14px; }
-  [data-ui="zamonaviy"] :is(.ab-journey, .ab-team) { padding: 22px 16px; border-radius: 22px; }
+  [data-ui="zamonaviy"] .ab { gap: 12px; }
+  [data-ui="zamonaviy"] .ab-hero { display: block; padding: 0; border-radius: 0; background: none; }
+  [data-ui="zamonaviy"] .ab-hero-copy { display: none; }
+  /* Video ekran balandligiga sig'adi: navbar, tepadagi 12px, pastki menyu (62px, chekkadan 8px yoki xavfsiz hudud)
+     va uning o'rtadagi «Do'kon» tugmasi chiqib turadigan 40px oraliq ayiriladi. */
+  [data-ui="zamonaviy"] .ab-hero .ab-video { --ab-chrome: calc(var(--app-header-h, 58px) + 114px + max(8px, env(safe-area-inset-bottom))); max-width: none; margin-inline: auto; }
+  [data-ui="zamonaviy"] .ab-hero .ab-video.is-portrait {
+    width: min(100%, calc((100vh - var(--ab-chrome)) * 9 / 16));
+    width: min(100%, calc((100svh - var(--ab-chrome)) * 9 / 16));
+    aspect-ratio: 9 / 16; border-radius: 24px;
+  }
+  .ab-video-caption { position: absolute; z-index: 1; left: 20px; right: 20px; bottom: 22px; display: grid; gap: 8px; color: #fff; text-align: left; pointer-events: none; }
+  .ab-video-caption strong { font: 800 28px/1.05 var(--f-display); letter-spacing: -.04em; }
+  .ab-video-caption small { color: #e4e4ec; font-size: 14px; font-weight: 600; }
+  [data-ui="zamonaviy"] :is(.ab-journey, .ab-team) { padding: 18px 18px 8px; }
+  [data-ui="zamonaviy"] .ab-team { padding-bottom: 18px; }
+  [data-ui="zamonaviy"] .ab-growth { --plot: 140px; --head: 22px; margin-top: 12px; }
 }

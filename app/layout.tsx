@@ -27,6 +27,8 @@ import "./profile-v2.css";
 import "./live-room.css";
 import "./ebook.css";
 import "./about.css";
+import "./about-settings.css";
+import "./book-editor.css";
 import "./install-app.css";
 import "./intro-splash.css";
 import "./zamonaviy.css";

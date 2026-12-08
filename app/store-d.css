@@ -389,8 +389,6 @@ button.sd-row:hover { background: var(--qogoz); }
 .sd .store-ai { min-height: 0; }
 
 /* Kitob muharriri: «Tanlov» belgisi */
-.book-editor-check { display: flex !important; grid-column: 1 / -1; align-items: center; gap: 8px !important; font-size: 13px !important; cursor: pointer; }
-.book-editor-check input { width: 18px; height: 18px; accent-color: var(--firuza); }
 
 @media (min-width: 701px) {
   .sd-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 24px 18px; }

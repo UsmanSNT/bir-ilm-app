@@ -1,26 +1,105 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
-import { Trash2 } from "lucide-react";
+import { FormEvent, useMemo, useRef, useState } from "react";
+import { ListPlus, Plus, Search, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { importJourneyTitles, notifySiteChanged, removeJourneyTitle, saveJourneyTitle } from "@/lib/api/site-client";
+import { importJourneyTitles, notifySiteChanged, removeJourneyTitle, saveJourneyTitle, useAbout, useJourneyBooks } from "@/lib/api/site-client";
 import type { JourneyBook } from "@/shared/contract";
-import { JOURNEY_LIMITS, type Anchor } from "@/shared/journey";
+import { JOURNEY_LIMITS, computeJourney, type Anchor } from "@/shared/journey";
 import { parseJourneyList } from "@/shared/journey-import";
+import { useInnerHeader } from "./inner-header";
+import { useNow } from "./talk-format";
 import { uzDateTashkent } from "./uz-date";
 
+const WEEK = 7 * 86_400_000;
+
+// Namuna ro'yxat maydonining o'zida (placeholder) ko'rinadi — alohida izoh kerak emas.
 const EXAMPLE = `247. Kichik shahzoda — Sent-Ekzyuperi
 2026-10-10 | Alkimyogar | Paulo Koelo
 03.10.2026  «Atom odatlar»
 244-kitob: Barkamol farzand`;
 
-/** Admin: bitta haftaning kitob nomi (o'tgan yoki rejadagi). */
+type View = { kind: "title"; n: number } | { kind: "import" } | null;
+
+/** Admin: muhokama qilingan kitoblar (yangisi tepada), qidiruv, bitta haftaning nomi va ro'yxatni bir yo'la joylash. */
+export function AdminJourney() {
+  const { value: about } = useAbout();
+  const { value: books } = useJourneyBooks();
+  const minute = Math.floor(useNow(60_000) / 60_000) * 60_000;
+  const journey = useMemo(() => computeJourney(about.anchor, minute), [about.anchor, minute]);
+  const titles = useMemo(() => new Map(books.map((entry) => [entry.number, entry])), [books]);
+  const [query, setQuery] = useState("");
+  const [view, setView] = useState<View>(null);
+
+  const top = Math.max(journey.completed, journey.live ?? 0);
+  const sessionAt = (n: number) => journey.start + (n - 1) * WEEK;
+  const rows = useMemo(() => {
+    const all = Array.from({ length: top }, (_, index) => top - index);
+    const q = query.trim().toLocaleLowerCase("uz");
+    if (!q) return all;
+    return all.filter((n) => {
+      const entry = titles.get(n);
+      return String(n).startsWith(q) || Boolean(entry && `${entry.title} ${entry.author}`.toLocaleLowerCase("uz").includes(q));
+    });
+  }, [top, query, titles]);
+
+  if (view?.kind === "title") {
+    return <JourneyTitleForm key={view.n} number={view.n} at={sessionAt(view.n)} entry={titles.get(view.n) ?? null} onClose={() => setView(null)} />;
+  }
+  if (view?.kind === "import") return <JourneyImportForm anchor={about.anchor} entries={books} onClose={() => setView(null)} />;
+
+  return (
+    <div className="abs-books">
+      <div className="abs-search">
+        <label className="abs-search-field">
+          <Search size={18} aria-hidden="true" />
+          <input type="search" inputMode="search" placeholder="Raqam yoki nom" aria-label="Qidirish: kitob raqami yoki nomi" value={query} onChange={(e) => setQuery(e.target.value)} />
+        </label>
+        <button type="button" className="abs-dark" onClick={() => setView({ kind: "import" })}><ListPlus size={16} aria-hidden="true" /> Ro‘yxat joylash</button>
+      </div>
+      <section className="abs-card abs-weeks" aria-labelledby="abs-weeks-title">
+        <div className="abs-weeks-head">
+          <h3 id="abs-weeks-title">{journey.completed} ta muhokama</h3>
+          <span>yangisi tepada</span>
+        </div>
+        {rows.length === 0 ? (
+          <p className="abs-empty">Topilmadi</p>
+        ) : (
+          <ul>
+            {rows.map((n) => {
+              const entry = titles.get(n);
+              return (
+                <li key={n}>
+                  <button type="button" className="abs-week" onClick={() => setView({ kind: "title", n })} aria-label={`${n}-kitob: ${entry ? entry.title : "nomi yozilmagan"}`}>
+                    <span className={`abs-week-n${n % 50 === 0 ? " is-milestone" : ""}`}>{n}</span>
+                    <span className="abs-week-t">
+                      {entry ? <><strong>{entry.title}</strong>{entry.author && <small>{entry.author}</small>}</> : <strong className="is-empty">Nomi yozilmagan</strong>}
+                    </span>
+                    {entry ? <span className="abs-week-d">{uzDateTashkent(sessionAt(n), false)}</span> : <span className="abs-week-add"><Plus size={14} aria-hidden="true" /> Nom</span>}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+/** Admin: bitta haftaning kitob nomi (o'tgan yoki rejadagi). «Saqlash» — navbarda. */
 export function JourneyTitleForm({ number, at, entry, onClose }: { number: number; at: number; entry: JourneyBook | null; onClose: () => void }) {
   const [title, setTitle] = useState(entry?.title ?? "");
   const [author, setAuthor] = useState(entry?.author ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const formRef = useRef<HTMLFormElement>(null);
   const linked = Boolean(entry?.bookId);
+  useInnerHeader({
+    title: `${number}-kitob`,
+    onBack: () => { if (!busy) onClose(); },
+    action: linked ? null : { label: busy ? "Saqlanmoqda…" : "Saqlash", tone: "primary", disabled: busy || !title.trim(), onClick: () => formRef.current?.requestSubmit() },
+  }, 2);
 
   async function run(action: () => Promise<unknown>, success: string) {
     setBusy(true);
@@ -42,25 +121,26 @@ export function JourneyTitleForm({ number, at, entry, onClose }: { number: numbe
   };
 
   return (
-    <form className="admin-panel ab-admin" onSubmit={submit}>
-      <p className="ab-journey-week"><b>{number}-kitob</b> · {uzDateTashkent(at)}, shanba</p>
+    <form ref={formRef} className="abs-form abs-sub" onSubmit={submit}>
+      <p className="abs-note">{uzDateTashkent(at)}, shanba</p>
       {linked ? (
-        <p className="admin-hint">«{entry?.title}» — bu hafta kutubxonadagi kitob suhbatiga bog‘langan. Nomi kitob oynasidan (hafta kitobini tahrirlash) o‘zgaradi.</p>
+        <p className="abs-note">«{entry?.title}» kutubxonadagi kitobga bog‘langan: nomi kitob oynasidan o‘zgaradi.</p>
       ) : (
         <>
-          <label className="ab-admin-field">
-            <span>Kitob nomi * <small>{title.length}/{JOURNEY_LIMITS.title}</small></span>
-            <input required autoFocus maxLength={JOURNEY_LIMITS.title} value={title} onChange={(e) => setTitle(e.target.value)} />
-          </label>
-          <label className="ab-admin-field">
-            <span>Muallif <small>ixtiyoriy</small></span>
-            <input maxLength={JOURNEY_LIMITS.author} value={author} onChange={(e) => setAuthor(e.target.value)} />
-          </label>
+          <section className="abs-card abs-fields">
+            <div>
+              <label className="abs-label" htmlFor="abs-week-title">Kitob nomi</label>
+              <input id="abs-week-title" className="abs-input" required autoFocus maxLength={JOURNEY_LIMITS.title} value={title} onChange={(e) => setTitle(e.target.value)} />
+            </div>
+            <div>
+              <label className="abs-label" htmlFor="abs-week-author">Muallif</label>
+              <input id="abs-week-author" className="abs-input" maxLength={JOURNEY_LIMITS.author} value={author} onChange={(e) => setAuthor(e.target.value)} />
+            </div>
+          </section>
           {error && <p className="admin-error" role="alert">{error}</p>}
-          <button className="admin-add-book" disabled={busy || !title.trim()}>{busy ? "Saqlanmoqda…" : "Saqlash"}</button>
           {entry && (
-            <button type="button" className="ab-admin-btn ab-journey-remove" disabled={busy} onClick={() => void run(() => removeJourneyTitle(number), "Kitob nomi olib tashlandi")}>
-              <Trash2 size={15} /> Nomini olib tashlash
+            <button type="button" className="abs-delete" disabled={busy} onClick={() => void run(() => removeJourneyTitle(number), "Kitob nomi olib tashlandi")}>
+              <Trash2 size={16} aria-hidden="true" /> Nomini olib tashlash
             </button>
           )}
         </>
@@ -81,6 +161,12 @@ export function JourneyImportForm({ anchor, entries, onClose }: { anchor: Anchor
   const replacing = parsed.rows.filter((row) => existing.has(row.number) && !existing.get(row.number)?.bookId).length;
   const tooMany = parsed.rows.length > JOURNEY_LIMITS.importRows;
   const blocked = parsed.rows.length === 0 || parsed.issues.length > 0 || tooMany;
+  const formRef = useRef<HTMLFormElement>(null);
+  useInnerHeader({
+    title: "Ro‘yxat joylash",
+    onBack: () => { if (!busy) onClose(); },
+    action: { label: busy ? "Joylanmoqda…" : "Joylash", tone: "primary", disabled: busy || blocked, onClick: () => formRef.current?.requestSubmit() },
+  }, 2);
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -99,13 +185,14 @@ export function JourneyImportForm({ anchor, entries, onClose }: { anchor: Anchor
   }
 
   return (
-    <form className="admin-panel ab-admin" onSubmit={(e) => void submit(e)}>
-      <p className="admin-hint">Har qatorda: <b>raqam yoki sana</b>, kitob nomi va (ixtiyoriy) muallif. Muallifni <code>—</code>, <code>-</code> yoki <code>|</code> bilan ajrating. Sana shanba kuni bo‘lsin.</p>
-      <pre className="ab-journey-example" aria-label="Namuna">{EXAMPLE}</pre>
-      <label className="ab-admin-field">
-        <span>Ro‘yxat <small>{parsed.rows.length} ta kitob tanildi</small></span>
-        <textarea rows={10} spellCheck={false} placeholder={"Ro‘yxatni shu yerga joylang…"} value={text} onChange={(e) => setText(e.target.value)} />
-      </label>
+    <form ref={formRef} className="abs-form abs-sub" onSubmit={(e) => void submit(e)}>
+      <section className="abs-card">
+        <div className="abs-label-row">
+          <label className="abs-label" htmlFor="abs-import">Har qatorda: raqam yoki sana, nom, muallif</label>
+          <span aria-live="polite">{parsed.rows.length} ta</span>
+        </div>
+        <textarea id="abs-import" className="abs-input abs-mono" rows={10} spellCheck={false} placeholder={EXAMPLE} value={text} onChange={(e) => setText(e.target.value)} />
+      </section>
 
       {parsed.issues.length > 0 && (
         <div className="ab-journey-issues" role="alert">
@@ -139,7 +226,6 @@ export function JourneyImportForm({ anchor, entries, onClose }: { anchor: Anchor
       )}
 
       {error && <p className="admin-error" role="alert">{error}</p>}
-      <button className="admin-add-book" disabled={busy || blocked}>{busy ? "Saqlanmoqda…" : parsed.rows.length ? `Joylash — ${parsed.rows.length} ta kitob` : "Joylash"}</button>
     </form>
   );
 }

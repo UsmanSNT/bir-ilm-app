@@ -5,12 +5,14 @@ import Image from "next/image";
 import {
   Bell,
   BookOpen,
+  ChevronLeft,
   ChevronRight,
   Crown,
   Flame,
   Headphones,
   Home,
   Landmark,
+  Pencil,
   Store,
   Users,
   UserRound,
@@ -41,6 +43,7 @@ import EbookSourceNote from "./ebook-source";
 import ProfileScreens from "./profile-screens";
 import { LoginDialog } from "./login-dialog";
 import About from "./about";
+import { InnerHeaderProvider, useInnerHeader, useInnerHeaderHost, type InnerHeader } from "./inner-header";
 import { nextSessionAfter } from "@/shared/journey";
 import { GUEST_NAME, IDENTITY_KEY, LEGACY_STATE_KEY, STATE_KEY } from "@/lib/local-profile";
 import { requestAudio } from "./library-store";
@@ -206,10 +209,36 @@ function Brand({ onHome }: { onHome?: () => void }) {
     : <div className="brand">{content}</div>;
 }
 
+function InnerAction({ action }: { action: NonNullable<InnerHeader["action"]> }) {
+  return (
+    <button type="button" className={`inner-action is-${action.tone ?? "soft"}`} disabled={action.disabled} onClick={action.onClick}>
+      {action.tone !== "primary" && <Pencil size={16} aria-hidden="true" />}
+      {action.label}
+    </button>
+  );
+}
+
+/** Ichki sahifa navbari (telefonda): «Orqaga», sarlavha va bitta amal. */
+function InnerBar({ header }: { header: InnerHeader }) {
+  return (
+    <div className="inner-bar">
+      <button type="button" className="inner-back" aria-label="Orqaga" onClick={header.onBack}><ChevronLeft size={22} /></button>
+      <h1 className="inner-title">{header.title}</h1>
+      {header.action && <InnerAction action={header.action} />}
+    </div>
+  );
+}
+
 /**
  * Faollar doskasi: faqat serverdagi qatorlar (ball serverda hisoblanadi). Joriy foydalanuvchi
  * `viewerId` bo'yicha belgilanadi va ro'yxatda bir marta chiqadi (mehmon yoki hisobsiz — belgilanmaydi).
  */
+/** «Faollar» sahifasining paneli: sahifa alohida komponent emas, shu bilan navbarga e'lon qilinadi. */
+function LeadersHeader({ onBack }: { onBack: () => void }) {
+  useInnerHeader({ title: "Faollar", onBack });
+  return null;
+}
+
 function mergeLeaders(
   serverLeaders: LeaderboardMember[],
   me: LeaderboardMember | null,
@@ -233,7 +262,11 @@ export default function App() {
   const signedIn = viewer ? viewer.signedIn : cachedSignedIn;
   const shownName = signedIn ? data.name || GUEST_NAME : GUEST_NAME;
   const [tab, setTab] = useState("home");
-  const aboutReturn = useRef("home");
+  // Ichki sahifadan («Biz haqimizda», «Faollar») «Orqaga» — qaysi bo'limdan ochilgan bo'lsa, o'shanga.
+  const returnTab = useRef<Record<string, string>>({});
+  // «Biz haqimizda» sozlamalari: ochiq bo'lsa — qayerdan ochilgani (boshqa bo'limdan bo'lsa, yopilganda o'shanga qaytiladi).
+  const [aboutSettings, setAboutSettings] = useState<{ from: string | null } | null>(null);
+  const inner = useInnerHeaderHost();
   const [now, setNow] = useState(0);
   const [session, setSession] = useState(0);
   const [modal, setModal] = useState("");
@@ -395,11 +428,25 @@ export default function App() {
       setLoginOpen(true);
       return;
     }
-    // «Biz haqimizda»dan «Orqaga» — qaysi bo'limdan ochilgan bo'lsa, o'shanga.
-    if (value === "about" && tab !== "about") aboutReturn.current = tab;
+    // Profil → Boshqaruv → «Biz haqimizda»: sahifaning o'zida, sozlamalar ochiq holda.
+    const settings = value === "about:settings";
+    if (settings) value = "about";
+    if ((value === "about" || value === "leaders") && tab !== value) returnTab.current[value] = tab;
+    setAboutSettings(settings ? { from: tab === "about" ? null : tab } : null);
     setTab(value);
     window.scrollTo({ top: 0 });
   };
+
+  const back = (from: string) => go(returnTab.current[from] ?? "home");
+  const closeAboutSettings = () => {
+    const from = aboutSettings?.from;
+    if (from) go(from);
+    else {
+      setAboutSettings(null);
+      window.scrollTo({ top: 0 });
+    }
+  };
+  const innerHeader = inner.header;
 
   /** Bildirishnoma yoki Faollikdan: Gurungga o'tib, postni (va izohni) ochadi. */
   const openPost = (postId: string, replyId: string | null = null) => {
@@ -599,7 +646,7 @@ export default function App() {
           onBack={() => { setStore(false); window.scrollTo({ top: 0 }); }}
         />
       )}
-      <div hidden={store} className={`app-shell${tab === "home" ? " show-mobile-home" : ""}${tab === "community" ? " show-community" : ""}${tab === "shelf" ? " show-mobile-shelf" : ""}${tab === "talks" ? " show-talks" : ""}${tab === "profile" ? " show-profile" : ""}`}>
+      <div hidden={store} className={`app-shell${tab === "home" ? " show-mobile-home" : ""}${tab === "community" ? " show-community" : ""}${tab === "shelf" ? " show-mobile-shelf" : ""}${tab === "talks" ? " show-talks" : ""}${tab === "profile" ? " show-profile" : ""}${innerHeader ? " has-inner" : ""}`}>
         <Dock
           mode="main"
           label="Asosiy bo'limlar"
@@ -609,7 +656,8 @@ export default function App() {
         />
 
         <main className="app-main">
-          <header ref={headerRef} className={`app-header${scrolled ? " is-scrolled" : ""}`}>
+          <header ref={headerRef} className={`app-header${scrolled ? " is-scrolled" : ""}${innerHeader ? " is-inner" : ""}`}>
+            {innerHeader && <InnerBar header={innerHeader} />}
             <Brand onHome={() => go("home")} />
             <div className="header-actions">
               <span className="topbar-status" title="Ma'lumotlar qayerda saqlanmoqda"><Wifi size={15} />{backendLabel}</span>
@@ -623,17 +671,23 @@ export default function App() {
             </div>
           </header>
 
+          <InnerHeaderProvider value={inner.register}>
           <Tabs value={tab} onValueChange={go} className="app-tabs">
             <div className="workspace">
-              <div className="page-heading">
-                <div>
-                  <p className="eyebrow">Bir hafta · bir kitob</p>
+              <div className={`page-heading${innerHeader ? " is-inner" : ""}`}>
+                {innerHeader ? (
+                  <div className="heading-inner">
+                    <button type="button" className="heading-back" aria-label="Orqaga" onClick={innerHeader.onBack}><ChevronLeft size={22} /></button>
+                    <h1>{innerHeader.title}</h1>
+                    {innerHeader.action && <InnerAction action={innerHeader.action} />}
+                  </div>
+                ) : (
                   <h1>
                     {tab === "home"
                       ? <>Assalomu alaykum, <em>{shownName}</em></>
-                      : tab === "leaders" ? "Faollar" : tab === "about" ? "Biz haqimizda" : nav.find((item) => item[0] === tab)?.[1]}
+                      : nav.find((item) => item[0] === tab)?.[1]}
                   </h1>
-                </div>
+                )}
                 <div className="heading-actions">
                   <PomodoroButton className="icon-btn" />
                   <button className="icon-btn" aria-label="Bildirishnomalar" onClick={() => setModal("notifications")}><Bell size={21} strokeWidth={1.9} />{badge}</button>
@@ -671,7 +725,6 @@ export default function App() {
                     }
                   }}
                 />
-                <SocialLinks />
               </TabsContent>
 
               <TabsContent value="community">
@@ -705,10 +758,16 @@ export default function App() {
                 <ProfileScreens name={data.name} page={data.page} total={data.total} shelf={data.shelf} shelfCount={data.shelf.length} streak={streak} rank={myRank} points={serverMe?.score ?? 0} onNavigate={go} onRename={(name) => setData((value) => ({ ...value, name }))} onNotifications={() => setModal("notifications")} onOpenPost={openPost} />
               </TabsContent>
               <TabsContent value="about">
-                <About onBack={() => go(aboutReturn.current)} onOpenTalks={() => go("talks")} />
+                <About
+                  onBack={() => back("about")}
+                  onOpenTalks={() => go("talks")}
+                  settingsOpen={aboutSettings !== null}
+                  onOpenSettings={() => { setAboutSettings({ from: null }); window.scrollTo({ top: 0 }); }}
+                  onCloseSettings={closeAboutSettings}
+                />
               </TabsContent>
               <TabsContent value="leaders">
-                <button className="text-btn profile-ranking" onClick={() => go("profile")}>Profilga qaytish</button>
+                <LeadersHeader onBack={() => back("leaders")} />
                 <div className="leaders-grid">
                   <section className="leaderboard-panel">
                     <div className="section-row tight">
@@ -739,6 +798,7 @@ export default function App() {
               </TabsContent>
             </div>
           </Tabs>
+          </InnerHeaderProvider>
 
           <FocusTimer onComplete={async session => {
             const response = await fetch("/api/social", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ type: "focus", name: shownName, ...session }) });

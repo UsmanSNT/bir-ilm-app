@@ -1,7 +1,7 @@
 "use client";
 
-import { FormEvent, useEffect, useRef, useState } from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, Eye, EyeOff, ImagePlus, Pencil, Plus, Trash2 } from "lucide-react";
+import { FormEvent, useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { ChevronRight, Eye, EyeOff, GripVertical, ImagePlus, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { absoluteUrl } from "@/lib/api/config";
 import { shrinkImage } from "@/lib/api/profile-client";
@@ -17,12 +17,17 @@ import {
 } from "@/lib/api/site-client";
 import { TEAM_AVATARS, TEAM_LIMITS, type TeamMember } from "@/shared/contract";
 import TeamAvatarArt from "./team-avatar";
+import { useInnerHeader } from "./inner-header";
+
+/** Tortib almashtirish: qaysi a'zo, guruhdagi joyi, qayerga tushadi va barmoq qancha surilgan. */
+type Drag = { id: string; from: number; to: number; count: number; startY: number; offset: number; step: number };
 
 type Draft = Pick<TeamMember, "name" | "role" | "bio" | "telegram" | "instagram" | "youtube" | "facebook" | "website" | "avatar" | "former" | "period" | "visible"> & { id: string | null };
 type Pending = { file: File; url: string };
 
 const EMPTY: Draft = { id: null, name: "", role: "", bio: "", telegram: "", instagram: "", youtube: "", facebook: "", website: "", avatar: null, former: false, period: "", visible: true };
-const toDraft = ({ id, name, role, bio, telegram, instagram, youtube, facebook, website, avatar, former, period, visible }: TeamMember): Draft => ({ id, name, role, bio, telegram, instagram, youtube, facebook, website, avatar, former, period, visible });
+const toInput = ({ name, role, bio, telegram, instagram, youtube, facebook, website, avatar, former, period, visible }: TeamMember): Omit<Draft, "id"> => ({ name, role, bio, telegram, instagram, youtube, facebook, website, avatar, former, period, visible });
+const toDraft = (member: TeamMember): Draft => ({ id: member.id, ...toInput(member) });
 
 /** Kartadagi kabi: rasm → avatar → bosh harf. */
 function Thumb({ photo, avatar, name, className }: { photo: string | null; avatar: TeamMember["avatar"]; name: string; className: string }) {
@@ -35,6 +40,9 @@ function Thumb({ photo, avatar, name, className }: { photo: string | null; avata
 
 /** Admin: «Biz haqimizda» sahifasidagi jamoa kartalari. Saytda shu ro'yxat tartibida ko'rinadi. */
 export default function AdminTeam() {
+  const formRef = useRef<HTMLFormElement>(null);
+  const grips = useRef(new Map<string, HTMLButtonElement>());
+  const [drag, setDrag] = useState<Drag | null>(null);
   const [members, setMembers] = useState<TeamMember[] | null>(null);
   const [draft, setDraft] = useState<Draft | null>(null);
   // Yangi a'zoga tanlangan rasm: a'zo saqlangach yuklanadi.
@@ -133,19 +141,75 @@ export default function AdminTeam() {
     if (draft?.id === member.id) openDraft(null);
   }
 
+  /** Server bitta qadamdan suradi (guruh ichida): kerakli marta ketma-ket chaqiriladi, oxirgi javob — yangi ro'yxat. */
+  async function reorder(member: TeamMember, delta: number) {
+    if (!delta || !members) return;
+    const direction = delta < 0 ? "up" : "down";
+    await run(async () => {
+      let list = members;
+      for (let step = 0; step < Math.abs(delta); step += 1) list = await moveTeamMember(member.id, direction);
+      return list;
+    });
+    requestAnimationFrame(() => grips.current.get(member.id)?.focus());
+  }
+
+  function toggleVisible(member: TeamMember) {
+    void run(() => updateTeamMember(member.id, { ...toInput(member), visible: !member.visible }), member.visible ? "Saytdan yashirildi" : "Saytda ko‘rinadi");
+  }
+
+  function startDrag(event: PointerEvent<HTMLButtonElement>, member: TeamMember, index: number, count: number) {
+    if (busy || count < 2 || (event.pointerType === "mouse" && event.button !== 0)) return;
+    const row = event.currentTarget.closest("li");
+    event.currentTarget.setPointerCapture(event.pointerId);
+    setDrag({ id: member.id, from: index, to: index, count, startY: event.clientY, offset: 0, step: row?.getBoundingClientRect().height ?? 64 });
+  }
+
+  function moveDrag(event: PointerEvent<HTMLButtonElement>) {
+    setDrag((current) => {
+      if (!current) return current;
+      const offset = event.clientY - current.startY;
+      const to = Math.min(current.count - 1, Math.max(0, current.from + Math.round(offset / current.step)));
+      return { ...current, offset, to };
+    });
+  }
+
+  function endDrag(member: TeamMember, commit: boolean) {
+    const current = drag;
+    setDrag(null);
+    if (commit && current && current.id === member.id) void reorder(member, current.to - current.from);
+  }
+
+  /** Tortilayotgan qator barmoq ortidan, qolganlari bo'shagan joyga suriladi. */
+  function rowStyle(member: TeamMember, index: number, group: TeamMember[]): CSSProperties | undefined {
+    if (!drag || !group.some((m) => m.id === drag.id)) return undefined;
+    if (member.id === drag.id) return { transform: `translateY(${drag.offset}px)`, zIndex: 2, transition: "none" };
+    if (drag.from < drag.to && index > drag.from && index <= drag.to) return { transform: `translateY(${-drag.step}px)` };
+    if (drag.from > drag.to && index >= drag.to && index < drag.from) return { transform: `translateY(${drag.step}px)` };
+    return undefined;
+  }
+
+  const onGripKey = (event: KeyboardEvent<HTMLButtonElement>, member: TeamMember) => {
+    if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+    event.preventDefault();
+    if (!busy) void reorder(member, event.key === "ArrowUp" ? -1 : 1);
+  };
+
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((current) => (current ? { ...current, [key]: value } : current));
   const editing = draft?.id ? members?.find((m) => m.id === draft.id) ?? null : null;
+
+  // Forma ochiq bo'lsa — navbar formaniki: «Orqaga» ro'yxatga qaytaradi, «Saqlash» formani yuboradi.
+  useInnerHeader(draft ? {
+    title: draft.id ? "A‘zoni tahrirlash" : draft.former ? "Sobiq a‘zo" : "Yangi a‘zo",
+    onBack: () => { if (!busy) openDraft(null); },
+    action: { label: busy ? "Saqlanmoqda…" : "Saqlash", tone: "primary", disabled: busy, onClick: () => formRef.current?.requestSubmit() },
+  } : null, 2);
 
   if (members === null) return <div className="admin-panel">{error ? <p className="admin-error" role="alert">{error}</p> : <p className="admin-empty">Yuklanmoqda…</p>}</div>;
 
   if (draft) {
     const photo = editing?.photoUrl ? absoluteUrl(editing.photoUrl) : pending?.url ?? null;
     return (
-      <form className="admin-panel ab-admin" onSubmit={(e) => void save(e)}>
-        <div className="ab-admin-head">
-          <button type="button" className="ab-admin-back" onClick={() => openDraft(null)}><ArrowLeft size={16} /> Ro‘yxatga qaytish</button>
-        </div>
-        <h2 className="ab-admin-title">{draft.id ? "A‘zoni tahrirlash" : draft.former ? "Sobiq a‘zo" : "Yangi a‘zo"}</h2>
+      <form ref={formRef} className="admin-panel ab-admin abs-sub" onSubmit={(e) => void save(e)}>
 
         <div className="ab-admin-photo">
           <Thumb className="ab-admin-avatar large" photo={photo} avatar={draft.avatar} name={draft.name} />
@@ -154,15 +218,12 @@ export default function AdminTeam() {
             <button type="button" className="ab-admin-btn" disabled={busy} onClick={() => fileInput.current?.click()}><ImagePlus size={16} /> {photo ? "Rasmni almashtirish" : "Rasm qo‘yish"}</button>
             {editing?.photoUrl && <button type="button" className="ab-admin-btn" disabled={busy} onClick={() => void run(() => removeTeamPhoto(editing.id), "Rasm olib tashlandi")}>Olib tashlash</button>}
             {!draft.id && pending && <button type="button" className="ab-admin-btn" disabled={busy} onClick={() => keepPending(null)}>Olib tashlash</button>}
-            <small>
-              {pending && !draft.id ? `«${pending.file.name}» — a‘zo saqlanganda yuklanadi. ` : ""}
-              JPG, PNG yoki WebP. Kvadrat yoki portret surat yaxshi chiqadi.
-            </small>
+            {pending && !draft.id && <small>«{pending.file.name}» saqlanganda yuklanadi</small>}
           </div>
         </div>
 
         <fieldset className="ab-avatar-pick">
-          <legend>Rasm qo‘ymasangiz — avatar tanlang</legend>
+          <legend>Avatar</legend>
           <div className="ab-avatar-options">
             <label className={draft.avatar === null ? "is-on" : undefined}>
               <input type="radio" name="avatar" checked={draft.avatar === null} onChange={() => set("avatar", null)} />
@@ -177,7 +238,6 @@ export default function AdminTeam() {
               </label>
             ))}
           </div>
-          {photo && <small>Rasm bor — saytda rasm ko‘rinadi. Avatar rasm olib tashlansa chiqadi.</small>}
         </fieldset>
 
         <fieldset className="ab-segment">
@@ -238,47 +298,73 @@ export default function AdminTeam() {
         </label>
 
         {error && <p className="admin-error" role="alert">{error}</p>}
-        <button className="admin-add-book" disabled={busy}>{busy ? "Saqlanmoqda…" : "Saqlash"}</button>
+        {editing && (
+          <button type="button" className="abs-delete" disabled={busy} onClick={() => remove(editing)}><Trash2 size={16} aria-hidden="true" /> O‘chirish</button>
+        )}
       </form>
     );
   }
 
   const groups = [
-    { key: "current", title: "Hozirgi jamoa", empty: "Hali hech kim qo‘shilmagan.", add: "Yangi a‘zo", former: false },
-    { key: "former", title: "Avval jamoada bo‘lganlar", empty: "Sobiq a‘zolar hali qo‘shilmagan.", add: "Sobiq a‘zo qo‘shish", former: true },
+    { key: "current", title: "Hozirgi jamoa", empty: "Hali hech kim qo‘shilmagan.", former: false },
+    { key: "former", title: "Avval jamoada bo‘lganlar", empty: "Sobiq a‘zolar hali qo‘shilmagan.", former: true },
   ] as const;
 
   return (
-    <div className="admin-panel ab-admin">
-      <p className="admin-hint">Hozirgi jamoa va sobiq a‘zolar «Biz haqimizda» sahifasida alohida bo‘limlarda, shu tartibda ko‘rinadi. Yangi a‘zo o‘z bo‘limining oxiriga qo‘shiladi.</p>
+    <div className="abs-team">
       {error && <p className="admin-error" role="alert">{error}</p>}
       {groups.map((group) => {
         const list = members.filter((member) => member.former === group.former);
         return (
-          <section key={group.key} className="ab-admin-group" aria-label={group.title}>
-            <div className="ab-admin-group-head">
-              <h3>{group.title} <span>{list.length}</span></h3>
-              <button type="button" className="ab-admin-btn" onClick={() => openDraft({ ...EMPTY, former: group.former })}><Plus size={16} /> {group.add}</button>
+          <section key={group.key} className="abs-card abs-group" aria-label={group.title}>
+            <div className="abs-group-head">
+              <h3>{group.title}<span>{list.length}</span></h3>
+              <button type="button" className="abs-add" onClick={() => openDraft({ ...EMPTY, former: group.former })}><Plus size={16} aria-hidden="true" /> Qo‘shish</button>
             </div>
-            {list.length === 0 && <p className="admin-empty">{group.empty}</p>}
-            <ol className="ab-admin-list">
-              {list.map((member, index) => (
-                <li key={member.id} className={member.visible ? undefined : "is-hidden"}>
-                  <span className="ab-admin-order">{index + 1}</span>
-                  <Thumb className="ab-admin-avatar" photo={member.photoUrl ? absoluteUrl(member.photoUrl) : null} avatar={member.avatar} name={member.name} />
-                  <span className="ab-admin-info">
-                    <strong>{member.name}</strong>
-                    <small>{[member.role || "Lavozim yozilmagan", member.period, member.visible ? "" : "yashirin"].filter(Boolean).join(" · ")}</small>
-                  </span>
-                  <span className="ab-admin-actions">
-                    <button type="button" aria-label={`${member.name}: yuqoriga`} disabled={busy || index === 0} onClick={() => void run(() => moveTeamMember(member.id, "up"))}><ArrowUp size={16} /></button>
-                    <button type="button" aria-label={`${member.name}: pastga`} disabled={busy || index === list.length - 1} onClick={() => void run(() => moveTeamMember(member.id, "down"))}><ArrowDown size={16} /></button>
-                    <button type="button" aria-label={`${member.name}: tahrirlash`} onClick={() => openDraft(toDraft(member))}><Pencil size={16} /></button>
-                    <button type="button" aria-label={`${member.name}: o‘chirish`} className="is-danger" disabled={busy} onClick={() => remove(member)}><Trash2 size={16} /></button>
-                  </span>
-                </li>
-              ))}
-            </ol>
+            {list.length === 0 ? (
+              <p className="abs-empty">{group.empty}</p>
+            ) : (
+              <ol className={`abs-rows${drag && list.some((m) => m.id === drag.id) ? " is-sorting" : ""}`}>
+                {list.map((member, index) => (
+                  <li key={member.id} className={`abs-member${member.visible ? "" : " is-hidden"}${drag?.id === member.id ? " is-dragging" : ""}`} style={rowStyle(member, index, list)}>
+                    <button
+                      ref={(node) => { if (node) grips.current.set(member.id, node); else grips.current.delete(member.id); }}
+                      type="button"
+                      className="abs-grip"
+                      aria-label={`${member.name}: tartibni o‘zgartirish (yuqoriga yoki pastga o‘q tugmasi)`}
+                      aria-roledescription="tortib almashtirish"
+                      disabled={busy || list.length < 2}
+                      onPointerDown={(event) => startDrag(event, member, index, list.length)}
+                      onPointerMove={moveDrag}
+                      onPointerUp={() => endDrag(member, true)}
+                      onPointerCancel={() => endDrag(member, false)}
+                      onKeyDown={(event) => onGripKey(event, member)}
+                    >
+                      <GripVertical size={18} aria-hidden="true" />
+                    </button>
+                    <Thumb className="ab-admin-avatar" photo={member.photoUrl ? absoluteUrl(member.photoUrl) : null} avatar={member.avatar} name={member.name} />
+                    <span className="abs-who">
+                      <strong>{member.name}</strong>
+                      <small>{[member.role, member.period, member.visible ? "" : "yashirin"].filter(Boolean).join(" · ") || "Lavozim yozilmagan"}</small>
+                    </span>
+                    <button
+                      type="button"
+                      className="abs-eye"
+                      aria-label={`${member.name}: ${member.visible ? "saytdan yashirish" : "saytda ko‘rsatish"}`}
+                      aria-pressed={member.visible}
+                      title={member.visible ? "Saytda ko‘rinadi" : "Yashirin"}
+                      disabled={busy}
+                      onClick={() => toggleVisible(member)}
+                    >
+                      {member.visible ? <Eye size={18} aria-hidden="true" /> : <EyeOff size={18} aria-hidden="true" />}
+                    </button>
+                    <button type="button" className="abs-open" aria-label={`${member.name}: tahrirlash`} onClick={() => openDraft(toDraft(member))}>
+                      <ChevronRight size={18} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            )}
           </section>
         );
       })}

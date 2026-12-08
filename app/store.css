@@ -233,11 +233,6 @@
 .admin-order select { width: auto; min-height: 36px; padding: 0 10px; }
 
 /* Kitob tahriri: do'kon maydonlari */
-.book-editor-store { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 0; padding: 12px; border: 1.5px dashed var(--chiziq); border-radius: 12px; }
-.book-editor-store legend { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px; font-weight: 800; font-size: 13px; color: var(--lojuvard); }
-.book-editor-store label { display: grid; gap: 4px; font-size: 12px; font-weight: 700; color: var(--siyoh-2); }
-.book-editor-store small { grid-column: 1 / -1; color: var(--siyoh-3); font-size: 12px; }
-@media (max-width: 520px) { .book-editor-store { grid-template-columns: 1fr; } }
 .zb .zb-card-title { font: 600 18px/1.2 var(--f-display); }
 .zb .zb-rail-item strong, .zb .zb-shelf-item strong { font-family: var(--f-display); }
 .admin-order a { display: inline-flex; align-items: center; gap: 4px; }
@@ -392,13 +387,6 @@
 .store-fab.is-ai { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 62px + 50px + 54px); }
 @media (min-width: 981px) { .store-fab.is-chat { bottom: 28px; } .store-fab.is-ai { bottom: 82px; } }
 
-/* Kitob muharriri: sahifalar soni; pastdagi uch tugma bitta qatorda */
-.book-editor-pages { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 13px; font-weight: 700; color: var(--siyoh-2); }
-.book-editor-pages input { width: 110px; min-height: 40px; padding: 0 12px; border: 1.5px solid var(--chiziq); border-radius: 10px; background: #fff; color: var(--siyoh); font: inherit; font-size: 15px; text-align: right; }
-.book-editor-actions { flex-wrap: nowrap !important; gap: 6px !important; }
-.book-editor-actions button { flex: 0 1 auto; padding: 9px 12px !important; font-size: 13.5px; white-space: nowrap; }
-.book-editor-actions .danger { margin-right: auto; }
-
 /* ───────── Yagona standart: dumaloq tugmalar (orqaga, filtr, +, admin, kitob sahifasi) ─────────
    Oq fon, yupqa hoshiya, to'q ko'k belgi, 38 px. Rangli faqat asosiy amal (savat, tilla) va AI (robot). */
 :root { --zb-btn: 38px; }
@@ -430,58 +418,6 @@
 .store-fab.is-ai { bottom: calc(max(10px, env(safe-area-inset-bottom)) + 62px + 46px + 58px); }
 @media (min-width: 981px) { .store-fab.is-chat { bottom: 28px; } .store-fab.is-ai { bottom: 82px; } }
 
-/* Kitob muharriri: audio kartasi (yuklash + havola); pastdagi uchta tugma bir xil o'lchamda */
-.book-editor-audio-card { display: grid; gap: 10px; padding: 12px; border: 1.5px solid var(--chiziq); border-radius: 14px; background: #fcf9f3; min-width: 0; }
-.book-editor-upload { position: relative; display: flex; align-items: center; gap: 12px; padding: 12px; border: 1.5px dashed #9fd2cf; border-radius: 12px; background: #fff; color: var(--lojuvard); cursor: pointer; transition: border-color .15s, background .15s; }
-.book-editor-upload:hover, .book-editor-upload:focus-within { border-color: var(--firuza); background: #f2fbfa; }
-.book-editor-upload input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
-.book-editor-upload-icon { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 12px; background: var(--firuza); color: #fff; }
-.book-editor-upload-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.book-editor-upload-text strong { font-size: 14.5px; }
-.book-editor-upload-text small { color: var(--siyoh-3); font-size: 11.5px; line-height: 1.35; }
-.book-editor-upload-btn { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 34px; padding: 0 12px; border-radius: 999px; background: var(--lojuvard); color: #fff; font-size: 13px; font-weight: 700; }
-.book-editor-summary { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--siyoh-2); font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.book-editor-or { display: flex; align-items: center; gap: 10px; color: var(--siyoh-3); font-size: 12px; }
-.book-editor-or::before, .book-editor-or::after { content: ""; flex: 1; height: 1px; background: var(--chiziq); }
-.book-editor-link { position: relative; display: block; }
-.book-editor-link svg { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--siyoh-3); pointer-events: none; }
-.book-editor .book-editor-link input:not([type=file]):not([type=checkbox]) { padding-left: 38px; min-height: 42px; background: #fff; }
-.book-editor-link-hint { margin: 0; color: var(--siyoh-3); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
-.book-editor-link-hint.is-ok { color: #0f6f4a; }
-.book-editor-link-hint.is-ok em { color: var(--siyoh-3); font-style: normal; }
-.book-editor-link-hint.is-bad { color: #b4232f; }
-.book-editor .book-editor-pages input:not([type=file]):not([type=checkbox]) { width: 110px; min-height: 40px; padding: 0 12px; text-align: right; }
-.book-editor-pages > span { white-space: nowrap; }
-.book-editor-pages small { margin-left: 4px; color: var(--siyoh-3); font-weight: 600; font-size: 11.5px; }
-@media (max-width: 420px) { .book-editor-upload-btn { display: none; } }
-/* Elektron kitob bo'limi: import, matn, ko'rib chiqish. */
-.book-editor-upload-icon.is-ebook { background: var(--lojuvard); }
-.book-editor-ebook-tools { display: flex; flex-wrap: wrap; gap: 6px; }
-.book-editor-ebook-tools button { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 1.5px solid var(--chiziq); border-radius: 999px; background: #fff; color: var(--lojuvard); font-size: 13px; font-weight: 700; cursor: pointer; }
-.book-editor-ebook-tools button:hover:not(:disabled) { border-color: var(--lojuvard); }
-.book-editor-ebook-tools button[aria-expanded="true"] { background: var(--tilla-och); border-color: var(--tilla-2); }
-.book-editor-ebook-tools button.is-danger { color: var(--anor); }
-.book-editor-ebook-tools button:disabled { opacity: .5; cursor: default; }
-.book-editor textarea.book-editor-ebook-text { min-height: 220px; font-size: 13px; line-height: 1.5; font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; white-space: pre-wrap; }
-.book-editor-source { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 10px 0 0; border: 0; border-top: 1px dashed var(--chiziq); }
-.book-editor-source legend { float: left; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; width: 100%; margin: 0 0 8px; padding: 0; color: var(--siyoh); font-size: 13px; font-weight: 800; }
-.book-editor-source legend small { color: var(--siyoh-3); font-size: 11.5px; font-weight: 600; }
-.book-editor-source > * { clear: both; }
-.book-editor .book-editor-source > input:not([type=file]):not([type=checkbox]) { min-height: 42px; background: #fff; }
-.book-editor-link-hint em { font-style: normal; font-weight: 700; color: var(--siyoh-2); }
-.book-editor-ebook-help { font-size: 12.5px; color: var(--siyoh-2); }
-.book-editor-ebook-help summary { cursor: pointer; font-weight: 700; color: var(--lojuvard); }
-.book-editor-ebook-help ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; line-height: 1.45; }
-.book-editor-ebook-help code { padding: 0 4px; border-radius: 4px; background: var(--qogoz-2); font-size: 12px; }
-.book-editor-actions { display: grid !important; grid-template-columns: repeat(3, 1fr); gap: 8px !important; }
-.book-editor-actions:has(> :nth-child(2):last-child) { grid-template-columns: repeat(2, 1fr); }
-.book-editor-actions button { flex: none !important; justify-content: center; height: 44px; padding: 0 10px !important; border: 1.5px solid #d9cfb4 !important; border-radius: 12px !important; background: #fff !important; color: #172351 !important; box-shadow: none !important; transform: none !important; filter: none !important; font-size: 14px !important; font-weight: 700 !important; }
-.book-editor-actions button:hover:not(:disabled) { border-color: #172351 !important; background: #f4f0e4 !important; }
-.book-editor-actions .danger { margin-right: 0 !important; border-color: #e3b4ac !important; color: #b4232f !important; }
-.book-editor-actions .danger:hover:not(:disabled) { background: #fdeeee !important; border-color: #b4232f !important; }
-.book-editor-actions button[type="submit"] { background: #172351 !important; border-color: #172351 !important; color: #fff !important; }
-.book-editor-actions button[type="submit"]:hover:not(:disabled) { background: #22307a !important; }
-.book-editor-actions button:disabled { opacity: .5; }
 
 /* Viktorina muharriri va admin ro'yxati */
 .qe-field { display: grid; gap: 4px; font-size: 12px; font-weight: 700; color: var(--siyoh-2); }

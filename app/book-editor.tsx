@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ArrowDown, ArrowUp, BookOpen, CalendarClock, Clock3, Eye, FileText, Headphones, ImagePlus, Library, Link2, Megaphone, Sparkles, Store, Trash2, Upload, X } from "lucide-react";
+import { ArrowDown, ArrowUp, BookOpen, CalendarClock, CheckCircle2, ChevronDown, Clock3, Eye, FileText, Headphones, ImagePlus, Library, Link2, Megaphone, Sparkles, Store, Trash2, Upload, X } from "lucide-react";
 import { looksLikeMarkdown, stripMarkdown } from "@/lib/markdown";
 import { toast } from "sonner";
 import DateTimeField from "./datetime-field";
@@ -107,6 +107,8 @@ function EditorDialog({ book, onClose, asWeekBook, kind }: { book: Book | null; 
   const whenChanged = !existingTalk || talkWhen !== localInput(new Date(existingTalk.scheduledAt));
   const [cover, setCover] = useState<File | null>(null);
   const [parts, setParts] = useState<Part[]>(() => (book?.tracks ?? []).map((t) => ({ key: t.id, id: t.id, title: t.title, bytes: t.bytes, seconds: t.seconds })));
+  // Audio: fayl yoki havola. Ikkalasi ham saqlanadi; bu faqat qaysi biri ko'rsatilishi (fayl bo'lsa — fayl ustun).
+  const [audioMode, setAudioMode] = useState<"file" | "link">(() => (!book?.tracks?.length && book?.audioLink ? "link" : "file"));
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState<{ label: string; sent: number; total: number } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
@@ -320,6 +322,16 @@ function EditorDialog({ book, onClose, asWeekBook, kind }: { book: Book | null; 
 
   const coverShown = preview ?? book?.coverUrl ?? null;
   const percent = progress ? Math.floor((progress.sent / Math.max(1, progress.total)) * 100) : 0;
+  const heading = store ? (book ? "Mahsulotni tahrirlash" : "Do‘konga yangi kitob") : book ? "Kitobni tahrirlash" : asWeekBook ? "Yangi hafta kitobi" : "Yangi kitob";
+  const extras = [pages && `${pages} bet`, !store && journeyNumber && `${journeyNumber}-suhbat`].filter(Boolean).join(" · ");
+  const ebookStatus = ebookWork
+    || (ebookRemoved
+      ? "Saqlanganda olib tashlanadi"
+      : ebookText !== null
+        ? `${ebookChars.toLocaleString("ru-RU")} belgi · ≈${Math.max(1, Math.round(ebookChars / 1800))} bet${ebookDirty ? " · saqlanmagan" : ""}`
+        : book?.ebook
+          ? `≈${Math.max(1, Math.round(book.ebook.chars / 1800))} bet`
+          : "PDF yoki matn");
 
   return (
     <>
@@ -333,285 +345,309 @@ function EditorDialog({ book, onClose, asWeekBook, kind }: { book: Book | null; 
       />
     )}
     <Dialog open={!previewing} onOpenChange={(value) => { if (!value && !busy) onClose(); }}>
-      <DialogContent className="book-editor">
-        <DialogTitle className="sr-only">{store ? (book ? "Mahsulotni tahrirlash" : "Do‘konga yangi kitob") : book ? "Kitobni tahrirlash" : asWeekBook ? "Yangi hafta kitobi" : "Yangi kitob"}</DialogTitle>
-        <DialogDescription className="sr-only">{store ? "Do‘kon mahsuloti: muqova, tavsif va narx." : "Kitob: muqova, tavsif va audio qismlar."}</DialogDescription>
-        <form onSubmit={save}>
-          <div className="book-editor-top">
-            <label className="book-editor-cover" style={{ backgroundColor: color }}>
-              {coverShown ? <img src={coverShown} alt="" /> : <span><ImagePlus size={22} />Muqova</span>}
-              <input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={(e) => { pickCover(e.target.files?.[0]); e.target.value = ""; }} />
-            </label>
-            <div className="book-editor-fields">
-              <input aria-label="Kitob nomi" placeholder="Kitob nomi" required maxLength={BOOK_LIMITS.title} value={title} onChange={(e) => setTitle(e.target.value)} />
-              <input aria-label="Muallif" placeholder="Muallif" required maxLength={BOOK_LIMITS.author} value={author} onChange={(e) => setAuthor(e.target.value)} />
-            </div>
-          </div>
-          <textarea
-            aria-label="Tavsif"
-            placeholder="Qisqacha tavsif (ixtiyoriy)"
-            rows={3}
-            maxLength={BOOK_LIMITS.summary}
-            value={summary}
-            onChange={(e) => setSummary(e.target.value)}
-            onPaste={(e) => {
-              // ChatGPT va boshqa joydan ko'chirilgan `##`, `**`, `- ` belgilari darrov oddiy matnga aylanadi.
-              const pasted = e.clipboardData.getData("text/plain");
-              if (!looksLikeMarkdown(pasted)) return;
-              e.preventDefault();
-              const el = e.currentTarget;
-              const next = (summary.slice(0, el.selectionStart) + stripMarkdown(pasted) + summary.slice(el.selectionEnd)).slice(0, BOOK_LIMITS.summary);
-              setSummary(next);
-            }}
-          />
+      {/* Telefonda butun ekran, kompyuterda o'rtadagi oyna. Yuqori panel (yopish, sarlavha, «Saqlash») doim ko'rinib turadi. */}
+      <DialogContent className="book-editor" showCloseButton={false}>
+        <form className="be" onSubmit={save}>
+          <header className="be-head">
+            <button type="button" className="be-close" aria-label="Yopish" disabled={busy} onClick={onClose}><X size={20} /></button>
+            <DialogTitle className="be-title">{heading}</DialogTitle>
+            <button type="submit" className="be-save" disabled={busy || !title.trim() || !author.trim()}>{busy ? "Saqlanmoqda…" : "Saqlash"}</button>
+          </header>
+          <DialogDescription className="sr-only">{store ? "Do‘kon mahsuloti: muqova, tavsif va narx." : "Kitob: muqova, tavsif, audio va elektron kitob."}</DialogDescription>
 
-          {store && <fieldset className="book-editor-store">
-            <legend><Store size={16} /> Book Store</legend>
-            <label>
-              <span>Narx (₩ won)</span>
-              <input inputMode="numeric" pattern="[0-9]*" placeholder="Sotilmaydi" value={price} disabled={busy} onChange={(e) => setPrice(e.target.value.replace(/\D/g, "").slice(0, 8))} />
-            </label>
-            <label>
-              <span>Janr</span>
-              <input list="book-editor-categories" placeholder="Masalan: Badiiy adabiyot" maxLength={STORE_LIMITS.category} value={category} disabled={busy} onChange={(e) => setCategory(e.target.value)} />
-            </label>
-            <datalist id="book-editor-categories">
-              {STORE_CATEGORIES.map((c) => <option key={c} value={c} />)}
-            </datalist>
-            <label>
-              <span>Chegirma narxi (₩)</span>
-              <input inputMode="numeric" pattern="[0-9]*" placeholder="Chegirmasiz" value={salePrice} disabled={busy} onChange={(e) => setSalePrice(e.target.value.replace(/\D/g, "").slice(0, 8))} />
-            </label>
-            <label>
-              <span>Chegirma tugaydi</span>
-              <input type="date" value={saleUntil} disabled={busy || !salePrice} onChange={(e) => setSaleUntil(e.target.value)} />
-            </label>
-            <label>
-              <span>Omborda (dona)</span>
-              <input inputMode="numeric" pattern="[0-9]*" placeholder="Cheklanmagan" value={stock} disabled={busy} onChange={(e) => setStock(e.target.value.replace(/\D/g, "").slice(0, 6))} />
-            </label>
-            <label>
-              <span>Teglar (vergul bilan)</span>
-              <input placeholder="Yangi, Sovg‘a uchun" value={tags} disabled={busy} onChange={(e) => setTags(e.target.value)} />
-            </label>
-            <label className="book-editor-check">
-              <input type="checkbox" checked={featured} disabled={busy} onChange={(e) => setFeatured(e.target.checked)} />
-              <span>Bozor sahifasida tavsiya qilish</span>
-            </label>
-          </fieldset>}
-
-          {!store && (
-            <section className="book-editor-audio-card" aria-label="Audio">
-              <label className="book-editor-upload">
-                <span className="book-editor-upload-icon" aria-hidden="true"><Headphones size={22} /></span>
-                <span className="book-editor-upload-text">
-                  <strong>{parts.length ? "Yana audio qo‘shish" : "Audio yuklash"}</strong>
-                  <small>MP3, M4A, OGG, WAV · {BOOK_LIMITS.maxTracks} qismgacha · jami 1 GB</small>
-                </span>
-                <span className="book-editor-upload-btn"><Upload size={15} /> Tanlash</span>
-                <input type="file" accept="audio/*" multiple disabled={busy} onChange={(e) => { pickAudio(e.target.files); e.target.value = ""; }} />
+          <div className="be-body">
+            <div className="be-top">
+              <label className="be-cover" style={{ backgroundColor: color }}>
+                {coverShown ? <img src={coverShown} alt="" /> : <span className="be-cover-text"><strong>{title.trim() || "Muqova"}</strong><small>{author.trim()}</small></span>}
+                <span className="be-cover-pick" aria-hidden="true"><ImagePlus size={16} /></span>
+                <input type="file" accept="image/jpeg,image/png,image/webp" aria-label={coverShown ? "Muqovani almashtirish" : "Muqova qo‘yish"} disabled={busy} onChange={(e) => { pickCover(e.target.files?.[0]); e.target.value = ""; }} />
               </label>
-
-              {parts.length > 0 && (
-                <p className="book-editor-summary" aria-live="polite">
-                  <Clock3 size={15} />
-                  {parts.length} qism{totalSeconds > 0 ? ` · ${durationLabel(totalSeconds)}` : ""} · {mb(totalBytes)}
-                </p>
-              )}
-
-              {parts.length > 0 && (
-                <ol className="book-editor-parts" aria-label="Audiokitob qismlari (ijro tartibi)">
-                  {parts.map((part, index) => (
-                    <li key={part.key} className={part.file ? "is-new" : undefined}>
-                      <b>{index + 1}</b>
-                      <input
-                        aria-label={`${index + 1}-qism nomi`}
-                        value={part.title}
-                        placeholder={`${index + 1}-qism`}
-                        maxLength={BOOK_LIMITS.trackTitle}
-                        disabled={busy}
-                        onChange={(e) => setParts((prev) => prev.map((p) => (p.key === part.key ? { ...p, title: e.target.value } : p)))}
-                      />
-                      <small>{part.file ? "yangi · " : ""}{mb(part.bytes)}</small>
-                      <button type="button" aria-label="Yuqoriga" disabled={busy || index === 0} onClick={() => move(index, -1)}><ArrowUp size={15} /></button>
-                      <button type="button" aria-label="Pastga" disabled={busy || index === parts.length - 1} onClick={() => move(index, 1)}><ArrowDown size={15} /></button>
-                      <button type="button" aria-label="Qismni olib tashlash" disabled={busy} onClick={() => setParts((prev) => prev.filter((p) => p.key !== part.key))}><Trash2 size={15} /></button>
-                    </li>
-                  ))}
-                </ol>
-              )}
-
-              <div className="book-editor-or"><span>yoki havola</span></div>
-              <label className="book-editor-link">
-                <Link2 size={16} aria-hidden="true" />
-                <input
-                  type="text"
-                  inputMode="url"
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  aria-label="Audio havolasi"
-                  placeholder="YouTube, Telegram yoki boshqa havola"
-                  maxLength={2048}
-                  value={audioLink}
-                  disabled={busy}
-                  onChange={(e) => setAudioLink(e.target.value)}
-                />
-              </label>
-              {linkInfo ? (
-                <p className="book-editor-link-hint is-ok">
-                  <b>{linkInfo.label}</b> · {linkInfo.display}
-                  {parts.length > 0 && <em> — audio yuklangani uchun havola ishlatilmaydi</em>}
-                </p>
-              ) : audioLink.trim() ? (
-                <p className="book-editor-link-hint is-bad" role="alert">Havola noto‘g‘ri. Masalan: youtu.be/… yoki t.me/…</p>
-              ) : (
-                <p className="book-editor-link-hint">Audio yuklanmasa, «Eshitish» tugmasi shu havolaga olib boradi.</p>
-              )}
-            </section>
-          )}
-
-          <section className="book-editor-audio-card book-editor-ebook" aria-label="Elektron kitob">
-            <label className="book-editor-upload">
-              <span className="book-editor-upload-icon is-ebook" aria-hidden="true"><BookOpen size={22} /></span>
-              <span className="book-editor-upload-text">
-                <strong>Elektron kitob</strong>
-                <small aria-live="polite">
-                  {ebookWork
-                    || (ebookRemoved
-                      ? "Saqlanganda olib tashlanadi"
-                      : ebookText !== null
-                        ? `${ebookChars.toLocaleString("ru-RU")} belgi · ≈${Math.max(1, Math.round(ebookChars / 1800))} bet${ebookDirty ? " · saqlanmagan" : ""}`
-                        : book?.ebook
-                          ? `Qo‘yilgan · ≈${Math.max(1, Math.round(book.ebook.chars / 1800))} bet`
-                          : "Matnli PDF, TXT yoki MD · matnni joylash ham mumkin")}
-                </small>
-              </span>
-              <span className="book-editor-upload-btn"><Upload size={15} /> PDF / matn</span>
-              <input type="file" accept="application/pdf,.pdf,text/plain,.txt,.md,text/markdown" disabled={busy || Boolean(ebookWork)} onChange={(e) => { void importEbook(e.target.files?.[0]); e.target.value = ""; }} />
-            </label>
-            {store && <p className="book-editor-link-hint">Do‘konda hamma faqat boshlang‘ich qismini (≈10%) o‘qiy oladi.</p>}
-            <div className="book-editor-ebook-tools">
-              <button type="button" className="ghost" disabled={busy || Boolean(ebookWork)} aria-expanded={ebookOpen} onClick={() => (ebookOpen ? setEbookOpen(false) : void openEbookText())}>
-                <FileText size={15} /> {ebookOpen ? "Matnni yopish" : book?.ebook || ebookText !== null ? "Matnni tahrirlash" : "Matnni yozish yoki joylash"}
-              </button>
-              {ebookText !== null && ebookChars > 0 && !ebookRemoved && (
-                <button type="button" className="ghost" disabled={busy} onClick={() => setPreviewing(true)}><Eye size={15} /> Ko‘rib chiqish</button>
-              )}
-              {(book?.ebook || ebookText !== null) && !ebookRemoved && (
-                <button type="button" className="ghost is-danger" disabled={busy} onClick={() => { setEbookRemoved(true); setEbookText(null); setEbookOpen(false); }}><Trash2 size={15} /> Olib tashlash</button>
-              )}
-              {ebookRemoved && <button type="button" className="ghost" onClick={() => setEbookRemoved(false)}>Qaytarish</button>}
+              <div className="be-fields">
+                <div>
+                  <label className="be-label" htmlFor="be-title">Kitob nomi</label>
+                  <input id="be-title" className="be-input" required maxLength={BOOK_LIMITS.title} value={title} onChange={(e) => setTitle(e.target.value)} />
+                </div>
+                <div>
+                  <label className="be-label" htmlFor="be-author">Muallif</label>
+                  <input id="be-author" className="be-input" required maxLength={BOOK_LIMITS.author} value={author} onChange={(e) => setAuthor(e.target.value)} />
+                </div>
+              </div>
             </div>
-            {hasEbook && (
-              <fieldset className="book-editor-source" disabled={busy}>
-                <legend><Library size={15} aria-hidden="true" /> Manba <small>matn qayerdan olingani — kitobga kirishdan oldin ko‘rsatiladi</small></legend>
-                <input
-                  type="text"
-                  aria-label="Manba nomi"
-                  placeholder="Manba nomi (masalan: Vikimanba)"
-                  maxLength={EBOOK_LIMITS.sourceName}
-                  autoComplete="off"
-                  value={sourceName}
-                  onChange={(e) => setSourceName(e.target.value)}
-                />
-                <label className="book-editor-link">
-                  <Link2 size={16} aria-hidden="true" />
-                  <input
-                    type="text"
-                    inputMode="url"
-                    autoComplete="off"
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    aria-label="Manba havolasi"
-                    placeholder="Havola (masalan: uz.wikisource.org/…)"
-                    maxLength={EBOOK_LIMITS.sourceUrl}
-                    value={sourceUrl}
-                    onChange={(e) => setSourceUrl(e.target.value)}
-                  />
+
+            <div>
+              <label className="be-label" htmlFor="be-summary">Tavsif</label>
+              <textarea
+                id="be-summary"
+                className="be-input"
+                rows={3}
+                maxLength={BOOK_LIMITS.summary}
+                value={summary}
+                onChange={(e) => setSummary(e.target.value)}
+                onPaste={(e) => {
+                  // ChatGPT va boshqa joydan ko'chirilgan `##`, `**`, `- ` belgilari darrov oddiy matnga aylanadi.
+                  const pasted = e.clipboardData.getData("text/plain");
+                  if (!looksLikeMarkdown(pasted)) return;
+                  e.preventDefault();
+                  const el = e.currentTarget;
+                  const next = (summary.slice(0, el.selectionStart) + stripMarkdown(pasted) + summary.slice(el.selectionEnd)).slice(0, BOOK_LIMITS.summary);
+                  setSummary(next);
+                }}
+              />
+            </div>
+
+            {store && (
+              <fieldset className="be-box be-store" disabled={busy}>
+                <legend className="be-box-title"><Store size={16} aria-hidden="true" /> Book Store</legend>
+                <label>
+                  <span className="be-label">Narx (₩)</span>
+                  <input className="be-input" inputMode="numeric" pattern="[0-9]*" placeholder="Sotilmaydi" value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, "").slice(0, 8))} />
                 </label>
-                <p className="book-editor-link-hint">
-                  {sourceName.trim() || sourceUrl.trim()
-                    ? <>O‘quvchi ko‘radi: <em>Manba: {ebookSourceLabel({ name: sourceName.trim(), url: sourceUrl.trim().replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "") })}</em></>
-                    : "Nom yoki havolaning bittasi yetarli. Bo‘sh qoldirsangiz, manba ko‘rsatilmaydi."}
-                </p>
+                <label>
+                  <span className="be-label">Janr</span>
+                  <input className="be-input" list="book-editor-categories" placeholder="Badiiy adabiyot" maxLength={STORE_LIMITS.category} value={category} onChange={(e) => setCategory(e.target.value)} />
+                </label>
+                <datalist id="book-editor-categories">
+                  {STORE_CATEGORIES.map((c) => <option key={c} value={c} />)}
+                </datalist>
+                <label>
+                  <span className="be-label">Chegirma narxi (₩)</span>
+                  <input className="be-input" inputMode="numeric" pattern="[0-9]*" placeholder="Chegirmasiz" value={salePrice} onChange={(e) => setSalePrice(e.target.value.replace(/\D/g, "").slice(0, 8))} />
+                </label>
+                <label>
+                  <span className="be-label">Chegirma tugaydi</span>
+                  <input className="be-input" type="date" value={saleUntil} disabled={!salePrice} onChange={(e) => setSaleUntil(e.target.value)} />
+                </label>
+                <label>
+                  <span className="be-label">Omborda (dona)</span>
+                  <input className="be-input" inputMode="numeric" pattern="[0-9]*" placeholder="Cheklanmagan" value={stock} onChange={(e) => setStock(e.target.value.replace(/\D/g, "").slice(0, 6))} />
+                </label>
+                <label>
+                  <span className="be-label">Teglar (vergul bilan)</span>
+                  <input className="be-input" placeholder="Yangi, Sovg‘a uchun" value={tags} onChange={(e) => setTags(e.target.value)} />
+                </label>
+                <label className="be-check">
+                  <input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} />
+                  <span>Bozor sahifasida tavsiya qilish</span>
+                </label>
               </fieldset>
             )}
-            {ebookOpen && !ebookRemoved && (
-              <>
-                <textarea
-                  className="book-editor-ebook-text"
-                  aria-label="Elektron kitob matni"
-                  placeholder={"# Bob nomi\n\nXatboshi matni…"}
-                  rows={12}
-                  spellCheck={false}
-                  disabled={busy || Boolean(ebookWork)}
-                  value={ebookText ?? ""}
-                  onChange={(e) => { setEbookText(e.target.value); setEbookRemoved(false); }}
-                />
-                <details className="book-editor-ebook-help">
-                  <summary>Belgilash qoidalari</summary>
-                  <ul>
-                    <li><code># Bob</code> — yangi sahifadan boshlanadi, mundarijaga kiradi; <code>## Bo‘lim</code> — mundarijaga kiradi; <code>### Kichik sarlavha</code></li>
-                    <li>Har bir qator — alohida xatboshi.</li>
-                    <li><code>&gt; she’r qatori</code> — she’r; bo‘sh qator bandlarni ajratadi.</li>
-                    <li><code>-&gt; matn &lt;-</code> — o‘rtada; <code>-&gt; imzo</code> — o‘ngda; <code>---</code> — yangi sahifa.</li>
-                    <li><code>**qalin**</code>, <code>*kursiv*</code>. o‘ va g‘ uchun oddiy <code>&apos;</code> yozsangiz bo‘ladi.</li>
-                  </ul>
-                </details>
-              </>
+
+            {!store && (
+              <section className="be-box" aria-labelledby="be-audio-title">
+                <h3 id="be-audio-title" className="be-box-title"><Headphones size={17} aria-hidden="true" /> Audio</h3>
+                <div className="be-seg" role="group" aria-label="Audio manbasi">
+                  <button type="button" aria-pressed={audioMode === "file"} onClick={() => setAudioMode("file")}><Upload size={15} aria-hidden="true" /> Fayl{parts.length ? ` · ${parts.length}` : ""}</button>
+                  <button type="button" aria-pressed={audioMode === "link"} onClick={() => setAudioMode("link")}><Link2 size={15} aria-hidden="true" /> Havola</button>
+                </div>
+
+                {audioMode === "file" ? (
+                  <>
+                    <label className="be-drop">
+                      <Upload size={17} aria-hidden="true" />
+                      <span>{parts.length ? "Yana qo‘shish" : "Audio fayllarni tanlash"}</span>
+                      <input type="file" accept="audio/*" multiple disabled={busy} onChange={(e) => { void pickAudio(e.target.files); e.target.value = ""; }} />
+                    </label>
+                    {parts.length > 0 && (
+                      <p className="be-note" aria-live="polite">
+                        <Clock3 size={14} aria-hidden="true" />
+                        {parts.length} qism{totalSeconds > 0 ? ` · ${durationLabel(totalSeconds)}` : ""} · {mb(totalBytes)}
+                      </p>
+                    )}
+                    {parts.length > 0 && (
+                      <ol className="be-parts" aria-label="Audiokitob qismlari (ijro tartibi)">
+                        {parts.map((part, index) => (
+                          <li key={part.key} className={part.file ? "is-new" : undefined}>
+                            <b>{index + 1}</b>
+                            <input
+                              aria-label={`${index + 1}-qism nomi`}
+                              value={part.title}
+                              placeholder={`${index + 1}-qism`}
+                              maxLength={BOOK_LIMITS.trackTitle}
+                              disabled={busy}
+                              onChange={(e) => setParts((prev) => prev.map((p) => (p.key === part.key ? { ...p, title: e.target.value } : p)))}
+                            />
+                            <button type="button" aria-label={`${index + 1}-qism: yuqoriga`} disabled={busy || index === 0} onClick={() => move(index, -1)}><ArrowUp size={15} /></button>
+                            <button type="button" aria-label={`${index + 1}-qism: pastga`} disabled={busy || index === parts.length - 1} onClick={() => move(index, 1)}><ArrowDown size={15} /></button>
+                            <button type="button" aria-label={`${index + 1}-qismni olib tashlash`} disabled={busy} onClick={() => setParts((prev) => prev.filter((p) => p.key !== part.key))}><Trash2 size={15} /></button>
+                          </li>
+                        ))}
+                      </ol>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <label className={`be-link${audioLink.trim() && !linkInfo ? " is-bad" : ""}`}>
+                      <Link2 size={16} aria-hidden="true" />
+                      <input
+                        type="text"
+                        inputMode="url"
+                        autoComplete="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        aria-label="Audio havolasi"
+                        aria-invalid={Boolean(audioLink.trim()) && !linkInfo}
+                        placeholder="YouTube, Telegram…"
+                        maxLength={2048}
+                        value={audioLink}
+                        disabled={busy}
+                        onChange={(e) => setAudioLink(e.target.value)}
+                      />
+                      {linkInfo ? (
+                        <span className="be-chip is-ok"><CheckCircle2 size={13} aria-hidden="true" /> {linkInfo.label}</span>
+                      ) : audioLink.trim() ? (
+                        <span className="be-chip is-bad" role="alert">Noto‘g‘ri</span>
+                      ) : null}
+                    </label>
+                    {linkInfo && parts.length > 0 && <p className="be-note">Fayl yuklangan — havola ishlatilmaydi.</p>}
+                  </>
+                )}
+              </section>
             )}
-          </section>
-          <label className="book-editor-pages">
-            <span>Sahifalar soni <small>ixtiyoriy</small></span>
-            <input inputMode="numeric" pattern="[0-9]*" placeholder="—" aria-label="Sahifalar soni (ixtiyoriy)" value={pages} disabled={busy} onChange={(e) => setPages(e.target.value.replace(/\D/g, "").slice(0, 4))} />
-          </label>
-          {!store && (
-            <label className="book-editor-pages">
-              <span>Suhbat raqami <small>ixtiyoriy · «Bir Ilm yo‘li»</small></span>
-              <input inputMode="numeric" pattern="[0-9]*" placeholder="—" aria-label="Suhbat raqami (ixtiyoriy)" value={journeyNumber} disabled={busy} onChange={(e) => setJourneyNumber(e.target.value.replace(/\D/g, "").slice(0, 5))} />
-              {journeyDate && <small className="book-editor-journey-date">{journeyNumber}-suhbat · {journeyDate}, shanba</small>}
-            </label>
-          )}
 
-          {!store && <label className="book-editor-active">
-            <input type="checkbox" checked={active} onChange={(e) => setActive(e.target.checked)} />
-            <Sparkles size={16} /> Haftaning kitobi
-          </label>}
-
-          {!store && isAdmin && active && (
-            <fieldset className="book-editor-talk" disabled={busy}>
-              <legend><CalendarClock size={16} /> Suhbat vaqti</legend>
-              {existingTalk && !existingPlanned && <p className="book-editor-talk-note">Suhbat boshlangan — vaqti o‘zgarmaydi.</p>}
-              <DateTimeField
-                label="Suhbat sanasi va vaqti"
-                disabled={Boolean(existingTalk && !existingPlanned)}
-                value={talkWhen}
-                onChange={setTalkWhen}
-              />
-              {talkWhen && (
-                <>
-                  <label className="book-editor-announce">
-                    <input type="checkbox" checked={announce} onChange={(e) => setAnnounce(e.target.checked)} />
-                    <Megaphone size={15} /> {existingTalk ? "Vaqt o‘zgarganini e’lon qilish" : "Bosh sahifada e’lon qilish"}
+            <section className="be-box be-ebook" aria-label="Elektron kitob">
+              <div className="be-ebook-row">
+                <span className="be-ebook-icon" aria-hidden="true"><BookOpen size={20} /></span>
+                <span className="be-ebook-text">
+                  <strong>Elektron kitob</strong>
+                  <small aria-live="polite">{ebookStatus}</small>
+                </span>
+                <label className="be-pill">
+                  {hasEbook ? "Almashtirish" : "Qo‘shish"}
+                  <input type="file" accept="application/pdf,.pdf,text/plain,.txt,.md,text/markdown" aria-label="Elektron kitob: PDF, TXT yoki MD fayl" disabled={busy || Boolean(ebookWork)} onChange={(e) => { void importEbook(e.target.files?.[0]); e.target.value = ""; }} />
+                </label>
+              </div>
+              {store && <p className="be-note">Do‘konda boshlang‘ich ≈10% ochiq.</p>}
+              <div className="be-tools">
+                {!ebookRemoved && (
+                  <button type="button" disabled={busy || Boolean(ebookWork)} aria-expanded={ebookOpen} onClick={() => (ebookOpen ? setEbookOpen(false) : void openEbookText())}>
+                    <FileText size={15} aria-hidden="true" /> {ebookOpen ? "Matnni yopish" : hasEbook ? "Matnni tahrirlash" : "Matn yozish"}
+                  </button>
+                )}
+                {ebookText !== null && ebookChars > 0 && !ebookRemoved && (
+                  <button type="button" disabled={busy} onClick={() => setPreviewing(true)}><Eye size={15} aria-hidden="true" /> Ko‘rib chiqish</button>
+                )}
+                {hasEbook && (
+                  <button type="button" className="is-danger" disabled={busy} onClick={() => { setEbookRemoved(true); setEbookText(null); setEbookOpen(false); }}><Trash2 size={15} aria-hidden="true" /> Olib tashlash</button>
+                )}
+                {ebookRemoved && <button type="button" onClick={() => setEbookRemoved(false)}>Qaytarish</button>}
+              </div>
+              {hasEbook && (
+                <fieldset className="be-source" disabled={busy}>
+                  <legend className="be-label"><Library size={14} aria-hidden="true" /> Manba</legend>
+                  <input
+                    type="text"
+                    className="be-input"
+                    aria-label="Manba nomi"
+                    placeholder="Nomi (masalan: Vikimanba)"
+                    maxLength={EBOOK_LIMITS.sourceName}
+                    autoComplete="off"
+                    value={sourceName}
+                    onChange={(e) => setSourceName(e.target.value)}
+                  />
+                  <label className="be-link">
+                    <Link2 size={16} aria-hidden="true" />
+                    <input
+                      type="text"
+                      inputMode="url"
+                      autoComplete="off"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      aria-label="Manba havolasi"
+                      placeholder="Havola (uz.wikisource.org/…)"
+                      maxLength={EBOOK_LIMITS.sourceUrl}
+                      value={sourceUrl}
+                      onChange={(e) => setSourceUrl(e.target.value)}
+                    />
                   </label>
+                  {(sourceName.trim() || sourceUrl.trim()) && (
+                    <p className="be-note">O‘quvchi ko‘radi: <em>Manba: {ebookSourceLabel({ name: sourceName.trim(), url: sourceUrl.trim().replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "") })}</em></p>
+                  )}
+                </fieldset>
+              )}
+              {ebookOpen && !ebookRemoved && (
+                <>
+                  <textarea
+                    className="be-input be-ebook-area"
+                    aria-label="Elektron kitob matni"
+                    placeholder={"# Bob nomi\n\nXatboshi matni…"}
+                    rows={12}
+                    spellCheck={false}
+                    disabled={busy || Boolean(ebookWork)}
+                    value={ebookText ?? ""}
+                    onChange={(e) => { setEbookText(e.target.value); setEbookRemoved(false); }}
+                  />
+                  <details className="be-help">
+                    <summary>Belgilash qoidalari</summary>
+                    <ul>
+                      <li><code># Bob</code> — yangi sahifadan boshlanadi, mundarijaga kiradi; <code>## Bo‘lim</code> — mundarijaga kiradi; <code>### Kichik sarlavha</code></li>
+                      <li>Har bir qator — alohida xatboshi.</li>
+                      <li><code>&gt; she’r qatori</code> — she’r; bo‘sh qator bandlarni ajratadi.</li>
+                      <li><code>-&gt; matn &lt;-</code> — o‘rtada; <code>-&gt; imzo</code> — o‘ngda; <code>---</code> — yangi sahifa.</li>
+                      <li><code>**qalin**</code>, <code>*kursiv*</code>. o‘ va g‘ uchun oddiy <code>&apos;</code> yozsangiz bo‘ladi.</li>
+                    </ul>
+                  </details>
                 </>
               )}
-            </fieldset>
-          )}
+            </section>
 
-          {progress && (
-            <div className="book-editor-progress" role="status">
-              <span>{progress.label} yuklanmoqda… {percent}% · {mb(progress.sent)} / {mb(progress.total)}</span>
-              <span className="bar"><i style={{ width: `${percent}%` }} /></span>
-              <button type="button" className="text-btn" onClick={() => abortRef.current?.abort()}><X size={14} /> To‘xtatish</button>
-            </div>
-          )}
+            {!store && (
+              <div className="be-box be-switch-row">
+                <Sparkles size={17} aria-hidden="true" />
+                <span id="be-week">Haftaning kitobi</span>
+                <button type="button" role="switch" className="be-switch" aria-checked={active} aria-labelledby="be-week" disabled={busy} onClick={() => setActive((value) => !value)}><span /></button>
+              </div>
+            )}
 
-          <div className="book-editor-actions">
-            {book && <button type="button" className="danger" disabled={busy} onClick={remove}><Trash2 size={16} /> O‘chirish</button>}
-            <button type="button" className="ghost" disabled={busy} onClick={onClose}>Bekor qilish</button>
-            <button type="submit" className="button" disabled={busy || !title.trim() || !author.trim()}>{busy ? "Saqlanmoqda…" : "Saqlash"}</button>
+            {!store && isAdmin && active && (
+              <fieldset className="be-box be-talk" disabled={busy}>
+                <legend className="be-box-title"><CalendarClock size={16} aria-hidden="true" /> Suhbat vaqti</legend>
+                {existingTalk && !existingPlanned && <p className="be-note">Suhbat boshlangan — vaqti o‘zgarmaydi.</p>}
+                <DateTimeField
+                  label="Suhbat sanasi va vaqti"
+                  disabled={Boolean(existingTalk && !existingPlanned)}
+                  value={talkWhen}
+                  onChange={setTalkWhen}
+                />
+                {talkWhen && (
+                  <label className="be-check">
+                    <input type="checkbox" checked={announce} onChange={(e) => setAnnounce(e.target.checked)} />
+                    <Megaphone size={15} aria-hidden="true" /> {existingTalk ? "Vaqt o‘zgarganini e’lon qilish" : "Bosh sahifada e’lon qilish"}
+                  </label>
+                )}
+              </fieldset>
+            )}
+
+            <details className="be-more">
+              <summary>
+                <span>Qo‘shimcha</span>
+                {extras && <small>{extras}</small>}
+                <ChevronDown size={18} aria-hidden="true" />
+              </summary>
+              <div className="be-more-body">
+                <label className="be-inline">
+                  <span>Sahifalar soni</span>
+                  <input className="be-input" inputMode="numeric" pattern="[0-9]*" placeholder="—" value={pages} disabled={busy} onChange={(e) => setPages(e.target.value.replace(/\D/g, "").slice(0, 4))} />
+                </label>
+                {!store && (
+                  <label className="be-inline">
+                    <span>Suhbat raqami{journeyDate && <small>{journeyDate}, shanba</small>}</span>
+                    <input className="be-input" inputMode="numeric" pattern="[0-9]*" placeholder="—" value={journeyNumber} disabled={busy} onChange={(e) => setJourneyNumber(e.target.value.replace(/\D/g, "").slice(0, 5))} />
+                  </label>
+                )}
+              </div>
+            </details>
+
+            {progress && (
+              <div className="be-progress" role="status">
+                <span>{progress.label} yuklanmoqda… {percent}% · {mb(progress.sent)} / {mb(progress.total)}</span>
+                <span className="be-bar"><i style={{ width: `${percent}%` }} /></span>
+                <button type="button" onClick={() => abortRef.current?.abort()}><X size={14} aria-hidden="true" /> To‘xtatish</button>
+              </div>
+            )}
+
+            {book && (
+              <button type="button" className="be-delete" disabled={busy} onClick={remove}><Trash2 size={16} aria-hidden="true" /> {store ? "Mahsulotni o‘chirish" : "Kitobni o‘chirish"}</button>
+            )}
           </div>
         </form>
       </DialogContent>

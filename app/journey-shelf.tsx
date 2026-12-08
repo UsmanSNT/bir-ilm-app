@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState, type FormEvent } from "react";
-import { ArrowLeft, BookOpen, CalendarOff, Pencil } from "lucide-react";
+import { BookOpen, CalendarOff, Pencil } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { useViewer } from "@/lib/api/roles-client";
@@ -9,6 +9,7 @@ import { notifyCatalogChanged, uploadBookMedia } from "@/lib/api/books-client";
 import { notifySiteChanged, saveJourneySlot, useJourneySlots } from "@/lib/api/site-client";
 import type { JourneySlot } from "@/shared/contract";
 import { JOURNEY_LIMITS, saturdaySessionAt } from "@/shared/journey";
+import { useInnerHeader } from "./inner-header";
 import { useNow } from "./talk-format";
 import { uzDateTashkent, uzDays } from "./uz-date";
 
@@ -32,16 +33,11 @@ export default function JourneyShelfPage({ onBack }: { onBack: () => void }) {
   // Yangi sana yuqorida: eng birinchi hafta pastda (raqamsiz dam olish kunlari ham o'z sanasida).
   const ordered = useMemo(() => [...slots].sort((a, b) => b.discussedOn.localeCompare(a.discussedOn)), [slots]);
   const now = useNow(60_000);
+  // «Biz haqimizda» panelining ustidan: sarlavha va «Orqaga» navbarda.
+  useInnerHeader({ title: "Bir Ilm yo‘li", onBack }, 1);
 
   return (
-    <main className="jshelf" aria-labelledby="jshelf-title">
-      <header className="jshelf-head">
-        <button type="button" className="jshelf-back" onClick={onBack}>
-          <ArrowLeft size={18} aria-hidden="true" /> Orqaga
-        </button>
-        <h1 id="jshelf-title">Bir Ilm yo‘li</h1>
-        <p>{ordered.length} ta hafta · yangi kitoblar yuqorida</p>
-      </header>
+    <main className="jshelf" aria-label="Bir Ilm yo‘li: har bir hafta">
 
       {loading && slots.length === 0 ? (
         <p className="jshelf-empty">Yuklanmoqda…</p>

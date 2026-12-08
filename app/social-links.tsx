@@ -8,10 +8,10 @@ const ICONS = { telegram: Telegram, youtube: YouTube, instagram: Instagram, face
 
 /**
  * Bir Ilm'ning Telegram, YouTube, Instagram va Facebook sahifalariga o'tish.
- * Kartada faqat belgilar (o'rtada, ikki tomonga tarqaladi); nomi `aria-label` va `title`da.
- * Havolalar admin paneldan kiritiladi; hech biri kiritilmagan bo'lsa, blok ko'rinmaydi.
+ * card — katta karta; footer — sahifa oxiridagi kichik belgilar; inline — belgi va nomi.
+ * Nomi doim `aria-label` va `title`da. Havolalar admin paneldan kiritiladi; hech biri bo'lmasa, blok ko'rinmaydi.
  */
-export default function SocialLinks({ variant = "card" }: { variant?: "card" | "inline" }) {
+export default function SocialLinks({ variant = "card" }: { variant?: "card" | "inline" | "footer" }) {
   const { value: links } = useSiteLinks();
   const active = SOCIAL_KEYS.filter((key): key is SocialKey => Boolean(links[key]));
   if (!active.length) return null;
@@ -23,7 +23,7 @@ export default function SocialLinks({ variant = "card" }: { variant?: "card" | "
           return (
             <li key={key}>
               <a className={`social-link is-${key}`} href={links[key]} target="_blank" rel="noopener noreferrer" aria-label={`Bir Ilm — ${SOCIAL_LABELS[key]}`} title={SOCIAL_LABELS[key]}>
-                <Icon size={variant === "card" ? 22 : 19} aria-hidden="true" />
+                <Icon size={variant === "card" ? 22 : variant === "footer" ? 16 : 19} aria-hidden="true" />
                 {variant === "inline" && <span>{SOCIAL_LABELS[key]}</span>}
               </a>
             </li>

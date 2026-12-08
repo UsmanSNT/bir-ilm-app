@@ -1,0 +1,137 @@
+/*
+ * «Biz haqimizda» sozlamalari (faqat admin): Matn va video · Jamoa · O'tgan kitoblar.
+ * Sarlavha, «Orqaga» va «Saqlash» navbarda (inner-header); bu yerda faqat sahifa tanasi.
+ */
+.abs { --abs-label: #55596a; --abs-field: #e4e4ea; --abs-row: #f1f1f4; --abs-faint: #a2a5b1; --abs-danger: #d92d20;
+  display: grid; gap: 12px; max-width: 720px; margin: 0 auto; color: var(--z-ink); }
+.abs-panel { display: grid; gap: 12px; min-width: 0; }
+
+/* Bo'limlar: segment tugmalar (ichki forma ochilganda yashiriladi). */
+.abs-tabs { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, .8fr) minmax(0, 1.1fr); gap: 4px; padding: 4px; border-radius: 14px; background: #e9e9ee; }
+.abs-tabs button { height: 38px; padding: 0 6px; border: 0; border-radius: 11px; background: none; color: var(--abs-label); font: 800 13px/1 var(--f-ui); white-space: nowrap; cursor: pointer; transition: background .15s ease, color .15s ease; }
+.abs-tabs button[aria-selected="true"] { background: #fff; color: var(--z-ink); box-shadow: 0 1px 3px #0b0b1224; }
+.abs:has(.abs-sub) .abs-tabs { display: none; }
+
+/* Umumiy: karta, yorliq, maydon, izoh, xato, o'chirish. */
+.abs-form { display: grid; gap: 12px; }
+.abs-card { min-width: 0; margin: 0; padding: 14px; border: 0; border-radius: 20px; background: #fff; }
+.abs-label { display: block; margin: 0 0 5px; color: var(--abs-label); font-size: 12.5px; font-weight: 700; }
+.abs-label-row { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.abs-label-row .abs-label { margin: 0; }
+.abs-label-row > span { color: var(--z-muted); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.abs-input { width: 100%; min-height: 46px; padding: 0 12px; border: 1.5px solid var(--abs-field); border-radius: 12px; background: #fff; color: var(--z-ink); font: 500 16px/1.3 var(--f-ui); }
+textarea.abs-input { display: block; padding: 10px 12px; font-size: 15px; line-height: 1.5; resize: vertical; }
+.abs-input:focus-visible { border-color: var(--z-iris); outline: 2px solid #5b4cf533; outline-offset: 0; }
+.abs-input[aria-invalid="true"] { border-color: var(--z-like); }
+.abs-mono { font: 500 13px/1.6 ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+.abs-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 10px; }
+.abs-note { margin: 0; padding: 9px 11px; border-radius: 12px; background: var(--z-iris-soft); color: #3b30b8; font-size: 12.5px; font-weight: 700; line-height: 1.4; }
+.abs-note.is-bad { background: #ffe4e8; color: #c4243b; }
+.abs .admin-error { margin: 0 !important; }
+.abs-delete { justify-self: center; display: inline-flex; align-items: center; gap: 7px; height: 44px; margin-top: 4px; padding: 0 16px; border: 0; border-radius: 999px; background: none; color: var(--abs-danger); font: 800 14px var(--f-ui); cursor: pointer; }
+.abs-delete:hover:not(:disabled) { background: #fdecea; }
+.abs-delete:disabled { opacity: .5; cursor: default; }
+.abs :is(button, input, textarea, label):focus-visible { outline-color: var(--z-iris); }
+
+/* Matn va video */
+.abs-video { display: flex; gap: 14px; }
+.abs-video-thumb { position: relative; flex: none; display: grid; place-items: center; overflow: hidden; width: 78px; height: 138px; border-radius: 14px; background: linear-gradient(160deg, #2a2b38, var(--z-ink)); }
+.abs-video-thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.abs-video-thumb > span { position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 11px; background: var(--z-iris); color: #fff; box-shadow: 0 0 0 3px #ffffffd9; }
+.abs-video-field { flex: 1; min-width: 0; display: grid; align-content: start; gap: 8px; }
+.abs-video-field .abs-label { margin: 0; }
+.abs-chip { justify-self: start; display: inline-flex; align-items: center; gap: 5px; min-height: 28px; padding: 4px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 800; }
+.abs-chip.is-ok { background: #e7f7ee; color: #11733f; }
+.abs-chip.is-bad { background: #ffe4e8; color: #c4243b; }
+.abs-anchor { display: grid; gap: 10px; }
+.abs-anchor legend { float: left; width: 100%; margin: 0 0 10px; padding: 0; font-size: 14px; font-weight: 800; }
+.abs-anchor legend + * { clear: both; }
+
+/* Jamoa: ikki guruh, qatorlar tortib almashtiriladi */
+.abs-team { display: grid; gap: 12px; }
+.abs-group { overflow: hidden; padding: 0; }
+.abs-group-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 12px 6px 16px; }
+.abs-group-head h3 { margin: 0; font: 800 15px/1.2 var(--f-ui); letter-spacing: -.02em; }
+.abs-group-head h3 span { margin-left: 6px; color: var(--z-muted); font-weight: 700; }
+.abs-add { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 36px; padding: 0 12px 0 10px; border: 0; border-radius: 999px; background: var(--z-iris-soft); color: var(--z-iris); font: 800 13px var(--f-ui); cursor: pointer; }
+.abs-add:hover { background: #e2deff; }
+.abs-empty { margin: 0; padding: 10px 16px 16px; color: var(--z-muted); font-size: 13.5px; }
+.abs-rows { margin: 0; padding: 0 0 4px; list-style: none; }
+.abs-member { position: relative; display: flex; align-items: center; gap: 10px; height: 64px; padding: 0 6px 0 4px; border-top: 1px solid var(--abs-row); background: #fff; transition: transform .18s ease; }
+.abs-member.is-hidden { background: #fafafb; }
+.abs-member.is-hidden .ab-admin-avatar { opacity: .5; }
+.abs-member.is-hidden .abs-who strong { color: var(--z-muted); }
+.abs-member .ab-admin-avatar { width: 40px; height: 40px; border-radius: 50%; font: 800 15px var(--f-ui); }
+.abs-grip { position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: 30px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--abs-faint); cursor: grab; touch-action: none; }
+.abs-grip:disabled { opacity: .35; cursor: default; }
+.abs-who { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.abs-who :is(strong, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.abs-who strong { font-size: 14.5px; font-weight: 800; }
+.abs-who small { color: var(--z-muted); font-size: 12.5px; font-weight: 600; }
+.abs-eye { position: relative; z-index: 1; flex: none; display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 50%; background: none; color: var(--z-iris); cursor: pointer; }
+.abs-eye[aria-pressed="false"] { color: var(--abs-faint); }
+.abs-eye:hover:not(:disabled) { background: var(--qogoz); }
+/* «Tahrirlash» butun qatorni egallaydi; tutqich va ko'z belgisi uning ustida. */
+.abs-open { flex: none; display: grid; place-items: center; width: 28px; height: 44px; padding: 0; border: 0; background: none; color: var(--abs-faint); cursor: pointer; }
+.abs-open::after { content: ""; position: absolute; inset: 0; }
+.abs-member:has(.abs-open:hover) { background: #fafafb; }
+.abs-rows.is-sorting .abs-member { user-select: none; -webkit-user-select: none; }
+.abs-rows.is-sorting .abs-member.is-dragging { z-index: 2; transition: none; box-shadow: 0 12px 28px -12px #0b0b1259; }
+.abs-member.is-dragging .abs-grip { color: var(--z-iris); cursor: grabbing; }
+
+/* A'zo formasi (Profil'dagi eski forma sinflari, shu yerda yangi ko'rinishda). */
+.abs .ab-admin { gap: 12px; max-width: none; margin: 0; padding-bottom: 0; }
+.abs :is(.ab-admin-field, .ab-admin-photo, .ab-avatar-pick, .ab-segment, .ab-admin-check) { margin: 0; padding: 14px; border: 0; border-radius: 20px; background: #fff; box-shadow: none; }
+.abs .ab-admin-field > span { color: var(--abs-label); font-size: 12.5px; font-weight: 700; }
+.abs .ab-admin-field > span small { color: var(--z-muted); }
+.abs .ab-admin-field :is(input, textarea) { min-height: 46px; border: 1.5px solid var(--abs-field); color: var(--z-ink); font-size: 16px; }
+.abs .ab-admin-field textarea { font-size: 15px; line-height: 1.5; }
+.abs .ab-admin-field :is(input, textarea):focus-visible { border-color: var(--z-iris); outline: 2px solid #5b4cf533; outline-offset: 0; }
+.abs .ab-admin-two { gap: 12px; }
+.abs .ab-admin-btn { background: var(--qogoz); color: var(--z-ink); font-weight: 800; box-shadow: none; }
+.abs .ab-admin-btn:hover:not(:disabled) { background: var(--qogoz-2); }
+.abs .ab-admin-avatar.large { background: linear-gradient(150deg, #7b6ff8, #3b2fc9); box-shadow: none; }
+.abs :is(.ab-avatar-pick, .ab-segment) legend { color: var(--z-ink); font-size: 14px; }
+.abs .ab-avatar-options label { box-shadow: inset 0 0 0 1.5px var(--abs-field); color: var(--abs-label); }
+.abs .ab-avatar-options label.is-on { box-shadow: inset 0 0 0 2.5px var(--z-iris); color: var(--z-iris); }
+.abs .ab-avatar-tile { background: linear-gradient(150deg, #7b6ff8, #3b2fc9); }
+.abs .ab-segment label { background: var(--qogoz); box-shadow: none; color: var(--abs-label); font-weight: 800; }
+.abs .ab-segment label.is-on { background: var(--z-iris); color: #fff; }
+.abs .ab-admin-check { min-height: 52px; font-weight: 800; }
+.abs .ab-admin-check input { accent-color: var(--z-iris); }
+.abs :is(.ab-avatar-options, .ab-segment) label:has(input:focus-visible) { outline-color: var(--z-iris); }
+
+/* O'tgan kitoblar: qidiruv, ro'yxat joylash va haftalar */
+.abs-books { display: grid; gap: 12px; }
+.abs-search { display: flex; gap: 8px; }
+.abs-search-field { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; height: 46px; padding: 0 12px; border-radius: 14px; background: #fff; color: var(--z-muted); }
+.abs-search-field:focus-within { box-shadow: inset 0 0 0 1.5px var(--z-iris); }
+.abs-search-field input { flex: 1; min-width: 0; border: 0; outline: 0; background: none; color: var(--z-ink); font: 500 16px var(--f-ui); }
+.abs-dark { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 46px; padding: 0 14px; border: 0; border-radius: 14px; background: var(--z-ink); color: #fff; font: 800 13.5px var(--f-ui); white-space: nowrap; cursor: pointer; }
+.abs-dark:hover { background: #22232e; }
+.abs-weeks { overflow: hidden; padding: 0; }
+.abs-weeks-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; height: 40px; padding: 0 14px 0 16px; }
+.abs-weeks-head h3 { margin: 0; font: 800 15px var(--f-ui); }
+.abs-weeks-head span { color: var(--z-muted); font-size: 12.5px; font-weight: 700; }
+.abs-weeks ul { margin: 0; padding: 0; list-style: none; }
+.abs-week { display: flex; align-items: center; gap: 12px; width: 100%; height: 60px; padding: 0 10px 0 12px; border: 0; border-top: 1px solid var(--abs-row); background: none; color: var(--z-ink); font: inherit; text-align: left; cursor: pointer; }
+.abs-week:hover { background: #fafafb; }
+.abs-week-n { flex: none; display: grid; place-items: center; width: 44px; height: 34px; border-radius: 10px; background: var(--qogoz); font: 800 13.5px var(--f-ui); font-variant-numeric: tabular-nums; }
+.abs-week-n.is-milestone { background: var(--z-iris); color: #fff; }
+.abs-week-t { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.abs-week-t :is(strong, small) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.abs-week-t strong { font-size: 14.5px; font-weight: 800; }
+.abs-week-t strong.is-empty { color: var(--z-muted); font-weight: 700; }
+.abs-week-t small { color: var(--z-muted); font-size: 12.5px; font-weight: 600; }
+.abs-week-d { flex: none; color: var(--z-muted); font-size: 12.5px; font-weight: 700; white-space: nowrap; }
+.abs-week-add { flex: none; display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 11px; border-radius: 999px; background: var(--z-iris-soft); color: var(--z-iris); font-size: 12.5px; font-weight: 800; }
+.abs-fields { display: grid; gap: 10px; }
+
+@media (max-width: 520px) {
+  .abs-tabs button { font-size: 12.5px; }
+  .abs-dark { padding: 0 12px; }
+  .abs-dark svg { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .abs-member { transition: none; }
+}
