@@ -32,7 +32,7 @@ import ScrollIcon from "./scroll-icon";
 
 
 /** Bir Ilm shaxsiy sahifasi: o‘qish, postlar, faollik va Bir Ilm sozlamalari (do‘kon ma’lumotlari bu yerda emas). */
-export type ProfileScreensProps = { name: string; page: number; total: number; shelfCount: number; streak: number; rank: number; points: number; onNavigate: (tab: string) => void; onRename: (name: string) => void; onNotifications: () => void; onOpenPost: (postId: string, replyId?: string | null) => void };
+export type ProfileScreensProps = { name: string; page: number; total: number; shelf: string[]; shelfCount: number; streak: number; rank: number; points: number; onNavigate: (tab: string) => void; onRename: (name: string) => void; onNotifications: () => void; onOpenPost: (postId: string, replyId?: string | null) => void };
 type ProfileTab = "reading" | "posts" | "activity";
 const PROFILE_TABS: [ProfileTab, string][] = [["posts", "Postlar"], ["reading", "Mutolaa"], ["activity", "Faollik"]];
 type Screen = "profile" | "activity" | "settings" | "posts" | "privacy" | "faq" | "admin" | "site" | "team" | "aboutAdmin" | "quizzes" | "devices" | "password" | "account" | "twofactor";
@@ -214,7 +214,7 @@ export default function ProfileScreens(p: ProfileScreensProps) {
         <button className="p-event" onClick={() => p.onNavigate("talks")}><Cover small book={featured} /><span><small><CalendarDays size={13} /> Jonli suhbatlar</small><strong>{featured?.title ?? "Kitob muhokamasi"}</strong><span>Bir kitob, turli qarashlar.</span><b>Suhbatga o‘tish <ArrowRight size={14} /></b></span><ChevronRight size={18} /></button>
         <div className="p-menu"><Row icon={<Bookmark />} title="Saqlangan kitoblar" value={p.shelfCount} onClick={() => p.onNavigate("shelf")} /></div>
       </div>}
-      {tab === "posts" && <div className="p-tab-panel"><ReadingDashboard mode="profile" name={p.name} pages={p.page} shelfCount={p.shelfCount} streak={p.streak} /></div>}
+      {tab === "posts" && <div className="p-tab-panel"><ReadingDashboard mode="profile" name={p.name} pages={p.page} shelf={p.shelf} shelfCount={p.shelfCount} streak={p.streak} /></div>}
       {tab === "activity" && <div className="p-tab-panel">{activityView}</div>}
     </>}
 
@@ -232,7 +232,7 @@ export default function ProfileScreens(p: ProfileScreensProps) {
     {screen === "site" && (role === "admin" ? <AdminSite /> : <div className="p-empty"><ShieldCheck /><h2>Ruxsat yo‘q</h2><p>Bu bo‘lim faqat adminlar uchun.</p></div>)}
     {screen === "team" && (role === "admin" ? <AdminTeam /> : <div className="p-empty"><ShieldCheck /><h2>Ruxsat yo‘q</h2><p>Bu bo‘lim faqat adminlar uchun.</p></div>)}
     {screen === "aboutAdmin" && (role === "admin" ? <AdminAbout /> : <div className="p-empty"><ShieldCheck /><h2>Ruxsat yo‘q</h2><p>Bu bo‘lim faqat adminlar uchun.</p></div>)}
-    {screen === "posts" && <ReadingDashboard mode="profile" name={p.name} pages={p.page} shelfCount={p.shelfCount} streak={p.streak} />}
+    {screen === "posts" && <ReadingDashboard mode="profile" name={p.name} pages={p.page} shelf={p.shelf} shelfCount={p.shelfCount} streak={p.streak} />}
     {screen === "privacy" && <div className="p-info"><ShieldCheck /><h2>Ma’lumotlaringiz haqida</h2><p>Mutolaa jarayoni va ilova sozlamalari ushbu brauzerda saqlanadi. Postlar, javoblar va obunalar xizmat bazasida saqlanadi.</p><p>Postlaringizni “Mening postlarim” bo‘limida boshqarishingiz mumkin. Brauzer ma’lumotlarini o‘chirish qurilmada saqlangan jarayonga kirishni yo‘qotishi mumkin.</p></div>}
     {screen === "faq" && <div className="p-faq">{[["Mutolaa jarayonini qanday yangilayman?", "Shaxsiy sahifadagi «Hozirgi mutolaa» kartasini bosing va o‘qilgan sahifa sonini kiriting."], ["Kitobni qanday saqlayman?", "Javonim bo‘limida kitobni tanlab, javonga qo‘shish tugmasini bosing."], ["Suhbatga qanday qo‘shilaman?", "Suhbatlar bo‘limini oching. U yerda jonli suhbat va muhokamalarni topasiz."]].map(([question, answer]) => <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}</div>}
   </section>;

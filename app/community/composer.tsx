@@ -7,10 +7,11 @@
  * va formatlangan matn. Fayllar tanlanishi bilan fonda yuklanadi.
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { BookOpen, GripVertical, ImagePlus, Loader2, Megaphone, Newspaper, Palette, RotateCcw, Send, StickyNote, X } from "lucide-react";
+import { GripVertical, ImagePlus, Loader2, Megaphone, Newspaper, Palette, RotateCcw, Send, StickyNote, X } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { CARD_LIMITS, COMMUNITY_LIMITS, type CardDesign, type MediaItem, type PostFormat } from "@/shared/contract/community";
+import { BookPicker, type BookOption } from "./book-picker";
 import { CardEditor, EMPTY_CARD } from "./card-editor";
 import type { ReadingPost } from "../social-types";
 import { RichEditor, type RichEditorHandle } from "./editor";
@@ -26,32 +27,49 @@ function fitHeight(el: HTMLTextAreaElement | null) {
 
 type Slot = { key: string; kind: "image" | "video"; preview: string; item?: MediaItem; progress: number; error?: string; file?: File };
 
+/** Yangi post qaysi holatda ochilsin: «Yaratish» menyusi va «Haftaning kitobi» kartasidan. */
+export type ComposerPreset = {
+  format: PostFormat;
+  /** Faqat moderator uchun ma'noli: e'lon sifatida ochiladi. */
+  announce?: boolean;
+  /** Kitob tegi oldindan qo'yiladi. */
+  book?: string;
+  /** Ochilishi bilan rasm tanlash oynasi chiqadi (brauzer ruxsat bersa). */
+  pickImages?: boolean;
+};
+
+const NO_BOOKS: BookOption[] = [];
+
 type Props = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** Tahrirlanayotgan post (to'liq — `content` bilan). */
   editing?: ReadingPost | null;
   moderator: boolean;
+  /** Yangi post uchun boshlang'ich holat (tahrirlashda e'tiborga olinmaydi). */
+  preset?: ComposerPreset | null;
+  /** Kitob tegi uchun takliflar: haftaning kitobi, javondagilar va katalog. */
+  books?: BookOption[];
   onPublished: (id: string, edited: boolean) => void;
   onLoginRequired: () => void;
 };
 
-export function Composer({ open, onOpenChange, editing, moderator, onPublished, onLoginRequired }: Props) {
+export function Composer({ open, onOpenChange, editing, moderator, preset, books, onPublished, onLoginRequired }: Props) {
   // Yopilganda tana o'chadi — keyingi ochilishda muharrir toza boshlanadi.
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {open && <ComposerBody key={editing?.id ?? "new"} editing={editing} moderator={moderator} onClose={() => onOpenChange(false)} onPublished={onPublished} onLoginRequired={onLoginRequired} />}
+      {open && <ComposerBody key={editing?.id ?? "new"} editing={editing} moderator={moderator} preset={editing ? null : preset} books={books} onClose={() => onOpenChange(false)} onPublished={onPublished} onLoginRequired={onLoginRequired} />}
     </Dialog>
   );
 }
 
-function ComposerBody({ editing, moderator, onClose, onPublished, onLoginRequired }: Omit<Props, "open" | "onOpenChange"> & { onClose: () => void }) {
+function ComposerBody({ editing, moderator, preset, books = NO_BOOKS, onClose, onPublished, onLoginRequired }: Omit<Props, "open" | "onOpenChange"> & { onClose: () => void }) {
   const editor = useRef<RichEditorHandle>(null);
   const fileInput = useRef<HTMLInputElement>(null);
-  const [format, setFormat] = useState<PostFormat>(editing?.format ?? "post");
-  const [announce, setAnnounce] = useState(editing?.kind === "announcement");
+  const [format, setFormat] = useState<PostFormat>(editing?.format ?? preset?.format ?? "post");
+  const [announce, setAnnounce] = useState(editing ? editing.kind === "announcement" : Boolean(moderator && preset?.announce));
   const [title, setTitle] = useState(editing?.title ?? "");
-  const [book, setBook] = useState(editing?.book ?? "");
+  const [book, setBook] = useState(editing?.book ?? preset?.book ?? "");
   const [design, setDesign] = useState<CardDesign>(editing?.design ?? EMPTY_CARD);
   const card = format === "card";
   const [length, setLength] = useState(editing?.body.length ?? 0);
@@ -191,7 +209,15 @@ function ComposerBody({ editing, moderator, onClose, onPublished, onLoginRequire
       className="post-composer"
       style={viewportHeight ? { height: viewportHeight } : undefined}
       showCloseButton={false}
-      onEscapeKeyDown={(e) => { e.preventDefault(); close(); }}
+      // «Rasm bilan post»: oyna DOMga tushgach tanlov oynasi ochiladi (portal effektlardan keyin o'rnatiladi).
+      // Brauzer bloklasa, albomdagi «Rasm qo'shing» tugmasi baribir ko'rinib turadi.
+      onOpenAutoFocus={() => { if (preset?.pickImages) fileInput.current?.click(); }}
+      onEscapeKeyDown={(e) => {
+        e.preventDefault();
+        // Kitoblar ro'yxati ochiq bo'lsa, Esc faqat uni yopadi (BookPicker o'zi yopadi).
+        if (e.target instanceof Element && e.target.closest('[role="combobox"][aria-expanded="true"]')) return;
+        close();
+      }}
       onPointerDownOutside={(e) => e.preventDefault()}
       onInteractOutside={(e) => e.preventDefault()}
     >
@@ -274,12 +300,7 @@ function ComposerBody({ editing, moderator, onClose, onPublished, onLoginRequire
             onChange={(e) => { setTitle(e.target.value.replace(/\n/g, " ")); setDirty(true); fitHeight(e.target); }}
           />
         )}
-        {!announce && !card && (
-          <label className="composer-book">
-            <BookOpen size={16} />
-            <input placeholder="Qaysi kitob haqida? (ixtiyoriy)" maxLength={COMMUNITY_LIMITS.book} value={book} onChange={(e) => { setBook(e.target.value); setDirty(true); }} aria-label="Kitob nomi" />
-          </label>
-        )}
+        {!announce && <BookPicker value={book} books={books} onChange={(next) => { setBook(next); setDirty(true); }} />}
 
         {!card && <RichEditor
           ref={editor}

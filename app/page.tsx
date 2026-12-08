@@ -643,7 +643,7 @@ export default function App() {
               <TabsContent value="home">
                 <div className="desktop-home">
                   <BookDiscovery shelf={data.shelf} page={data.page} total={data.total} streak={streak} onNavigate={go} onOpen={book => { setSelected(book); setModal("book"); }} onToggle={book => { const saved = data.shelf.includes(book.id); update({ shelf: saved ? data.shelf.filter(id => id !== book.id) : [...data.shelf, book.id] }); toast.success(saved ? "Javondan olindi" : "Javonga qo‘shildi"); }} />
-                  <ReadingDashboard mode="feed" name={shownName} pages={data.page} shelfCount={data.shelf.length} streak={streak} />
+                  <ReadingDashboard mode="feed" name={shownName} pages={data.page} total={data.total} shelf={data.shelf} shelfCount={data.shelf.length} streak={streak} />
                 </div>
                 <MobileScreens
                   session={session}
@@ -676,7 +676,7 @@ export default function App() {
 
               <TabsContent value="community">
                 <section className="community-screen" aria-label="Gurung">
-                  <ReadingDashboard mode="feed" name={shownName} pages={data.page} shelfCount={data.shelf.length} streak={streak} focus={focusPost} />
+                  <ReadingDashboard mode="feed" name={shownName} pages={data.page} total={data.total} shelf={data.shelf} shelfCount={data.shelf.length} streak={streak} focus={focusPost} />
                 </section>
               </TabsContent>
 
@@ -702,7 +702,7 @@ export default function App() {
               </TabsContent>
 
               <TabsContent value="profile">
-                <ProfileScreens name={data.name} page={data.page} total={data.total} shelfCount={data.shelf.length} streak={streak} rank={myRank} points={serverMe?.score ?? 0} onNavigate={go} onRename={(name) => setData((value) => ({ ...value, name }))} onNotifications={() => setModal("notifications")} onOpenPost={openPost} />
+                <ProfileScreens name={data.name} page={data.page} total={data.total} shelf={data.shelf} shelfCount={data.shelf.length} streak={streak} rank={myRank} points={serverMe?.score ?? 0} onNavigate={go} onRename={(name) => setData((value) => ({ ...value, name }))} onNotifications={() => setModal("notifications")} onOpenPost={openPost} />
               </TabsContent>
               <TabsContent value="about">
                 <About onBack={() => go(aboutReturn.current)} onOpenTalks={() => go("talks")} />

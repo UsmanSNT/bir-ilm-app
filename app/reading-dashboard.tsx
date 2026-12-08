@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { BookOpen, UserPlus, UserCheck, Flame, Clock, Users, RefreshCw, X, NotebookPen, Pencil, Save, ShieldCheck, Newspaper, ImagePlus, Search, Plus } from "lucide-react";
+import { useCatalog } from "@/lib/api/books-client";
 import { canModerate } from "@/shared/contract/roles";
 import FeedFilter, { type FeedOption } from "./feed-filter";
 import { toast } from "sonner";
@@ -9,12 +10,15 @@ import { useViewer } from "@/lib/api/roles-client";
 import type { SocialData, ReadingPost } from "./social-types";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { LoginDialog } from "./login-dialog";
-import { Composer } from "./community/composer";
+import type { BookOption } from "./community/book-picker";
+import { Composer, type ComposerPreset } from "./community/composer";
+import { CreateSheet } from "./community/create-sheet";
 import { PostCard, PostReader, type PostActions } from "./community/post-card";
 import { LoginRequiredError, apiCall } from "./community/upload";
 import { useInfiniteScroll, useViewTracker } from "./community/feed-hooks";
 import { ReaderSearch } from "./community/reader-search";
 import { ReaderSuggestions } from "./community/reader-suggestions";
+import { WeekPrompt } from "./community/week-prompt";
 import { absoluteUrl } from "@/lib/api/config";
 
 const empty: SocialData = { userId: "", role: "user", signedIn: false, reportedPosts: 0, posts: [], readers: [], following: [], followers: 0, focusMinutes: 0, sessions: 0, profile: null, authorProfile: null };
@@ -22,8 +26,22 @@ const empty: SocialData = { userId: "", role: "user", signedIn: false, reportedP
 /** Tashqaridan ochiladigan post (bildirishnoma, Faollik); `nonce` — bir postni qayta ochish uchun. */
 export type PostFocus = { postId: string; replyId: string | null; nonce: number };
 
-export default function ReadingDashboard({ name, pages, shelfCount, streak, mode, focus = null }: { name: string; pages: number; shelfCount: number; streak: number; mode: "feed" | "profile"; focus?: PostFocus | null }) {
+const NO_SHELF: string[] = [];
+
+export default function ReadingDashboard({ name, pages, total = 0, shelf = NO_SHELF, shelfCount, streak, mode, focus = null }: {
+  name: string;
+  pages: number;
+  /** Haftaning kitobidagi umumiy bet (progress uchun). */
+  total?: number;
+  /** Javondagi kitoblar: muharrirdagi kitob tanlash ro'yxatida birinchi ko'rinadi. */
+  shelf?: string[];
+  shelfCount: number;
+  streak: number;
+  mode: "feed" | "profile";
+  focus?: PostFocus | null;
+}) {
   const viewer = useViewer();
+  const catalog = useCatalog();
   const [data, setData] = useState<SocialData>(empty);
   const [scope, setScope] = useState(mode === "profile" ? "mine" : "all");
   const [author, setAuthor] = useState("");
@@ -33,6 +51,8 @@ export default function ReadingDashboard({ name, pages, shelfCount, streak, mode
   const [more, setMore] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
   const [composing, setComposing] = useState(false);
+  const [preset, setPreset] = useState<ComposerPreset | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
   const [editing, setEditing] = useState<ReadingPost | null>(null);
   const [bio, setBio] = useState("");
   const [loginOpen, setLoginOpen] = useState(false);
@@ -225,11 +245,29 @@ export default function ReadingDashboard({ name, pages, shelfCount, streak, mode
     dismissReports: post => void action({ type: "dismissReports", postId: post.id }, () => toast.success("Shikoyat yopildi — post qoldi.")),
   };
 
-  const startWriting = () => {
+  const startWriting = (next: ComposerPreset | null = null) => {
     if (!data.signedIn) { requireLogin(); return; }
     setEditing(null);
+    setPreset(next);
     setComposing(true);
   };
+
+  const openCreate = () => {
+    if (!data.signedIn) { requireLogin(); return; }
+    setCreateOpen(true);
+  };
+
+  // Muharrirdagi kitob tegi: haftaning kitobi va javondagilar birinchi, qidiruvda butun katalog.
+  const books = useMemo<BookOption[]>(() => catalog.items.map(book => ({
+    id: book.id,
+    title: book.title,
+    author: book.author,
+    coverUrl: book.coverUrl,
+    color: book.color,
+    onShelf: shelf.includes(book.id),
+    week: book.id === catalog.active?.id,
+  })), [catalog.items, catalog.active, shelf]);
+  const week = mode === "feed" && scope === "all" && !author ? catalog.active : null;
 
   const feedOptions: FeedOption[] = [
     { value: "all", label: mode === "feed" ? "Siz uchun" : "Barchasi" },
@@ -274,16 +312,18 @@ export default function ReadingDashboard({ name, pages, shelfCount, streak, mode
         {mode === "feed" && <div className="z-feed-head">
           <h2>Gurung</h2>
           <button type="button" className="z-feed-icon" aria-label="Kitobxonlarni izlash" title="Izlash" onClick={() => setSearchOpen(true)}><Search size={19} aria-hidden="true"/></button>
-          <button type="button" className="z-feed-post" disabled={!data.userId} onClick={startWriting}><Plus size={17} strokeWidth={2.6} aria-hidden="true"/>Post</button>
+          <button type="button" className="z-feed-create" aria-label="Yaratish" title="Yaratish" aria-haspopup="dialog" aria-expanded={createOpen} disabled={!data.userId} onClick={openCreate}><Plus size={22} strokeWidth={2.4} aria-hidden="true"/></button>
         </div>}
         <div className={`section-row${mode === "feed" ? " feed-head" : ""}`}>{mode === "profile" && <h2>{scope === "mine" ? "Mening postlarim" : scope === "following" ? "Obunalarim postlari" : "Barcha postlar"}</h2>}<div className="section-tools"><FeedFilter value={scope} onChange={v => { setScope(v); setAuthor(""); }} options={feedOptions} /><button className="icon-btn" aria-label="Lentani yangilash" title="Yangilash" disabled={loading || busy} onClick={() => { window.scrollTo({ top: 0 }); void refresh(); }}><RefreshCw size={19}/></button></div></div>
-        <button type="button" className="compose-launch" disabled={!data.userId} onClick={startWriting}>
+        {week && <WeekPrompt book={week} pages={pages} total={total} disabled={!data.userId} onQuote={() => startWriting({ format: "card", book: week.title })} onWrite={() => startWriting({ format: "post", book: week.title })} />}
+        {mode === "profile" && <button type="button" className="compose-launch" disabled={!data.userId} onClick={() => startWriting()}>
           {/* eslint-disable-next-line @next/next/no-img-element -- foydalanuvchi avatari, tashqi manzil bo'lishi mumkin */}
           <span className="reader-avatar compose-me" aria-hidden="true">{me ? <img src={absoluteUrl(me)} alt="" referrerPolicy="no-referrer" /> : name.slice(0, 1).toUpperCase()}</span>
           <span className="compose-launch-text">{data.signedIn ? "O'qiganingizni yozib qoldiring…" : "Post yozish uchun tizimga kiring"}</span>
           <span className="compose-launch-icons" aria-hidden="true"><ImagePlus size={19}/><Newspaper size={19}/><NotebookPen size={19}/></span>
-        </button>
-        <Composer open={composing} onOpenChange={open => { setComposing(open); if (!open) setEditing(null); }} editing={editing} moderator={moderator} onPublished={(id, edited) => void onPublished(id, edited)} onLoginRequired={() => requireLogin()} />
+        </button>}
+        <CreateSheet open={createOpen} onOpenChange={setCreateOpen} moderator={moderator} onPick={next => { setCreateOpen(false); startWriting(next); }} />
+        <Composer open={composing} onOpenChange={open => { setComposing(open); if (!open) { setEditing(null); setPreset(null); } }} editing={editing} moderator={moderator} preset={preset} books={books} onPublished={(id, edited) => void onPublished(id, edited)} onLoginRequired={() => requireLogin()} />
 
         {author && <div className="author-filter"><span>{authorName} postlari</span><button className="icon-btn" title="Filtrni tozalash" aria-label="Filtrni tozalash" onClick={() => setAuthor("")}><X size={17}/></button></div>}
         {author && data.authorProfile && <section className="public-profile"><h3>{data.authorProfile.name}</h3><p>{data.authorProfile.bio || "Hali o'zi haqida ma'lumot kiritmagan."}</p><span>{data.authorProfile.posts} post · {data.authorProfile.followers} kuzatuvchi</span>{author !== data.userId && followButton(author)}</section>}

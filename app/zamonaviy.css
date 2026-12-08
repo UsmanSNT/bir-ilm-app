@@ -318,15 +318,17 @@ html[data-ui="zamonaviy"] {
   [data-ui="zamonaviy"] body .app-shell.show-community .workspace { padding-top: 4px; }
 }
 
-/* Sarlavha: «Gurung», izlash va «Post» */
+/* Sarlavha: «Gurung», izlash va «+» (Yaratish) */
 .z-feed-head { display: flex; align-items: center; gap: 8px; margin: 4px 0 2px; }
 .z-feed-head h2 { flex: 1; margin: 0; color: var(--siyoh); font: 800 27px/1.1 var(--f-display); letter-spacing: -.045em; }
 .z-feed-icon { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--qogoz); color: var(--siyoh); cursor: pointer; }
 .z-feed-icon:hover { background: var(--qogoz-2); }
-.z-feed-post { display: inline-flex; align-items: center; gap: 6px; height: 42px; padding: 0 16px; border: 0; border-radius: 999px; background: var(--lojuvard); color: #fff; font: 800 14px/1 var(--f-ui); cursor: pointer; }
-.z-feed-post:hover:not(:disabled) { filter: brightness(1.08); }
-.z-feed-post:disabled { opacity: .5; cursor: not-allowed; }
-:is(.z-feed-icon, .z-feed-post):focus-visible { outline: 2px solid var(--lojuvard); outline-offset: 2px; }
+.z-feed-create { display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--z-ink); color: #fff; cursor: pointer; transition: transform .15s; }
+.z-feed-create:hover:not(:disabled) { background: var(--z-iris); }
+.z-feed-create[aria-expanded="true"] { transform: rotate(45deg); }
+.z-feed-create:disabled { opacity: .5; cursor: not-allowed; }
+:is(.z-feed-icon, .z-feed-create):focus-visible { outline: 2px solid var(--lojuvard); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .z-feed-create { transition: none; } }
 
 /* Tablar: pastki chiziqli (Siz uchun · Obunalar · E'lonlar) */
 [data-ui="zamonaviy"] .section-row.feed-head { margin: 0 0 4px; border-bottom: 1px solid var(--z-line); }

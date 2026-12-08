@@ -266,3 +266,72 @@
   .reading-post .post-header .follow-button[aria-pressed="true"] { width: 30px; padding: 0; }
   .reading-post .post-header .follow-button[aria-pressed="true"] span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }
+
+/* ── Kitob muqovasi (kichik) ── */
+.book-thumb { display: grid; place-items: center; flex: none; width: 34px; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 4px; background: linear-gradient(160deg, var(--thumb-top), var(--thumb-bottom)); color: var(--thumb-ink); box-shadow: inset -2px 0 0 #0000001f, 0 1px 3px #0b0b1226; }
+.book-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.book-thumb > span { padding: 2px; font-size: 7px; font-weight: 800; line-height: 1.1; text-align: center; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* ── Kitob tanlash (muharrir) ── */
+.book-picker { position: relative; }
+.book-picker .composer-book:focus-within { border-color: var(--z-iris, #5b4cf5); box-shadow: 0 0 0 3px var(--z-iris-soft, #efedff); }
+.book-picker-list { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; right: 0; max-height: 286px; margin: 0; padding: 6px; overflow-y: auto; overscroll-behavior: contain; list-style: none; border: 1px solid var(--z-line, #ececf1); border-radius: 14px; background: #fff; box-shadow: 0 18px 40px -16px #0b0b1240, 0 2px 6px #0b0b120f; }
+.book-picker-list[hidden] { display: none; }
+.book-picker-list li { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 10px; border-radius: 10px; cursor: pointer; }
+.book-picker-list li[aria-selected="true"] { background: var(--z-iris-soft, #efedff); }
+.book-picker-list li.is-current strong::after { content: " ✓"; color: var(--z-iris, #5b4cf5); }
+.book-picker-text { display: grid; flex: 1; min-width: 0; gap: 1px; }
+.book-picker-text strong { overflow: hidden; color: var(--z-ink, #0b0b12); font-size: 14.5px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
+.book-picker-text small { overflow: hidden; color: var(--z-muted, #62666f); font-size: 12.5px; white-space: nowrap; text-overflow: ellipsis; }
+.book-picker-list em { flex: none; padding: 3px 8px; border-radius: 999px; background: #f4f4f6; color: var(--z-muted, #62666f); font-size: 11.5px; font-style: normal; font-weight: 700; }
+.book-picker-list em.is-week { background: #fff4dd; color: #8a5a00; }
+
+/* ── «Haftaning kitobi»: lenta tepasidagi taklif ── */
+.week-prompt { display: grid; gap: 12px; margin: 12px 0 4px; padding: 16px; border-radius: 22px; background: var(--z-ink, #0b0b12); color: #fff; }
+.week-prompt-book { display: flex; align-items: center; gap: 14px; }
+.book-thumb.week-prompt-cover { width: 50px; border-radius: 6px; box-shadow: 0 6px 16px -6px #000c; }
+.book-thumb.week-prompt-cover > span { font-size: 9px; }
+.week-prompt-info { display: grid; min-width: 0; gap: 2px; }
+.week-prompt-eyebrow { color: var(--z-sun, #f5a524); font-size: 11.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.week-prompt h3 { overflow: hidden; margin: 0; color: #fff; font: 800 19px/1.2 var(--f-display); letter-spacing: -.02em; white-space: nowrap; text-overflow: ellipsis; }
+.week-prompt-info small { color: #ffffffa6; font-size: 13px; }
+.week-prompt p { margin: 0; color: #ffffffcc; font-size: 14px; line-height: 1.45; }
+.week-prompt-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.week-prompt-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 44px; padding: 0 10px; white-space: nowrap; border: 0; border-radius: 999px; background: #ffffff1f; color: #fff; font: 700 clamp(13px, 3.6vw, 14px)/1 var(--f-ui); cursor: pointer; }
+.week-prompt-actions button svg { flex: none; }
+.week-prompt-actions button.is-primary { background: #fff; color: var(--z-ink, #0b0b12); }
+.week-prompt-actions button:hover:not(:disabled) { filter: brightness(1.1); }
+.week-prompt-actions button.is-primary:hover:not(:disabled) { filter: none; background: #f4f4f6; }
+.week-prompt-actions button:disabled { opacity: .55; cursor: not-allowed; }
+.week-prompt-actions button:focus-visible { outline: 2px solid var(--z-sun, #f5a524); outline-offset: 2px; }
+@media (max-width: 360px) { .week-prompt-actions { grid-template-columns: 1fr; } }
+
+/* ── «Yaratish» menyusi: telefonda pastki varaq, kompyuterda oyna ── */
+[data-slot="dialog-content"].create-sheet { gap: 0; width: min(100% - 32px, 420px); max-width: none; padding: 10px 10px 12px; border: 0; border-radius: 24px; background: #fff; }
+.create-sheet-handle { display: none; }
+.create-sheet-title { padding: 8px 12px 10px; color: var(--z-ink, #0b0b12); font: 800 19px/1.2 var(--f-display); letter-spacing: -.02em; text-align: left; }
+.create-sheet-list { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.create-sheet-item { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 64px; padding: 8px 12px; border: 0; border-radius: 16px; background: none; color: var(--z-ink, #0b0b12); text-align: left; cursor: pointer; }
+.create-sheet-item:hover { background: #f4f4f6; }
+.create-sheet-item:focus-visible { outline: 2px solid var(--z-iris, #5b4cf5); outline-offset: -2px; }
+.create-sheet-icon { display: grid; place-items: center; flex: none; width: 46px; height: 46px; border-radius: 14px; }
+.create-sheet-icon.is-iris { background: #efedff; color: #4334d6; }
+.create-sheet-icon.is-sun { background: #fff4dd; color: #8a5a00; }
+.create-sheet-icon.is-green { background: #e3f7ec; color: #12723f; }
+.create-sheet-icon.is-rose { background: #ffe4e8; color: #c3203c; }
+.create-sheet-icon.is-ink { background: var(--z-ink, #0b0b12); color: #fff; }
+.create-sheet-text { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.create-sheet-text strong { display: flex; align-items: center; gap: 8px; font-size: 15.5px; font-weight: 800; }
+.create-sheet-text strong em { padding: 2px 7px; border-radius: 999px; background: #f4f4f6; color: var(--z-muted, #62666f); font-size: 11px; font-style: normal; font-weight: 700; }
+.create-sheet-text small { color: var(--z-muted, #62666f); font-size: 13px; }
+.create-sheet-go { flex: none; color: #b5b7c0; }
+@media (max-width: 700px) {
+  [data-slot="dialog-content"].create-sheet { inset: auto 0 0 0 !important; transform: none !important; --tw-translate-x: 0 !important; --tw-translate-y: 0 !important; width: 100% !important; max-width: none !important; max-height: 88dvh; overflow-y: auto; padding: 8px 10px calc(14px + env(safe-area-inset-bottom)); border-radius: 26px 26px 0 0; animation: create-sheet-up .22s cubic-bezier(.2, .8, .2, 1); }
+  [data-slot="dialog-content"].create-sheet[data-state="closed"] { animation: create-sheet-down .16s ease-in forwards; }
+  .create-sheet-handle { display: block; width: 40px; height: 5px; margin: 2px auto 6px; border-radius: 999px; background: #dcdde3; }
+}
+@keyframes create-sheet-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes create-sheet-down { to { transform: translateY(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  [data-slot="dialog-content"].create-sheet, [data-slot="dialog-content"].create-sheet[data-state="closed"] { animation: none; }
+}
