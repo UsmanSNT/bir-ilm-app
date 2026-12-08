@@ -7,6 +7,8 @@ import "@fontsource-variable/fraunces";
 import "@fontsource-variable/fraunces/wght-italic.css";
 import "@fontsource-variable/caveat";
 import "@fontsource-variable/manrope";
+import "@fontsource-variable/plus-jakarta-sans";
+import "@fontsource/instrument-serif";
 import "./globals.css";
 import "./discovery.css";
 import "./journey-shelf.css";
@@ -27,6 +29,7 @@ import "./ebook.css";
 import "./about.css";
 import "./install-app.css";
 import "./intro-splash.css";
+import "./zamonaviy.css";
 
 export const metadata: Metadata = {
   title: "Bir Ilm — kitobxonlik ilovasi",
@@ -65,7 +68,7 @@ export default function RootLayout({
 }>) {
   return (
     // `show-intro` sinfini <head> skripti React'dan oldin qo'shadi (ilova sifatida ochilganda ochilish animatsiyasi uchun).
-    <html lang="uz" suppressHydrationWarning>
+    <html lang="uz" data-ui="zamonaviy" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: INTRO_HEAD_SCRIPT }} />
       </head>

@@ -109,44 +109,202 @@
   color: #ffffff;
 }
 
-.lib-mine-tabs {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
+.lib-filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
 }
 
-.lib-mine-tabs button {
-  min-height: 36px;
-  border: 0;
+.lib-filters b {
+  min-width: 20px;
+  padding: 1px 6px;
   border-radius: 999px;
-  background: #f9f3e8;
-  color: #575565;
-  font: inherit;
-  font-size: 13px;
-  font-weight: 700;
+  background: color-mix(in srgb, currentColor 14%, transparent);
+  font-size: 11.5px;
+  font-weight: 800;
+  text-align: center;
 }
 
-.lib-mine-tabs button.is-on {
+.lib-filters button:focus-visible,
+.lib-tile:focus-visible {
+  outline: 2px solid var(--lojuvard);
+  outline-offset: 2px;
+}
+
+/* Javon ko'rsatkichlari: haftaning kitobi bo'yicha sahifalar, ketma-ket kunlar, tinglangan vaqt. */
+.lib-stats {
+  margin: 4px 0 14px;
+  padding: 16px;
+  border-radius: 22px;
   background: var(--lojuvard);
   color: #ffffff;
 }
 
-.lib-mine-tabs {
-  margin-top: 4px;
-  border-bottom: 1px solid #e2f2f1;
-  gap: 0;
+.lib-stats-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
 }
 
-.lib-mine-tabs button {
-  border-radius: 0;
-  background: transparent;
+.lib-stats-goal {
+  min-width: 0;
+}
+
+.lib-stats p.lib-stats-label {
+  overflow: hidden;
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.85;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-stats p.lib-stats-big {
+  margin-top: 2px;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 1.1;
+}
+
+.lib-stats-big small {
+  color: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  opacity: 0.78;
+}
+
+.lib-stats-streak {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.18);
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.lib-stats-streak svg {
+  color: #ffc53d;
+  fill: #ffc53d;
+}
+
+.lib-stats-bar {
+  display: block;
+  height: 6px;
+  margin-top: 12px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.lib-stats-bar i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #ffffff;
+}
+
+.lib-stats-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 12px 0 0;
+}
+
+.lib-stats-row div {
+  display: flex;
+  flex-direction: column-reverse;
+  min-width: 0;
+}
+
+.lib-stats-row dt {
+  color: inherit;
+  font-size: 11.5px;
+  opacity: 0.85;
+}
+
+.lib-stats-row dd {
+  margin: 0;
+  overflow: hidden;
+  font-size: 16px;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Kitoblar to'ri: uch ustun, muqova ostida nom va muallif. */
+.lib-section > span {
   color: var(--siyoh-3);
+  font-size: 13px;
+  font-weight: 700;
 }
 
-.lib-mine-tabs button.is-on {
-  background: transparent;
-  color: var(--lojuvard);
-  box-shadow: inset 0 -2px 0 var(--lojuvard);
+.lib-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.lib-tile {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lib-tile .lib-cover {
+  margin-bottom: 6px;
+  transition: transform 0.18s ease;
+}
+
+.lib-tile:hover .lib-cover {
+  transform: translateY(-3px);
+}
+
+.lib-tile strong,
+.lib-tile small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lib-tile strong {
+  color: var(--siyoh);
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.lib-tile small {
+  color: var(--siyoh-3);
+  font-size: 11.5px;
+}
+
+@media (min-width: 640px) {
+  .lib-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lib-tile .lib-cover {
+    transition: none;
+  }
 }
 
 .lib-section,
@@ -226,14 +384,6 @@
   color: #ffffff;
 }
 
-.lib-stood {
-  display: block;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
 .lib-bar {
   display: block;
   height: 4px;
@@ -300,12 +450,12 @@
   height: 100%;
 }
 
-/* Tokchadagi muqova kengligi ekranga qarab o'zgaradi: nom shriftini muqova eniga bog'laymiz (uzun so'z kesilmasin). */
-.lib-shelf .lib-cover {
+/* To'rdagi muqova kengligi ekranga qarab o'zgaradi: nom shriftini muqova eniga bog'laymiz (uzun so'z kesilmasin). */
+.lib-tile .lib-cover {
   container-type: inline-size;
 }
 
-.lib-shelf .lib-cover span {
+.lib-tile .lib-cover span {
   position: absolute;
   right: 7cqi;
   bottom: 7px;
@@ -367,7 +517,7 @@
   text-shadow: none;
 }
 
-.lib-shelf .cover-atomic-habits span {
+.lib-tile .cover-atomic-habits span {
   position: relative;
   right: auto;
   bottom: auto;

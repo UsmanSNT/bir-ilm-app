@@ -228,7 +228,6 @@ function quizIdFromLink(): string | null {
 }
 
 export default function MobileScreens({
-  name,
   session,
   now,
   reminderOn,
@@ -241,7 +240,6 @@ export default function MobileScreens({
   onOpenCommunity,
   onOpenPost,
 }: {
-  name: string;
   session: number;
   now: number;
   reminderOn: boolean;
@@ -488,10 +486,6 @@ export default function MobileScreens({
               </button>
             </div>
           </header>
-
-          <div className="m-greeting-row m-hero">
-            <div><h1 className="m-hello">Assalomu alaykum, <em>{name}</em></h1><p className="m-sub">Bugun ham bir sahifa oldinga.</p></div>
-          </div>
 
           <HomeStories items={stories} />
 

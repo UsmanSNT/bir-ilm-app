@@ -2,7 +2,7 @@
 
 import ListenLink, { audioLinkOf } from "./listen-link";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
-import { BookOpen, BookPlus, Bookmark, ChevronLeft, Headphones, Library, Moon, Pause, Pencil, Play, Plus, Search, SkipBack, SkipForward } from "lucide-react";
+import { BookOpen, BookPlus, Bookmark, ChevronLeft, Flame, Headphones, Moon, Pause, Pencil, Play, Plus, Search, SkipBack, SkipForward } from "lucide-react";
 import { toast } from "sonner";
 import { useCatalog } from "@/lib/api/books-client";
 import { useViewer } from "@/lib/api/roles-client";
@@ -27,7 +27,8 @@ import {
 } from "./library-store";
 
 type Screen = "catalog" | "player";
-type MineTab = "saved" | "finished";
+/** Javon bo'limlari: butun katalog, saqlangan, oxirigacha tinglangan va tinglash mumkin bo'lgan kitoblar. */
+type ShelfFilter = "all" | "saved" | "finished" | "audio";
 
 export function clock(seconds: number) {
   const safe = Math.max(0, Math.floor(seconds));
@@ -65,15 +66,23 @@ function loadPart(el: HTMLAudioElement, book: Book, index: number, offset: numbe
   el.currentTime = offset;
 }
 
-export default function MobileLibrary({ shelf, onToggleSave }: { shelf: string[]; onToggleSave: (id: string) => void }) {
+type MobileLibraryProps = {
+  shelf: string[];
+  /** Haftaning kitobi bo'yicha o'qilgan va jami sahifalar (foydalanuvchi profilidan). */
+  page: number;
+  total: number;
+  streak: number;
+  onToggleSave: (id: string) => void;
+};
+
+export default function MobileLibrary({ shelf, page, total, streak, onToggleSave }: MobileLibraryProps) {
   const catalog = useCatalog();
   const viewer = useViewer();
   const editor = canModerate(viewer?.role);
   const save = useLibrarySave();
   const [screen, setScreen] = useState<Screen>("catalog");
-  // «Kitoblarim» alohida sahifa emas: shu kutubxona sahifasida javon o'rniga shaxsiy ro'yxat ko'rsatiladi.
-  const [showMine, setShowMine] = useState(false);
-  const [mine, setMine] = useState<MineTab>("saved");
+  // Shaxsiy ro'yxatlar alohida sahifa emas: shu sahifada katalog o'rniga tanlangan bo'lim ko'rsatiladi.
+  const [filter, setFilter] = useState<ShelfFilter>("all");
   const [query, setQuery] = useState("");
   const [activeId, setActiveId] = useState<string | null>(null);
   const [live, setLive] = useState<Live | null>(null);
@@ -225,9 +234,9 @@ export default function MobileLibrary({ shelf, onToggleSave }: { shelf: string[]
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wanted, catalog.loading, catalog.items]);
 
-  /** «Kutubxona» sarlavhasi: qidiruv va «Kitoblarim» tozalanib, javon boshiga qaytiladi. */
+  /** «Javonim» sarlavhasi: qidiruv va bo'lim tozalanib, javon boshiga qaytiladi. */
   function showLibraryHome() {
-    setShowMine(false);
+    setFilter("all");
     setQuery("");
     setScreen("catalog");
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -314,11 +323,25 @@ export default function MobileLibrary({ shelf, onToggleSave }: { shelf: string[]
   const position = (book: Book) => (live?.id === book.id ? live.at : save.progress[book.id] ?? 0);
   const lengthOf = (book: Book) => (live?.id === book.id && live.duration ? live.duration : book.audioSeconds);
   const playingNow = (id: string) => Boolean(live?.playing && live.id === id);
+  const ratioOf = (book: Book) => {
+    const length = lengthOf(book);
+    return length ? Math.min(100, (position(book) / length) * 100) : 0;
+  };
 
   const text = query.trim().toLocaleLowerCase();
   const found = catalog.items.filter((b) => !text || `${b.title} ${b.author}`.toLocaleLowerCase().includes(text));
   const lastBook = byId(save.last);
-  const mineItems = found.filter((b) => (mine === "saved" ? shelf.includes(b.id) : save.finished.includes(b.id)));
+  const savedCount = catalog.items.filter((b) => shelf.includes(b.id)).length;
+  const finishedCount = catalog.items.filter((b) => save.finished.includes(b.id)).length;
+  const listed = found.filter((b) =>
+    filter === "saved" ? shelf.includes(b.id) : filter === "finished" ? save.finished.includes(b.id) : filter === "audio" ? Boolean(b.audioUrl || audioLinkOf(b)) : true,
+  );
+  const filters: { id: ShelfFilter; label: string; count?: number }[] = [
+    { id: "all", label: "Barchasi" },
+    { id: "saved", label: "Saqlangan", count: savedCount },
+    { id: "finished", label: "Tugatilgan", count: finishedCount },
+    { id: "audio", label: "Audio" },
+  ];
 
   return (
     <div className="mobile-library">
@@ -326,98 +349,103 @@ export default function MobileLibrary({ shelf, onToggleSave }: { shelf: string[]
         <div className="lib-screen">
           <header className="lib-head lib-head-catalog">
             <div className="lib-title-row">
-              <h1><button type="button" className="lib-home" onClick={showLibraryHome} title="Kutubxona boshiga">Kutubxona</button></h1>
+              <h1><button type="button" className="lib-home" onClick={showLibraryHome} title="Javon boshiga">Javonim</button></h1>
             </div>
-            <div className="lib-head-actions">
-              <button type="button" className={`lib-mine${showMine ? " is-on" : ""}`} aria-pressed={showMine} onClick={() => setShowMine((on) => !on)}>
-                <Library size={16} /> Kitoblarim
-              </button>
-              {editor && (
+            {editor && (
+              <div className="lib-head-actions">
                 <button type="button" className="lib-add" onClick={() => setEditing({ book: null })} aria-label="Kitob qo‘shish" title="Kitob qo‘shish">
                   <BookPlus size={19} />
                 </button>
-              )}
-            </div>
+              </div>
+            )}
           </header>
+          <ShelfStats
+            book={catalog.items.find((b) => b.active) ?? null}
+            page={page}
+            total={total}
+            streak={streak}
+            listened={Object.values(save.listenedBooks).reduce((sum, seconds) => sum + seconds, 0)}
+            finished={finishedCount}
+            saved={savedCount}
+          />
           <label className="lib-search">
             <Search size={18} />
-            <input value={query} placeholder="Kitob yoki muallif" onChange={(event) => setQuery(event.target.value)} />
+            <input value={query} placeholder="Kitob yoki muallif" aria-label="Kitob yoki muallif bo‘yicha qidirish" onChange={(event) => setQuery(event.target.value)} />
             {query && <button type="button" aria-label="Qidiruvni tozalash" onClick={() => setQuery("")}>×</button>}
           </label>
+          <div className="lib-filters" role="group" aria-label="Javon bo‘limlari">
+            {filters.map((item) => (
+              <button key={item.id} type="button" aria-pressed={filter === item.id} className={filter === item.id ? "is-on" : undefined} onClick={() => setFilter(item.id)}>
+                {item.label}
+                {item.count ? <b>{item.count}</b> : null}
+              </button>
+            ))}
+          </div>
 
-          {showMine ? (
-            <>
-              <div className="lib-mine-tabs" role="tablist" aria-label="Mening kitoblarim">
-                {([["saved", "Saqlangan"], ["finished", "Tugatilgan"]] as const).map(([id, label]) => (
-                  <button key={id} type="button" role="tab" aria-selected={mine === id} className={mine === id ? "is-on" : ""} onClick={() => setMine(id)}>{label}</button>
-                ))}
-              </div>
-              <div className="lib-list">
-                {mineItems.map((book) => {
-                  const length = lengthOf(book);
-                  const ratio = length ? Math.min(100, (position(book) / length) * 100) : 0;
-                  return (
-                    <article key={book.id} className="lib-row">
-                      <button type="button" className="lib-row-main" onClick={() => openBook(book.id)}>
-                        <Cover book={book} />
-                        <span>
-                          <strong>{book.title}</strong>
-                          <small>{book.author}</small>
-                          {book.audioUrl ? (
-                            <>
-                              <span className="lib-bar" aria-hidden="true"><i style={{ width: `${ratio}%` }} /></span>
-                              <em>{clock(position(book))} / {clock(length)}</em>
-                            </>
-                          ) : audioLinkOf(book) ? <em>{audioLinkOf(book)!.label} havolasi bor</em> : book.ebook ? <em>Elektron kitob</em> : <em>Audio hali yuklanmagan</em>}
-                        </span>
-                      </button>
-                      {book.audioUrl && (
-                        <button type="button" className="lib-round" aria-label={`${book.title}ni tinglash`} onClick={() => toggle(book.id)}>
-                          {playingNow(book.id) ? <Pause size={16} /> : <Headphones size={16} />}
-                        </button>
-                      )}
-                    </article>
-                  );
-                })}
-              </div>
-              {!catalog.loading && !mineItems.length && (
-                <p className="lib-empty">
-                  {text ? "Bu so‘rov bo‘yicha kitob topilmadi." : mine === "saved" ? "Saqlangan kitob yo‘q. Kitob sahifasidagi xatcho‘p bilan qo‘shing." : "Oxirigacha tinglangan kitoblar shu yerda ko‘rinadi."}
-                </p>
-              )}
-            </>
-          ) : (
-            <>
-              {!query && lastBook && lastBook.audioUrl && (
-                <section className="lib-continue">
-                  <div className="lib-section"><h2>Tinglashni davom ettirish</h2></div>
-                  <article>
-                    <Cover book={lastBook} size="sm" />
+          {filter === "all" && !query && lastBook && lastBook.audioUrl && (
+            <section className="lib-continue">
+              <div className="lib-section"><h2>Tinglashni davom ettirish</h2></div>
+              <article>
+                <Cover book={lastBook} size="sm" />
+                <span>
+                  <strong>{lastBook.title}</strong>
+                  <small>{lastBook.author}</small>
+                  <span className="lib-bar" aria-hidden="true"><i style={{ width: `${ratioOf(lastBook)}%` }} /></span>
+                  <em>{clock(position(lastBook))} / {clock(lengthOf(lastBook))}</em>
+                </span>
+                <button type="button" className="lib-round" aria-label={playingNow(lastBook.id) ? "Pauza" : "Davom ettirish"} onClick={() => toggle(lastBook.id)}>
+                  {playingNow(lastBook.id) ? <Pause size={18} /> : <Play size={18} />}
+                </button>
+              </article>
+            </section>
+          )}
+
+          {catalog.loading ? (
+            <p className="lib-empty">Kitoblar yuklanmoqda…</p>
+          ) : filter === "saved" || filter === "finished" ? (
+            <div className="lib-list">
+              {listed.map((book) => (
+                <article key={book.id} className="lib-row">
+                  <button type="button" className="lib-row-main" onClick={() => openBook(book.id)}>
+                    <Cover book={book} />
                     <span>
-                      <strong>{lastBook.title}</strong>
-                      <small>{lastBook.author}</small>
-                      <em>{clock(position(lastBook))} / {clock(lengthOf(lastBook))}</em>
+                      <strong>{book.title}</strong>
+                      <small>{book.author}</small>
+                      {book.audioUrl ? (
+                        <>
+                          <span className="lib-bar" aria-hidden="true"><i style={{ width: `${ratioOf(book)}%` }} /></span>
+                          <em>{clock(position(book))} / {clock(lengthOf(book))}</em>
+                        </>
+                      ) : audioLinkOf(book) ? <em>{audioLinkOf(book)!.label} havolasi bor</em> : book.ebook ? <em>Elektron kitob</em> : <em>Audio hali yuklanmagan</em>}
                     </span>
-                    <button type="button" className="lib-round" aria-label={playingNow(lastBook.id) ? "Pauza" : "Davom ettirish"} onClick={() => toggle(lastBook.id)}>
-                      {playingNow(lastBook.id) ? <Pause size={18} /> : <Play size={18} />}
+                  </button>
+                  {book.audioUrl && (
+                    <button type="button" className="lib-round" aria-label={`${book.title}ni tinglash`} onClick={() => toggle(book.id)}>
+                      {playingNow(book.id) ? <Pause size={16} /> : <Headphones size={16} />}
                     </button>
-                  </article>
-                </section>
-              )}
-
-              {catalog.loading ? (
-                <p className="lib-empty">Kitoblar yuklanmoqda…</p>
-              ) : (
-                <BookShelf items={found} onOpen={(id) => openBook(id)} />
-              )}
-              {!catalog.loading && !catalog.items.length && (
-                <div className="lib-empty">
-                  <p>Hozircha kutubxonada kitob yo‘q.</p>
-                  {editor && <button type="button" className="button" onClick={() => setEditing({ book: null })}><Plus size={16} /> Birinchi kitobni qo‘shish</button>}
-                </div>
-              )}
-              {!catalog.loading && catalog.items.length > 0 && !found.length && <p className="lib-empty">Bu so‘rov bo‘yicha kitob topilmadi.</p>}
-            </>
+                  )}
+                </article>
+              ))}
+            </div>
+          ) : (
+            <BookGrid title={filter === "audio" ? "Tinglash mumkin" : "Kutubxona"} items={listed} onOpen={(id) => openBook(id)} />
+          )}
+          {!catalog.loading && !catalog.items.length && (
+            <div className="lib-empty">
+              <p>Hozircha kutubxonada kitob yo‘q.</p>
+              {editor && <button type="button" className="button" onClick={() => setEditing({ book: null })}><Plus size={16} /> Birinchi kitobni qo‘shish</button>}
+            </div>
+          )}
+          {!catalog.loading && catalog.items.length > 0 && !listed.length && (
+            <p className="lib-empty">
+              {text
+                ? "Bu so‘rov bo‘yicha kitob topilmadi."
+                : filter === "saved"
+                  ? "Saqlangan kitob yo‘q. Kitob sahifasidagi xatcho‘p bilan qo‘shing."
+                  : filter === "finished"
+                    ? "Oxirigacha tinglangan kitoblar shu yerda ko‘rinadi."
+                    : "Hozircha tinglash mumkin bo‘lgan kitob yo‘q."}
+            </p>
           )}
         </div>
       )}
@@ -521,106 +549,59 @@ export default function MobileLibrary({ shelf, onToggleSave }: { shelf: string[]
   );
 }
 
-function chunkRows<T>(items: T[], size: number) {
-  const rows: T[][] = [];
-  for (let index = 0; index < items.length; index += size) rows.push(items.slice(index, index + size));
-  return rows;
-}
-
-/** Tokcha shakli (viewBox 0 0 100 170): pastdan ko'tarilgan devorlar va o'tkir ravoq. */
-const NICHE_ARCH = "M0 170V40C0 22 30 14 50 3C70 14 100 22 100 40V170";
-/** Ravoq ichki hoshiyasi — chiroq nuri shu chiziq bo'ylab. */
-const NICHE_EDGE = "M3.2 170V41C3.2 24.5 31 16.8 50 7C69 16.8 96.8 24.5 96.8 41V170";
-
-/** Barcha tokchalar uchun umumiy SVG ta'riflari (koshin devor, soya, chiroq nuri, yorug'lik filtri). */
-function ShelfDefs({ id }: { id: string }) {
-  return (
-    <svg className="lib-shelf-defs" width="0" height="0" aria-hidden="true" focusable="false">
-      <defs>
-        <clipPath id={`${id}-arch`} clipPathUnits="userSpaceOnUse">
-          <path d={`${NICHE_ARCH}Z`} />
-        </clipPath>
-        {/* Koshin plitkasining rozetkasi har bir tokchaning o'rtasida, kitob tepasida turadi. */}
-        <pattern id={`${id}-wall`} patternUnits="userSpaceOnUse" width="100" height="100.7" x="0" y="2">
-          <image href="/assets/girih-koshin.webp" width="100" height="100.7" preserveAspectRatio="none" />
-        </pattern>
-        <linearGradient id={`${id}-shade`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#0b1231" stopOpacity=".5" />
-          <stop offset=".4" stopColor="#1e2f6e" stopOpacity=".6" />
-          <stop offset="1" stopColor="#0b1231" stopOpacity=".88" />
-        </linearGradient>
-        <radialGradient id={`${id}-depth`} cx=".5" cy=".42" r=".72">
-          <stop offset=".55" stopColor="#0b1231" stopOpacity="0" />
-          <stop offset="1" stopColor="#0b1231" stopOpacity=".6" />
-        </radialGradient>
-        <radialGradient id={`${id}-lamp`} cx=".5" cy=".05" fx=".5" fy=".05" r=".6">
-          <stop offset="0" stopColor="#ffe6a6" stopOpacity=".8" />
-          <stop offset=".32" stopColor="#f6c453" stopOpacity=".3" />
-          <stop offset="1" stopColor="#f6c453" stopOpacity="0" />
-        </radialGradient>
-        <filter id={`${id}-glow`} x="-40%" y="-20%" width="180%" height="140%">
-          <feGaussianBlur stdDeviation="2.2" result="blur" />
-          <feMerge>
-            <feMergeNode in="blur" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-      </defs>
-    </svg>
-  );
-}
-
-/** Bitta tokcha: koshin devor, tepadagi chiroq, ravoq bo'ylab nur va tilla qadama. */
-function NicheArt({ id }: { id: string }) {
-  return (
-    <svg className="lib-niche-art" viewBox="0 0 100 170" preserveAspectRatio="none" aria-hidden="true" focusable="false">
-      <g clipPath={`url(#${id}-arch)`}>
-        <rect width="100" height="170" fill="#131f4c" />
-        <rect width="100" height="170" fill={`url(#${id}-wall)`} />
-        <rect width="100" height="170" fill={`url(#${id}-shade)`} />
-        <rect width="100" height="170" fill={`url(#${id}-depth)`} />
-        <rect className="lib-niche-lamp" width="100" height="170" fill={`url(#${id}-lamp)`} />
-      </g>
-      <path d={NICHE_ARCH} fill="none" stroke="#c08a2e" strokeWidth="1.6" vectorEffect="non-scaling-stroke" />
-      <path className="lib-niche-light" d={NICHE_EDGE} fill="none" stroke="#ffc864" strokeWidth="2.6" vectorEffect="non-scaling-stroke" filter={`url(#${id}-glow)`} />
-      <path d={NICHE_EDGE} fill="none" stroke="#fff1c8" strokeWidth=".9" vectorEffect="non-scaling-stroke" />
-      <circle cx="50" cy="13" r="2.2" fill="#fff3c4" filter={`url(#${id}-glow)`} />
-    </svg>
-  );
+/** Tinglangan vaqtni ixcham ko'rsatadi: «45 daq», «3,2 soat». */
+function compactListened(seconds: number) {
+  if (seconds >= 3600) return `${(seconds / 3600).toFixed(1).replace(".", ",")} soat`;
+  return `${Math.floor(seconds / 60)} daq`;
 }
 
 /**
- * Javon: o'ymakor yog'och tokcha, har kitob o'z ravoqli tokchasida (koshin devor, tepada chiroq).
- * Javonda faqat muqovalar turadi; kitob nomi, muallif va tinglash — kitob bosilganda ochiladigan sahifada.
+ * Javon tepasidagi ko'rsatkichlar: haftaning kitobi bo'yicha o'qilgan sahifalar, ketma-ket kunlar,
+ * tinglangan vaqt, tugatilgan va saqlangan kitoblar. Faqat mavjud ma'lumotlar ko'rsatiladi.
  */
-function BookShelf({ items, onOpen }: { items: Book[]; onOpen: (id: string) => void }) {
-  const id = `shelf${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
+function ShelfStats({ book, page, total, streak, listened, finished, saved }: { book: Book | null; page: number; total: number; streak: number; listened: number; finished: number; saved: number }) {
+  const read = Math.max(0, Math.min(page, total));
+  return (
+    <section className="lib-stats" aria-label="Mutolaa ko‘rsatkichlari">
+      <div className="lib-stats-top">
+        <div className="lib-stats-goal">
+          <p className="lib-stats-label">{total > 0 ? (book ? `Haftaning kitobi · ${book.title}` : "Haftaning kitobi") : "Mening javonim"}</p>
+          {total > 0 && <p className="lib-stats-big">{read} <small>/ {total} bet</small></p>}
+        </div>
+        <span className="lib-stats-streak"><Flame size={14} aria-hidden="true" /> {streak} kun</span>
+      </div>
+      {total > 0 && (
+        <span className="lib-stats-bar" role="progressbar" aria-label="Haftaning kitobi bo‘yicha o‘qilgani" aria-valuemin={0} aria-valuemax={total} aria-valuenow={read}>
+          <i style={{ width: `${(read / total) * 100}%` }} />
+        </span>
+      )}
+      <dl className="lib-stats-row">
+        <div><dt>tinglangan</dt><dd>{compactListened(listened)}</dd></div>
+        <div><dt>tugatilgan</dt><dd>{finished}</dd></div>
+        <div><dt>saqlangan</dt><dd>{saved}</dd></div>
+      </dl>
+    </section>
+  );
+}
+
+/** Kitoblar to'ri: muqova, nomi va muallifi; bosilganda kitob sahifasi ochiladi. */
+function BookGrid({ title, items, onOpen }: { title: string; items: Book[]; onOpen: (id: string) => void }) {
   if (!items.length) return null;
   return (
-    <div className="lib-shelves">
-      <ShelfDefs id={id} />
-      {chunkRows(items, 3).map((row) => (
-        <section className="lib-shelf" key={row.map((book) => book.id).join("-")}>
-          <div className="lib-cornice" aria-hidden="true" />
-          <div className="lib-shelf-books">
-            {[0, 1, 2].map((slot) => {
-              const book = row[slot];
-              return (
-                <div className="lib-niche" key={book?.id ?? `empty-${slot}`}>
-                  <NicheArt id={id} />
-                  {book && (
-                    <button type="button" className="lib-stood" aria-label={`${book.title}, ${book.author} — batafsil`} onClick={() => onOpen(book.id)}>
-                      <Cover book={book} />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-          <div className="lib-plank" aria-hidden="true" />
-        </section>
-      ))}
-    </div>
+    <section className="lib-grid-wrap">
+      <div className="lib-section"><h2>{title}</h2><span>{items.length} kitob</span></div>
+      <ul className="lib-grid">
+        {items.map((book) => (
+          <li key={book.id}>
+            <button type="button" className="lib-tile" onClick={() => onOpen(book.id)}>
+              <Cover book={book} />
+              <strong>{book.title}</strong>
+              <small>{book.author}</small>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

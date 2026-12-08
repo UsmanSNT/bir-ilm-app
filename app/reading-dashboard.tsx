@@ -1,9 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { BookOpen, UserPlus, UserCheck, Flame, Clock, Users, RefreshCw, X, NotebookPen, Pencil, Save, ShieldCheck, Newspaper, ImagePlus, Search } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { BookOpen, UserPlus, UserCheck, Flame, Clock, Users, RefreshCw, X, NotebookPen, Pencil, Save, ShieldCheck, Newspaper, ImagePlus, Search, Plus } from "lucide-react";
 import { canModerate } from "@/shared/contract/roles";
-import { InkQuill } from "./brand-icons";
 import FeedFilter, { type FeedOption } from "./feed-filter";
 import { toast } from "sonner";
 import { useViewer } from "@/lib/api/roles-client";
@@ -15,6 +14,8 @@ import { PostCard, PostReader, type PostActions } from "./community/post-card";
 import { LoginRequiredError, apiCall } from "./community/upload";
 import { useInfiniteScroll, useViewTracker } from "./community/feed-hooks";
 import { ReaderSearch } from "./community/reader-search";
+import { ReaderSuggestions } from "./community/reader-suggestions";
+import { absoluteUrl } from "@/lib/api/config";
 
 const empty: SocialData = { userId: "", role: "user", signedIn: false, reportedPosts: 0, posts: [], readers: [], following: [], followers: 0, focusMinutes: 0, sessions: 0, profile: null, authorProfile: null };
 
@@ -231,9 +232,9 @@ export default function ReadingDashboard({ name, pages, shelfCount, streak, mode
   };
 
   const feedOptions: FeedOption[] = [
-    { value: "all", label: "Barchasi" },
-    { value: "following", label: "Obunalarim", icon: <Users size={16} aria-hidden="true" /> },
-    mode === "profile" ? { value: "mine", label: "Postlarim", icon: <NotebookPen size={16} aria-hidden="true" /> } : { value: "announcements", label: "E'lonlar", icon: <Newspaper size={16} aria-hidden="true" /> },
+    { value: "all", label: mode === "feed" ? "Siz uchun" : "Barchasi" },
+    { value: "following", label: mode === "feed" ? "Obunalar" : "Obunalarim", icon: mode === "feed" ? undefined : <Users size={16} aria-hidden="true" /> },
+    mode === "profile" ? { value: "mine", label: "Postlarim", icon: <NotebookPen size={16} aria-hidden="true" /> } : { value: "announcements", label: "E'lonlar" },
     ...(moderator && mode === "feed" ? [{ value: "reported", label: "Shikoyatlar", icon: <ShieldCheck size={16} aria-hidden="true" />, badge: data.reportedPosts }] : []),
   ];
 
@@ -248,6 +249,10 @@ export default function ReadingDashboard({ name, pages, shelfCount, streak, mode
   const followButton = (id: string) => <button className="follow-button" disabled={busy || !data.userId} aria-pressed={data.following.includes(id)} onClick={() => void action({ type: "follow", target: id, follow: !data.following.includes(id) })}>
     {data.following.includes(id) ? <UserCheck size={17} /> : <UserPlus size={17} />}{data.following.includes(id) ? "Obunadasiz" : "Obuna"}
   </button>;
+
+  // «Kitobxonlar bilan tanishing»: faqat umumiy lentada (filtrsiz), o'zidan tashqari faol kitobxonlar.
+  const suggestions = useMemo(() => (mode === "feed" && scope === "all" && !author ? data.readers.filter(r => r.id !== data.userId).slice(0, 10) : []), [mode, scope, author, data.readers, data.userId]);
+  const me = viewer?.avatarUrl ?? null;
 
   const authorName = useMemo(() => data.authorProfile?.name || data.readers.find(r => r.id === author)?.name || "Kitobxon", [data.authorProfile, data.readers, author]);
 
@@ -266,10 +271,15 @@ export default function ReadingDashboard({ name, pages, shelfCount, streak, mode
     </div>}
     <div className="social-layout">
       <div className="social-main" ref={feedRef}>
+        {mode === "feed" && <div className="z-feed-head">
+          <h2>Gurung</h2>
+          <button type="button" className="z-feed-icon" aria-label="Kitobxonlarni izlash" title="Izlash" onClick={() => setSearchOpen(true)}><Search size={19} aria-hidden="true"/></button>
+          <button type="button" className="z-feed-post" disabled={!data.userId} onClick={startWriting}><Plus size={17} strokeWidth={2.6} aria-hidden="true"/>Post</button>
+        </div>}
         <div className={`section-row${mode === "feed" ? " feed-head" : ""}`}>{mode === "profile" && <h2>{scope === "mine" ? "Mening postlarim" : scope === "following" ? "Obunalarim postlari" : "Barcha postlar"}</h2>}<div className="section-tools"><FeedFilter value={scope} onChange={v => { setScope(v); setAuthor(""); }} options={feedOptions} /><button className="icon-btn" aria-label="Lentani yangilash" title="Yangilash" disabled={loading || busy} onClick={() => { window.scrollTo({ top: 0 }); void refresh(); }}><RefreshCw size={19}/></button></div></div>
-        {mode === "feed" && <button type="button" className="feed-search-launch" onClick={() => setSearchOpen(true)}><Search size={18} aria-hidden="true"/><span>Kitobxonlarni izlash…</span></button>}
         <button type="button" className="compose-launch" disabled={!data.userId} onClick={startWriting}>
-          <span className="reader-avatar compose-ink" aria-hidden="true"><InkQuill size={24}/></span>
+          {/* eslint-disable-next-line @next/next/no-img-element -- foydalanuvchi avatari, tashqi manzil bo'lishi mumkin */}
+          <span className="reader-avatar compose-me" aria-hidden="true">{me ? <img src={absoluteUrl(me)} alt="" referrerPolicy="no-referrer" /> : name.slice(0, 1).toUpperCase()}</span>
           <span className="compose-launch-text">{data.signedIn ? "O'qiganingizni yozib qoldiring…" : "Post yozish uchun tizimga kiring"}</span>
           <span className="compose-launch-icons" aria-hidden="true"><ImagePlus size={19}/><Newspaper size={19}/><NotebookPen size={19}/></span>
         </button>
@@ -278,7 +288,7 @@ export default function ReadingDashboard({ name, pages, shelfCount, streak, mode
         {author && <div className="author-filter"><span>{authorName} postlari</span><button className="icon-btn" title="Filtrni tozalash" aria-label="Filtrni tozalash" onClick={() => setAuthor("")}><X size={17}/></button></div>}
         {author && data.authorProfile && <section className="public-profile"><h3>{data.authorProfile.name}</h3><p>{data.authorProfile.bio || "Hali o'zi haqida ma'lumot kiritmagan."}</p><span>{data.authorProfile.posts} post · {data.authorProfile.followers} kuzatuvchi</span>{author !== data.userId && followButton(author)}</section>}
         {error && <div className="feed-error" role="alert">{error}<button className="text-btn" disabled={loading} onClick={() => void refresh()}>Qayta urinish</button></div>}
-        {loading && !data.posts.length ? <p className="feed-empty" role="status">Lenta yuklanmoqda...</p> : data.posts.length ? data.posts.map(post => <PostCard key={post.id} post={post} actions={actions} />) : !error && <div className="feed-empty"><BookOpen size={28}/><h3>{scope === "reported" ? "Ko'rib chiqiladigan shikoyat yo'q" : scope === "announcements" ? "Hozircha e'lonlar yo'q" : mode === "feed" ? "Hozircha postlar yo'q" : scope === "following" ? "Fikirdoshlaringizni toping" : "Hozircha postlar yo'q"}</h3><p>{mode === "feed" ? "Kitobxonlarning yangi postlari shu yerda ko'rinadi." : scope === "following" ? "Obuna bo'lgan kitobxonlaringizning postlari shu yerda ko'rinadi." : "O'qigan kitobingizdan sizga eng ta'sir qilgan fikrni ulashing."}</p></div>}
+        {loading && !data.posts.length ? <p className="feed-empty" role="status">Lenta yuklanmoqda...</p> : data.posts.length ? data.posts.map((post, index) => <PostEntry key={post.id} post={post} actions={actions} after={index === 0 && suggestions.length > 1 ? <ReaderSuggestions readers={suggestions} following={data.following} busy={busy} canFollow={Boolean(data.userId)} onFollow={(target, follow) => void action({ type: "follow", target, follow })} onOpen={id => { setAuthor(id); setScope("all"); window.scrollTo({ top: 0 }); }} /> : null} />) : !error && <div className="feed-empty"><BookOpen size={28}/><h3>{scope === "reported" ? "Ko'rib chiqiladigan shikoyat yo'q" : scope === "announcements" ? "Hozircha e'lonlar yo'q" : mode === "feed" ? "Hozircha postlar yo'q" : scope === "following" ? "Fikirdoshlaringizni toping" : "Hozircha postlar yo'q"}</h3><p>{mode === "feed" ? "Kitobxonlarning yangi postlari shu yerda ko'rinadi." : scope === "following" ? "Obuna bo'lgan kitobxonlaringizning postlari shu yerda ko'rinadi." : "O'qigan kitobingizdan sizga eng ta'sir qilgan fikrni ulashing."}</p></div>}
         {/* Belgi ko'ringanda keyingi sahifa o'zi yuklanadi; tugma — klaviatura va eski brauzerlar uchun. */}
         <div ref={sentinelRef} className="feed-sentinel" aria-hidden="true" />
         {more && loading && data.posts.length > 0 && <p className="feed-empty" role="status">Yuklanmoqda…</p>}
@@ -295,4 +305,9 @@ export default function ReadingDashboard({ name, pages, shelfCount, streak, mode
     {viewer && <LoginDialog viewer={viewer} open={loginOpen} onOpenChange={setLoginOpen} />}
     {mode === "feed" && <ReaderSearch open={searchOpen} onOpenChange={setSearchOpen} renderFollow={followButton} onOpenAuthor={id => { setAuthor(id); setScope("all"); window.scrollTo({ top: 0 }); }} />}
   </div>;
+}
+
+/** Post va (ixtiyoriy) undan keyingi blok: lenta ichiga «tanishing» qatorini qo'yish uchun. */
+function PostEntry({ post, actions, after }: { post: ReadingPost; actions: PostActions; after: ReactNode }) {
+  return <><PostCard post={post} actions={actions} />{after}</>;
 }

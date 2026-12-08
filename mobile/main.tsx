@@ -18,6 +18,8 @@ import "@fontsource-variable/fraunces";
 import "@fontsource-variable/fraunces/wght-italic.css";
 import "@fontsource-variable/caveat";
 import "@fontsource-variable/manrope";
+import "@fontsource-variable/plus-jakarta-sans";
+import "@fontsource/instrument-serif";
 import "./entry.css";
 
 import Page from "@/app/page";

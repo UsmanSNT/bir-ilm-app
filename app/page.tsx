@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Image from "next/image";
 import {
+  Bell,
   BookOpen,
   ChevronRight,
   Crown,
@@ -34,7 +35,6 @@ import BookDiscovery from "./book-discovery";
 import FocusTimer, { PomodoroButton } from "./focus-timer";
 import MobileScreens, { markAnnouncementsRead, useAnnouncements, useUnreadAnnouncements } from "./mobile-screens";
 import NotificationCenter from "./notification-center";
-import ScrollIcon from "./scroll-icon";
 import MobileLibrary from "./mobile-library";
 import EbookReader from "./ebook-reader";
 import EbookSourceNote from "./ebook-source";
@@ -252,6 +252,10 @@ export default function App() {
   };
   // Book Store — alohida rejim; Bir Ilm qobig'i yashiriladi, lekin o'chirilmaydi (jonli suhbat uzilmasin).
   const [store, setStore] = useState(false);
+  // Zamonaviy dizayn faqat asosiy ilovaga tegishli: Book Store (va uning oynalari) eski ko'rinishida qoladi.
+  useEffect(() => {
+    document.documentElement.dataset.ui = store ? "naqsh" : "zamonaviy";
+  }, [store]);
   const [selected, setSelected] = useState<Book | null>(null);
   const [reading, setReading] = useState<Book | null>(null);
   const [backendMode, setBackendMode] = useState<BackendMode>("local");
@@ -614,7 +618,7 @@ export default function App() {
                 <b>{streak}</b><small>kun</small>
               </button>
               <PomodoroButton className="icon-btn" />
-              <button className="icon-btn" aria-label="Bildirishnomalar" onClick={() => setModal("notifications")}><ScrollIcon size={22} />{badge}</button>
+              <button className="icon-btn" aria-label="Bildirishnomalar" onClick={() => setModal("notifications")}><Bell size={21} strokeWidth={1.9} />{badge}</button>
               <button className="topbar-avatar" aria-label="Profil" onClick={() => go("profile")}>{viewer?.avatarUrl ? <img src={absoluteUrl(viewer.avatarUrl)} alt="" referrerPolicy="no-referrer" /> : <span>{shownName.slice(0, 1).toUpperCase()}</span>}</button>
             </div>
           </header>
@@ -632,7 +636,7 @@ export default function App() {
                 </div>
                 <div className="heading-actions">
                   <PomodoroButton className="icon-btn" />
-                  <button className="icon-btn" aria-label="Bildirishnomalar" onClick={() => setModal("notifications")}><ScrollIcon size={22} />{badge}</button>
+                  <button className="icon-btn" aria-label="Bildirishnomalar" onClick={() => setModal("notifications")}><Bell size={21} strokeWidth={1.9} />{badge}</button>
                 </div>
               </div>
 
@@ -642,7 +646,6 @@ export default function App() {
                   <ReadingDashboard mode="feed" name={shownName} pages={data.page} shelfCount={data.shelf.length} streak={streak} />
                 </div>
                 <MobileScreens
-                  name={shownName}
                   session={session}
                   now={now}
                   reminderOn={data.talk}
@@ -687,6 +690,9 @@ export default function App() {
                 </div>
                 <MobileLibrary
                   shelf={data.shelf}
+                  page={data.page}
+                  total={data.total}
+                  streak={streak}
                   onToggleSave={(id) => {
                     const saved = data.shelf.includes(id);
                     update({ shelf: saved ? data.shelf.filter((item) => item !== id) : [...data.shelf, id] });

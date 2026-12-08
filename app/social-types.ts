@@ -1,7 +1,7 @@
 import type { UserRole } from "@/shared/contract/roles";
 import type { CardDesign, Doc, MediaItem, PostFormat, ReactionCount } from "@/shared/contract/community";
 
-export type Reader = { id: string; name: string; bio: string; posts: number; followers: number };
+export type Reader = { id: string; name: string; bio: string; posts: number; followers: number; avatarUrl?: string | null };
 export type PostReply = {
   id: string; postId: string; userId: string; name: string; body: string; createdAt: string;
   /** Qaysi izohga javob; null — postning o'ziga izoh. */
