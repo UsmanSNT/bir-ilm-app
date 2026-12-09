@@ -29,6 +29,7 @@ import "./ebook.css";
 import "./about.css";
 import "./about-settings.css";
 import "./book-editor.css";
+import "./quiz-leaderboard.css";
 import "./install-app.css";
 import "./intro-splash.css";
 import "./zamonaviy.css";
