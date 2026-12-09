@@ -150,9 +150,11 @@ textarea.be-input { display: block; padding: 10px 12px; line-height: 1.45; resiz
 @keyframes be-up { from { transform: translateY(24px); opacity: 0; } }
 @keyframes be-down { to { transform: translateY(24px); opacity: 0; } }
 @media (max-width: 640px) {
+  /* Markazlash Tailwind'ning `translate` xususiyatida (-50% -50%), shu bilan bekor qilinadi. Shu blokka `transform` qo'shilmasin:
+     production minifikatori (Lightning CSS) ikkalasi birga kelsa `translate`ni tashlab yuboradi va oyna chap-yuqoriga suriladi. */
   .book-editor[data-slot="dialog-content"] {
     inset: 0; width: 100%; height: 100dvh; max-height: none; border-radius: 0; box-shadow: none;
-    translate: none; transform: none;
+    translate: none;
   }
   .book-editor[data-state="open"] { animation: be-up .24s cubic-bezier(.2, .8, .2, 1); }
   .book-editor[data-state="closed"] { animation: be-down .16s ease-in forwards; }
