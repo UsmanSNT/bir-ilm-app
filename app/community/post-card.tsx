@@ -5,7 +5,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import {
-  BookOpen, Clock, Copy, CornerDownRight, Flag, Megaphone, MessageCircle, MoreHorizontal, Pencil, Reply, Send, Share2, SmilePlus, Trash2, X,
+  BookOpen, Clock, Copy, CornerDownRight, Flag, Megaphone, MessageCircle, MoreHorizontal, Pencil, Send, Share2, SmilePlus, Trash2, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -174,26 +174,37 @@ function Replies({ post, actions, highlightId = null }: { post: ReadingPost; act
   };
   return (
     <div className="post-replies">
-      {post.replies.map((reply) => (
-        <div className={`post-reply${reply.id === highlightId ? " is-highlighted" : ""}`} key={reply.id} data-reply-id={reply.id}>
-          <span className="reader-avatar small" aria-hidden="true">{reply.name.slice(0, 1).toUpperCase()}</span>
-          <div>
-            <strong>{reply.name}</strong> <time dateTime={reply.createdAt}>{formatDate(reply.createdAt)}</time>
-            {reply.parentName && (
-              <span className="reply-to"><CornerDownRight size={12} aria-hidden="true" />Javob: <b>{reply.parentName}</b></span>
-            )}
-            <p>{reply.body}</p>
-            {actions.signedIn && reply.userId !== actions.viewerId && (
-              <button type="button" className="reply-answer" onClick={() => answer(reply.id, reply.name)} aria-label={`${reply.name} izohiga javob berish`}>
-                <Reply size={13} aria-hidden="true" />Javob berish
-              </button>
-            )}
+      {post.replies.map((reply) => {
+        const canAnswer = actions.signedIn && reply.userId !== actions.viewerId;
+        const canDelete = reply.userId === actions.viewerId || actions.moderator;
+        return (
+          <div className={`post-reply${reply.id === highlightId ? " is-highlighted" : ""}`} key={reply.id} data-reply-id={reply.id}>
+            <span className="reader-avatar small" aria-hidden="true">
+              {reply.avatarUrl ? <img src={absoluteUrl(reply.avatarUrl)} alt="" referrerPolicy="no-referrer" /> : reply.name.slice(0, 1).toUpperCase()}
+            </span>
+            <div className="post-reply-main">
+              <p className="post-reply-head">
+                <strong>{reply.name}</strong>
+                <time dateTime={reply.createdAt}>{formatDate(reply.createdAt)}</time>
+              </p>
+              {reply.parentName && (
+                <span className="reply-to"><CornerDownRight size={12} aria-hidden="true" />Javob: <b>{reply.parentName}</b></span>
+              )}
+              <p className="post-reply-text">{reply.body}</p>
+              {(canAnswer || canDelete) && (
+                <div className="post-reply-actions">
+                  {canAnswer && (
+                    <button type="button" className="reply-act" onClick={() => answer(reply.id, reply.name)} aria-label={`${reply.name} izohiga javob berish`}>Javob berish</button>
+                  )}
+                  {canDelete && (
+                    <button type="button" className="reply-act is-danger" disabled={actions.busy} onClick={() => actions.deleteReply(reply.id)} aria-label={`${reply.name} izohini o‘chirish`}>O‘chirish</button>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
-          {(reply.userId === actions.viewerId || actions.moderator) && (
-            <button type="button" className="icon-btn reply-delete" title="Izohni o'chirish" aria-label="Izohni o'chirish" disabled={actions.busy} onClick={() => actions.deleteReply(reply.id)}><Trash2 size={14} /></button>
-          )}
-        </div>
-      ))}
+        );
+      })}
       {actions.signedIn ? (
         <>
           {replyTo && (
@@ -212,7 +223,7 @@ function Replies({ post, actions, highlightId = null }: { post: ReadingPost; act
                   void submit(e);
                 }
               }} />
-            <button className="icon-btn" title="Yuborish" aria-label="Izoh yuborish" disabled={actions.busy || !draft.trim()}><Send size={19} /></button>
+            <button className="reply-send" title="Yuborish" aria-label="Izoh yuborish" disabled={actions.busy || !draft.trim()}><Send size={17} /></button>
           </form>
         </>
       ) : (

@@ -145,7 +145,7 @@ export async function GET(request: Request) {
     const posts = await decorate(rows, id, Boolean(single));
     const replies: PostReply[] = [];
     if (posts.length) {
-      const result = await db.prepare(`SELECT r.id, r.post_id AS postId, r.user_id AS userId, u.name, r.body, r.created_at AS createdAt, r.parent_id AS parentId, pu.name AS parentName FROM post_replies r JOIN users u ON u.id=r.user_id LEFT JOIN post_replies pr ON pr.id=r.parent_id LEFT JOIN users pu ON pu.id=pr.user_id WHERE r.post_id IN (${posts.map(() => "?").join(",")}) ORDER BY r.rowid ASC`).bind(...posts.map(p => p.id)).all<PostReply>();
+      const result = await db.prepare(`SELECT r.id, r.post_id AS postId, r.user_id AS userId, u.name, u.avatar_url AS avatarUrl, r.body, r.created_at AS createdAt, r.parent_id AS parentId, pu.name AS parentName FROM post_replies r JOIN users u ON u.id=r.user_id LEFT JOIN post_replies pr ON pr.id=r.parent_id LEFT JOIN users pu ON pu.id=pr.user_id WHERE r.post_id IN (${posts.map(() => "?").join(",")}) ORDER BY r.rowid ASC`).bind(...posts.map(p => p.id)).all<PostReply>();
       replies.push(...result.results);
     }
     const profileQuery = "SELECT u.id, u.name, u.bio, u.avatar_url AS avatarUrl, (SELECT count(*) FROM reading_posts p WHERE p.user_id=u.id) AS posts, (SELECT count(*) FROM reader_follows f WHERE f.followed_id=u.id) AS followers FROM users u";

@@ -656,8 +656,6 @@ body .app-shell[hidden] { display: none; }
 /* ───────── Izohga javob ───────── */
 .reply-to { display: inline-flex; align-items: center; gap: 3px; margin-left: 6px; color: var(--siyoh-3); font-size: 12px; }
 .reply-to b { color: var(--lojuvard); font-weight: 700; }
-.reply-answer { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; padding: 2px 0; border: 0; background: none; color: var(--firuza); font: 700 12px var(--f-ui); cursor: pointer; }
-.reply-answer:hover { text-decoration: underline; }
 .reply-target { display: flex; align-items: center; gap: 6px; margin-top: 10px; padding: 6px 8px 6px 12px; border-radius: 12px; background: var(--firuza-och); color: var(--firuza); font-size: 13px; }
 .reply-target span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reply-target b { color: var(--lojuvard); }

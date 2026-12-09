@@ -200,14 +200,15 @@ html[data-ui="zamonaviy"] {
 [data-ui="zamonaviy"] .dock-star:hover .dock-star-inner :is(svg, img) { transform: none; }
 [data-ui="zamonaviy"] .dock-star .dock-label { color: #fff; }
 @media (max-width: 980px) {
-  /* Ixcham: 56px (iOS tab bar 49pt + havo), belgi 19px, yozuv 10px; Book Store (naqsh) o'z 62px'ida qoladi. */
-  [data-ui="zamonaviy"] .dock { height: 56px; border-radius: 20px; }
-  [data-ui="zamonaviy"] .dock-icon { width: 40px; height: 27px; }
+  /* Ixcham: 52px (iOS tab bar 49pt + havo), belgi 19px, yozuv 10px; Book Store (naqsh) o'z 62px'ida qoladi. */
+  [data-ui="zamonaviy"] .dock { height: 52px; border-radius: 18px; }
+  [data-ui="zamonaviy"] .dock-icon { width: 38px; height: 25px; }
   [data-ui="zamonaviy"] .dock-icon svg { width: 19px; height: 19px; }
-  [data-ui="zamonaviy"] .dock-star { margin-top: -24px; }
-  [data-ui="zamonaviy"] .dock-star-shape { width: 52px; height: 52px; border-radius: 18px; }
-  [data-ui="zamonaviy"] .dock-star-inner { width: 44px; height: 44px; border-radius: 14px; }
-  [data-ui="zamonaviy"] .dock-star-inner svg { width: 20px; height: 20px; }
+  [data-ui="zamonaviy"] .dock-star { margin-top: -20px; }
+  [data-ui="zamonaviy"] .dock-star-shape { width: 46px; height: 46px; border-radius: 16px; }
+  [data-ui="zamonaviy"] .dock-star-inner { width: 38px; height: 38px; border-radius: 12px; }
+  [data-ui="zamonaviy"] .dock-star-inner svg { width: 19px; height: 19px; }
+  [data-ui="zamonaviy"] .dock-star-inner.is-brand img { width: 28px; height: 28px; }
   [data-ui="zamonaviy"] .dock-item[aria-current="page"]::before { top: 2px; width: 5px; height: 5px; }
   /* «Biz haqimizda» ikki qatorga tushadi: Plus Jakarta'ning baland qatori pastdan kesilmasin. */
   [data-ui="zamonaviy"] .dock-label { font-size: 10px; line-height: 1.1; letter-spacing: -.005em; text-align: center; }
@@ -371,6 +372,86 @@ html[data-ui="zamonaviy"] {
 [data-ui="zamonaviy"] .qz-medal > span { background: var(--z-iris-soft); }
 [data-ui="zamonaviy"] .qz-medal > span > span { width: 70%; height: 70%; }
 
+/*
+ * Bosh sahifa — o'lchamlar tizimi (bitta shkala, har joyda bir xil):
+ *   chekka 16px · bloklar orasi 12px · bo'lim sarlavhasi 17px · karta sarlavhasi 17px
+ *   asosiy tugma 44px (HIG minimal teginish) · ikkinchi darajali 36px · belgi-tugma 32px · burchak 12/20px
+ */
+[data-ui="zamonaviy"] .m-home-screen .m-primary { min-height: 44px; border-radius: 12px; font-size: 14.5px; font-weight: 700; }
+[data-ui="zamonaviy"] .m-home-screen .m-primary.m-listen-cta { padding: 11px 16px; line-height: 1.35; }
+[data-ui="zamonaviy"] .m-home-screen .m-listen-cta svg { width: 17px; height: 17px; vertical-align: -0.2em; }
+[data-ui="zamonaviy"] .m-home-screen .m-listen-soon { min-height: 40px; margin-top: 2px; border-radius: 12px; font-size: 13.5px; }
+
+/* Hafta kitobi */
+[data-ui="zamonaviy"] .m-home-screen .m-week { gap: 12px; padding: 16px; border-radius: 20px; }
+[data-ui="zamonaviy"] .m-home-screen .m-week h2 { font-size: 17px; line-height: 1.25; }
+[data-ui="zamonaviy"] .m-home-screen .m-week .m-author { font-size: 13.5px; }
+[data-ui="zamonaviy"] .m-home-screen .m-week-row { gap: 14px; }
+[data-ui="zamonaviy"] .m-home-screen .m-week-edit.m-week-edit-icon { width: 32px; height: 32px; min-width: 32px; min-height: 32px; }
+[data-ui="zamonaviy"] .m-home-screen .m-week-edit.m-week-edit-icon svg { width: 16px; height: 16px; }
+[data-ui="zamonaviy"] .m-home-screen .m-week-tools { gap: 6px; }
+[data-ui="zamonaviy"] .m-home-screen .m-week-journey { min-height: 32px; padding: 0 12px; font-size: 12.5px; }
+[data-ui="zamonaviy"] .m-home-screen .m-talk-when { padding: 11px 86px 10px 12px; border-radius: 12px; }
+[data-ui="zamonaviy"] .m-home-screen .m-talk-when strong { font-size: 14px; }
+[data-ui="zamonaviy"] .m-home-screen .m-talk-badge { top: 9px; right: 9px; font-size: 9.5px; }
+[data-ui="zamonaviy"] .m-home-screen .m-week-add { min-height: 40px; border-radius: 12px; font-size: 14px; }
+
+/* Kun hikmati */
+[data-ui="zamonaviy"] .m-home-screen .m-wisdom { gap: 6px; min-height: 0; padding: 20px 18px 16px; border-radius: 20px; }
+[data-ui="zamonaviy"] .m-home-screen .m-wisdom-quote { padding: 0; font-size: 20px; line-height: 1.25; }
+[data-ui="zamonaviy"] .m-home-screen .m-wisdom-caption { font-size: 10.5px; }
+[data-ui="zamonaviy"] .m-home-screen .m-wisdom-sign { font-size: 12px; }
+[data-ui="zamonaviy"] .m-home-screen .m-wisdom-share { margin-top: 2px; padding: 6px 12px; font-size: 12px; }
+[data-ui="zamonaviy"] .m-home-screen .m-wisdom-edit { top: 10px; right: 10px; width: 32px; height: 32px; border: 0; background: #fff; color: var(--z-iris); }
+
+/* Viktorina kirishi: ixcham qator — belgi, matn, yengil strelka */
+[data-ui="zamonaviy"] .m-home-screen .m-shortcuts { gap: 12px; margin-top: 12px; }
+[data-ui="zamonaviy"] .qz-entry { gap: 12px; padding: 14px 14px 14px 16px; border-radius: 20px; }
+[data-ui="zamonaviy"] .qz-entry .qz-medal { --qz-medal: 44px; }
+[data-ui="zamonaviy"] .qz-entry .qz-medal > span { border-radius: 14px; }
+[data-ui="zamonaviy"] .qz-entry .qz-medal > span > span { border-radius: 10px; }
+[data-ui="zamonaviy"] .qz-entry .qz-medal svg { width: 18px; height: 18px; }
+[data-ui="zamonaviy"] .qz-entry-copy { gap: 2px; }
+[data-ui="zamonaviy"] .qz-entry .qz-entry-copy strong { font-size: 17px; line-height: 1.2; }
+[data-ui="zamonaviy"] .qz-entry-copy small { font-size: 12.5px; }
+[data-ui="zamonaviy"] .qz-entry-go { width: 32px; height: 32px; background: var(--qogoz); color: var(--z-ink); }
+[data-ui="zamonaviy"] .qz-entry-go svg { width: 16px; height: 16px; }
+[data-ui="zamonaviy"] .qz-entry:hover { transform: none; box-shadow: none; border-color: #dcdce3; }
+
+/* Bo'lim sarlavhasi */
+[data-ui="zamonaviy"] .m-home-screen .m-section-head { margin: 24px 0 10px; }
+[data-ui="zamonaviy"] .m-home-screen .m-section-head h2 { font-size: 17px; }
+[data-ui="zamonaviy"] .m-home-screen .m-section-head button { font-size: 13px; }
+
+/* Lenta preview: ko'p rasmli post — hisoblagich o'rniga Instagram'dagidek kichik belgi */
+[data-ui="zamonaviy"] .h-post .h-post-cover { margin: 0 0 4px; border-radius: 14px; }
+[data-ui="zamonaviy"] .h-post-count { display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border-radius: 8px; background: #0b0b1266; color: #fff; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+
+/* Ilova taklifi: bitta qator, kichik "Qanday?" tugmasi */
+[data-ui="zamonaviy"] .install-card { gap: 10px; margin: 0 0 12px; padding: 10px 6px 10px 12px; border-radius: 16px; }
+[data-ui="zamonaviy"] .install-card-icon { width: 36px; height: 36px; border-radius: 10px; }
+[data-ui="zamonaviy"] .install-card-icon svg { width: 18px; height: 18px; }
+[data-ui="zamonaviy"] .install-card-copy strong { font: 800 14px/1.25 var(--f-ui); }
+[data-ui="zamonaviy"] .install-card-copy small { font-size: 12px; color: var(--z-muted); }
+[data-ui="zamonaviy"] .install-card-go { min-height: 32px; padding: 0 12px; font-size: 12.5px; }
+[data-ui="zamonaviy"] .install-card-x { width: 28px; height: 28px; }
+
+/* Telefon: chekka 16px (workspace beradi) — ikki qavat 32px emas */
+@media (max-width: 700px) {
+  [data-ui="zamonaviy"] .m-home-screen { padding: 4px 0 24px; }
+  [data-ui="zamonaviy"] .h-stories { gap: 8px; margin: 4px -16px 12px; padding-inline: 16px; scroll-padding-inline: 16px; }
+  [data-ui="zamonaviy"] .h-story { width: 72px; }
+  [data-ui="zamonaviy"] .h-story-label { font-size: 11.5px; }
+  [data-ui="zamonaviy"] .h-story-ring { width: 64px; height: 64px; }
+  [data-ui="zamonaviy"] .install-card { grid-template-columns: auto minmax(0, 1fr) auto auto; row-gap: 0; }
+  [data-ui="zamonaviy"] .install-card-go { grid-column: auto; grid-row: auto; width: auto; }
+  [data-ui="zamonaviy"] .install-card-x { grid-column: auto; grid-row: auto; }
+}
+/* Tor telefonda (≤379px) izoh matni yashirinadi — karta ikki-uch qatorga cho'zilmasin; tafsilot "Qanday?" ichida. */
+@media (max-width: 379px) {
+  [data-ui="zamonaviy"] .install-card-copy small { display: none; }
+}
+
 /* ───────────── Gurung (kitobxonlar lentasi) ───────────── */
 [data-ui="zamonaviy"] body .app-shell.show-community .app-main,
 [data-ui="zamonaviy"] body .app-shell.show-community .app-tabs,
@@ -388,18 +469,31 @@ html[data-ui="zamonaviy"] {
 /* Sarlavha: «Gurung», izlash va «+» (Yaratish) */
 .z-feed-head { display: flex; align-items: center; gap: 8px; margin: 4px 0 2px; }
 .z-feed-head h2 { flex: 1; margin: 0; color: var(--siyoh); font: 800 22px/1.2 var(--f-display); letter-spacing: -.04em; }
-.z-feed-icon { display: grid; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 50%; background: var(--qogoz); color: var(--siyoh); cursor: pointer; }
-.z-feed-icon:hover { background: var(--qogoz-2); }
-.z-feed-create { display: grid; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 50%; background: var(--z-ink); color: #fff; cursor: pointer; transition: transform .15s; }
-.z-feed-create:hover:not(:disabled) { background: var(--z-iris); }
-.z-feed-create[aria-expanded="true"] { transform: rotate(45deg); }
-.z-feed-create:disabled { opacity: .5; cursor: not-allowed; }
-:is(.z-feed-icon, .z-feed-create):focus-visible { outline: 2px solid var(--lojuvard); outline-offset: 2px; }
-@media (prefers-reduced-motion: reduce) { .z-feed-create { transition: none; } }
+/* Instagram/Threads uslubi: fonsiz chiziqli belgilar, 40px teginish maydoni; aylana faqat bosilganda/hoverda. */
+:is(.z-feed-icon, .z-feed-create) {
+  display: grid; place-items: center; width: 40px; height: 40px; margin: 0 -6px 0 0; padding: 0;
+  border: 0; border-radius: 50%; background: none; color: var(--z-ink); cursor: pointer;
+  transition: background-color .15s ease, color .15s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.z-feed-head .z-feed-icon { margin-right: -2px; }
+:is(.z-feed-icon, .z-feed-create):active:not(:disabled) { background: var(--qogoz); }
+@media (hover: hover) { :is(.z-feed-icon, .z-feed-create):hover:not(:disabled) { background: var(--qogoz); } }
+.z-feed-create[aria-expanded="true"] { color: var(--z-iris); }
+.z-feed-create:disabled { opacity: .4; cursor: not-allowed; }
+:is(.z-feed-icon, .z-feed-create):focus-visible { outline: 2px solid var(--z-iris); outline-offset: 0; }
+@media (prefers-reduced-motion: reduce) { :is(.z-feed-icon, .z-feed-create) { transition: none; } }
 
 /* Tablar: pastki chiziqli (Siz uchun · Obunalar · E'lonlar) */
 [data-ui="zamonaviy"] .section-row.feed-head { margin: 0 0 4px; border-bottom: 1px solid var(--z-line); }
-[data-ui="zamonaviy"] .feed-head .feed-chips { gap: 22px; padding: 0; }
+/* Moderatorda 4-tab («Shikoyatlar») sig'masa: gorizontal aylantiriladi, o'ng chekkada yumshoq so'nish — kesilgan matn emas. */
+[data-ui="zamonaviy"] .feed-head .feed-chips {
+  gap: 20px; padding: 0 20px 0 0; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent);
+  mask-image: linear-gradient(90deg, #000 calc(100% - 20px), transparent);
+}
+[data-ui="zamonaviy"] .feed-head .feed-chips::-webkit-scrollbar { display: none; }
+[data-ui="zamonaviy"] .feed-head .feed-chip { flex: none; }
 [data-ui="zamonaviy"] .feed-head .feed-chip {
   height: 40px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--z-muted);
   font-size: 14px; font-weight: 700; box-shadow: none;
@@ -499,9 +593,24 @@ html[data-ui="zamonaviy"] {
 [data-ui="zamonaviy"] [data-slot="dialog-content"].post-reader { background: #fff; }
 [data-ui="zamonaviy"] .reader-progress i { background: var(--z-iris); }
 [data-ui="zamonaviy"] .author-link { color: var(--z-ink); }
-[data-ui="zamonaviy"] .reply-form textarea { border-color: var(--z-line); border-radius: 14px; background: var(--qogoz); color: var(--z-ink); }
-[data-ui="zamonaviy"] .reply-form textarea:focus { border-color: var(--z-iris); outline: 0; }
-[data-ui="zamonaviy"] .post-reply time { color: var(--z-muted); }
+/* Izohlar — kartasiz ro'yxat va "pill" maydon */
+[data-ui="zamonaviy"] .post-reply .post-reply-head strong { color: var(--z-ink); }
+[data-ui="zamonaviy"] .post-reply .post-reply-head time,
+[data-ui="zamonaviy"] .reply-act { color: var(--z-muted); }
+[data-ui="zamonaviy"] .post-reply .post-reply-text { color: var(--z-ink); }
+[data-ui="zamonaviy"] .reply-to { color: var(--z-muted); }
+[data-ui="zamonaviy"] .reply-to b { color: var(--z-ink); }
+@media (hover: hover) { [data-ui="zamonaviy"] .reply-act:not(.is-danger):hover { color: var(--z-ink); } }
+[data-ui="zamonaviy"] .reply-form textarea { border: 1px solid transparent; border-radius: 21px; background: var(--qogoz); color: var(--z-ink); }
+[data-ui="zamonaviy"] .reply-form textarea::placeholder { color: var(--z-muted); }
+[data-ui="zamonaviy"] .reply-form textarea:focus { border-color: var(--z-iris); background: #fff; outline: 0; }
+[data-ui="zamonaviy"] .reply-send { background: var(--z-iris); }
+[data-ui="zamonaviy"] .reply-send:disabled { background: transparent; color: #a3a6ae; }
+[data-ui="zamonaviy"] .reply-send:focus-visible { outline-color: var(--z-iris); }
+[data-ui="zamonaviy"] .reply-target { margin-top: 8px; padding: 4px 4px 4px 12px; border-radius: 999px; background: var(--z-iris-soft); color: var(--z-iris); font-size: 12.5px; }
+[data-ui="zamonaviy"] .reply-target b { color: var(--z-ink); }
+[data-ui="zamonaviy"] .reply-target button { width: 26px; height: 26px; background: #fff; color: var(--z-ink); }
+[data-ui="zamonaviy"] .reply-login { color: var(--z-iris); font-weight: 700; }
 [data-ui="zamonaviy"] .reader-bar { gap: 8px; border-bottom-color: var(--z-line); }
 [data-ui="zamonaviy"] .reader-bar .icon-btn { width: 38px; height: 38px; min-height: 38px; border: 0; border-radius: 50%; background: var(--qogoz); }
 [data-ui="zamonaviy"] .reader-bar-title { color: var(--z-ink); font-size: 15px; font-weight: 700; }

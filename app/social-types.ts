@@ -8,6 +8,8 @@ export type PostReply = {
   parentId: string | null;
   /** Javob berilgan izoh muallifi (izoh o'chirilgan bo'lsa null). */
   parentName: string | null;
+  /** Izoh muallifining rasmi; yo'q bo'lsa ismining bosh harfi ko'rsatiladi. */
+  avatarUrl?: string | null;
 };
 export type ReadingPost = {
   id: string;

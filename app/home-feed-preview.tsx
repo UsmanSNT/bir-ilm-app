@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronRight, Heart, MessageCircle, PenLine } from "lucide-react";
+import { ChevronRight, GalleryHorizontalEnd, Heart, MessageCircle, PenLine } from "lucide-react";
 import { absoluteUrl } from "@/lib/api/config";
 import type { ReadingPost, SocialData } from "./social-types";
 
@@ -63,7 +63,11 @@ export function HomeFeedPreview({ onOpenPost, onOpenCommunity }: {
                   <span className="h-post-cover">
                     {/* eslint-disable-next-line @next/next/no-img-element -- foydalanuvchi yuklagan rasm, server o'zi beradi */}
                     <img src={cover.url} alt="" loading="lazy" decoding="async" />
-                    {cover.count > 1 && <em className="h-post-count">1/{cover.count}</em>}
+                    {cover.count > 1 && (
+                      <em className="h-post-count" role="img" aria-label={`${cover.count} ta rasm`}>
+                        <GalleryHorizontalEnd size={15} strokeWidth={2.2} aria-hidden="true" />
+                      </em>
+                    )}
                   </span>
                 );
               })()}

@@ -164,11 +164,32 @@
 .post-menu [role=menuitem] { display: flex; align-items: center; gap: 9px; min-height: 38px; cursor: pointer; }
 .post-menu [role=menuitem].is-danger { color: #b42318; }
 
-.post-replies { margin-top: 10px; }
-.post-reply { display: flex; align-items: flex-start; gap: 9px; padding-right: 30px; }
-.post-reply > div { min-width: 0; }
-.post-reply time { font-size: 12px; color: #7a778e; }
-.reply-form textarea { min-height: 44px; }
+/* Izohlar: kartasiz, erkin ro'yxat — chiziq, ichki chekinish va ramkali tugmalarsiz. */
+.post-replies { margin-top: 6px; padding: 0; border: 0; }
+.post-reply { display: flex; align-items: flex-start; gap: 10px; padding-block: 9px; }
+.post-reply.is-highlighted { margin-inline: -8px; padding-inline: 8px; }
+.post-reply .reader-avatar.small { width: 32px; height: 32px; flex-basis: 32px; font-size: 13px; }
+.post-reply-main { flex: 1; min-width: 0; }
+.post-reply .post-reply-head { display: flex; align-items: baseline; gap: 8px; margin: 0; line-height: 1.3; white-space: normal; }
+.post-reply .post-reply-head strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; font-weight: 800; }
+.post-reply .post-reply-head time { flex: none; font-size: 12px; color: #7a778e; }
+.post-reply .reply-to { margin: 1px 0 0; }
+.post-reply .post-reply-text { margin: 2px 0 0; font-size: 14.5px; line-height: 1.45; }
+.post-reply-actions { display: flex; gap: 16px; margin-top: 3px; }
+.reply-act { min-height: 24px; padding: 0; border: 0; background: none; color: #7a778e; font: 700 12.5px var(--f-ui); cursor: pointer; }
+.reply-act:disabled { opacity: .5; cursor: default; }
+.reply-act:focus-visible { border-radius: 4px; outline: 2px solid currentColor; outline-offset: 2px; }
+.reply-act.is-danger:focus-visible { color: #c0362c; }
+@media (hover: hover) {
+  .reply-act:hover { color: #1d244e; }
+  .reply-act.is-danger:hover { color: #c0362c; }
+}
+/* Izoh maydoni — "pill": yuborish tugmasi maydon ichida, matn ko'paysa balandligi o'sadi. */
+.reply-form { position: relative; display: block; margin-top: 8px; }
+.reply-form textarea { display: block; min-height: 42px; max-height: 132px; padding: 10px 48px 10px 16px; border-radius: 21px; line-height: 1.4; resize: none; field-sizing: content; }
+.reply-send { position: absolute; right: 5px; bottom: 5px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: #1d244e; color: #fff; cursor: pointer; transition: background-color .15s ease, color .15s ease; }
+.reply-send:disabled { background: transparent; color: #9a98ab; cursor: default; }
+.reply-send:focus-visible { outline: 2px solid #1d244e; outline-offset: 2px; }
 .reply-login { margin-top: 8px; font-size: 14px; }
 
 /* Maqola kartasi */
