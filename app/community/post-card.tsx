@@ -5,7 +5,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import {
-  BookOpen, Clock, Copy, CornerDownRight, Flag, Megaphone, MessageCircle, MoreHorizontal, Pencil, Reply, Send, Share2, SmilePlus, Trash2, UserCheck, UserPlus, X,
+  BookOpen, Clock, Copy, CornerDownRight, Flag, Megaphone, MessageCircle, MoreHorizontal, Pencil, Reply, Send, Share2, SmilePlus, Trash2, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -230,6 +230,10 @@ function PostHeader({ post, actions }: { post: ReadingPost; actions: PostActions
   const [confirmDelete, setConfirmDelete] = useState(false);
   const mine = post.userId === actions.viewerId;
   const following = actions.following.includes(post.userId);
+  // Obuna bo'lingan muallif postida tugma chiqmaydi (obunani muallif sahifasida bekor qilish mumkin).
+  // Shu kartada hozirgina obuna bo'linganda «Obunadasiz» qoladi — bosilgani ko'rinsin va xato bo'lsa qaytarib olinsin.
+  const [justFollowed, setJustFollowed] = useState(false);
+  const showFollow = !mine && Boolean(actions.viewerId) && (!following || justFollowed);
   return (
     <>
       <header className="post-header">
@@ -242,9 +246,16 @@ function PostHeader({ post, actions }: { post: ReadingPost; actions: PostActions
             <time dateTime={post.createdAt}>{formatDate(post.createdAt)}</time>
           </span>
         </div>
-        {!mine && actions.viewerId && (
-          <button type="button" className="follow-button" disabled={actions.busy} aria-pressed={following} title={following ? "Obunadasiz" : "Obuna bo‘lish"} onClick={() => actions.follow(post.userId, !following)}>
-            {following ? <UserCheck size={16} /> : <UserPlus size={16} />}<span>{following ? "Obunadasiz" : "Obuna"}</span>
+        {showFollow && (
+          <button
+            type="button"
+            className="post-follow"
+            disabled={actions.busy}
+            aria-pressed={following}
+            aria-label={following ? `${post.name}: obunadasiz, bekor qilish` : `${post.name}ga obuna bo‘lish`}
+            onClick={() => { setJustFollowed(!following); actions.follow(post.userId, !following); }}
+          >
+            {following ? "Obunadasiz" : "Obuna bo‘lish"}
           </button>
         )}
         <DropdownMenu>

@@ -312,7 +312,7 @@ export default function ReadingDashboard({ name, pages, total = 0, shelf = NO_SH
         {mode === "feed" && <div className="z-feed-head">
           <h2>Gurung</h2>
           <button type="button" className="z-feed-icon" aria-label="Kitobxonlarni izlash" title="Izlash" onClick={() => setSearchOpen(true)}><Search size={19} aria-hidden="true"/></button>
-          <button type="button" className="z-feed-create" aria-label="Yaratish" title="Yaratish" aria-haspopup="dialog" aria-expanded={createOpen} disabled={!data.userId} onClick={openCreate}><Plus size={22} strokeWidth={2.4} aria-hidden="true"/></button>
+          <button type="button" className="z-feed-create" aria-label="Yaratish" title="Yaratish" aria-haspopup="dialog" aria-expanded={createOpen} disabled={!data.userId} onClick={openCreate}><Plus size={20} strokeWidth={2.4} aria-hidden="true"/></button>
         </div>}
         <div className={`section-row${mode === "feed" ? " feed-head" : ""}`}>{mode === "profile" && <h2>{scope === "mine" ? "Mening postlarim" : scope === "following" ? "Obunalarim postlari" : "Barcha postlar"}</h2>}<div className="section-tools"><FeedFilter value={scope} onChange={v => { setScope(v); setAuthor(""); }} options={feedOptions} /><button className="icon-btn" aria-label="Lentani yangilash" title="Yangilash" disabled={loading || busy} onClick={() => { window.scrollTo({ top: 0 }); void refresh(); }}><RefreshCw size={19}/></button></div></div>
         {week && <WeekPrompt book={week} pages={pages} total={total} disabled={!data.userId} onQuote={() => startWriting({ format: "card", book: week.title })} onWrite={() => startWriting({ format: "post", book: week.title })} />}

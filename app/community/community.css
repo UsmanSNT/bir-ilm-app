@@ -138,7 +138,6 @@
 .reader-avatar.small { width: 30px; height: 30px; flex-basis: 30px; font-size: 13px; }
 .reading-post .post-author { display: grid; justify-items: start; gap: 0; }
 .post-meta { font-size: 12px; color: #646175; }
-.post-header .follow-button { min-height: 34px; }
 .post-title { margin-bottom: 10px; font-size: 19px; line-height: 1.35; color: #181d3f; }
 .post-text.is-clamped { max-height: 440px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 78%, transparent); mask-image: linear-gradient(#000 78%, transparent); }
 .post-text:not(.is-clamped) { max-height: none; }
@@ -224,7 +223,6 @@
 .rt-carousel-track::-webkit-scrollbar { display: none; }
 .rt-carousel-slide { position: relative; flex: 0 0 100%; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; scroll-snap-align: center; scroll-snap-stop: always; cursor: zoom-in; }
 .rt-carousel-slide img, .rt-carousel-slide video { display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; }
-.rt-carousel-count { position: absolute; top: 10px; right: 10px; padding: 3px 10px; border-radius: 999px; background: #000a; color: #fff; font-size: 12px; font-weight: 800; font-variant-numeric: tabular-nums; pointer-events: none; }
 .rt-carousel-nav { position: absolute; top: 50%; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: #ffffffe6; color: #1d234c; box-shadow: 0 4px 12px #0004; transform: translateY(-50%); cursor: pointer; }
 .rt-carousel-nav.is-prev { left: 8px; }
 .rt-carousel-nav.is-next { right: 8px; }
@@ -253,19 +251,12 @@
 .composer-slot-move button:only-child { margin-left: auto; }
 .composer-full { margin: 6px 2px 0; color: #8a5a00; font-size: 13px; }
 
-/* Post sarlavhasi: Obuna va amallar tugmasi ixcham, bir qatorda */
-.reading-post .post-header { flex-wrap: nowrap; gap: 8px; container-type: inline-size; }
+/* Post sarlavhasi: muallif, «Obuna bo‘lish» matn-tugmasi va amallar bir qatorda */
+.reading-post .post-header { flex-wrap: nowrap; gap: 8px; }
 .reading-post .post-header .post-author { flex: 1 1 auto; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .reading-post .post-header .author-link { display: block; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.reading-post .post-header .follow-button { min-height: 30px; height: 30px; padding: 0 10px; border-radius: 999px; font-size: 12px; gap: 4px; white-space: nowrap; flex-shrink: 0; }
-.reading-post .post-header .follow-button svg { width: 14px; height: 14px; }
 .reading-post .post-header .icon-btn { width: 30px; height: 30px; min-width: 30px; min-height: 30px; padding: 0; flex-shrink: 0; }
 .reading-post .post-header .icon-btn svg { width: 16px; height: 16px; }
-/* Tor ekranda «Obunadasiz» faqat belgi bo'lib qoladi (matn ekran o'quvchilar uchun saqlanadi) — tugmalar karta ichida qoladi. */
-@container (max-width: 380px) {
-  .reading-post .post-header .follow-button[aria-pressed="true"] { width: 30px; padding: 0; }
-  .reading-post .post-header .follow-button[aria-pressed="true"] span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-}
 
 /* ── Kitob muqovasi (kichik) ── */
 .book-thumb { display: grid; place-items: center; flex: none; width: 34px; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 4px; background: linear-gradient(160deg, var(--thumb-top), var(--thumb-bottom)); color: var(--thumb-ink); box-shadow: inset -2px 0 0 #0000001f, 0 1px 3px #0b0b1226; }
@@ -289,22 +280,22 @@
 /* ── «Haftaning kitobi»: lenta tepasidagi taklif ── */
 .week-prompt { display: grid; gap: 12px; margin: 12px 0 4px; padding: 16px; border-radius: 22px; background: var(--z-ink, #0b0b12); color: #fff; }
 .week-prompt-book { display: flex; align-items: center; gap: 14px; }
-.book-thumb.week-prompt-cover { width: 50px; border-radius: 6px; box-shadow: 0 6px 16px -6px #000c; }
+.book-thumb.week-prompt-cover { width: 46px; border-radius: 6px; box-shadow: 0 6px 16px -6px #000c; }
 .book-thumb.week-prompt-cover > span { font-size: 9px; }
 .week-prompt-info { display: grid; min-width: 0; gap: 2px; }
 .week-prompt-eyebrow { color: var(--z-sun, #f5a524); font-size: 11.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
-.week-prompt h3 { overflow: hidden; margin: 0; color: #fff; font: 800 19px/1.2 var(--f-display); letter-spacing: -.02em; white-space: nowrap; text-overflow: ellipsis; }
+.week-prompt h3 { overflow: hidden; margin: 0; color: #fff; font: 800 17px/1.25 var(--f-display); letter-spacing: -.02em; white-space: nowrap; text-overflow: ellipsis; }
 .week-prompt-info small { color: #ffffffa6; font-size: 13px; }
-.week-prompt p { margin: 0; color: #ffffffcc; font-size: 14px; line-height: 1.45; }
+.week-prompt p { margin: 0; color: #ffffffcc; font-size: 13.5px; line-height: 1.45; }
 .week-prompt-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.week-prompt-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 44px; padding: 0 10px; white-space: nowrap; border: 0; border-radius: 999px; background: #ffffff1f; color: #fff; font: 700 clamp(13px, 3.6vw, 14px)/1 var(--f-ui); cursor: pointer; }
+.week-prompt-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 40px; padding: 0 10px; white-space: nowrap; border: 0; border-radius: 999px; background: #ffffff1f; color: #fff; font: 700 13.5px/1 var(--f-ui); cursor: pointer; }
 .week-prompt-actions button svg { flex: none; }
 .week-prompt-actions button.is-primary { background: #fff; color: var(--z-ink, #0b0b12); }
 .week-prompt-actions button:hover:not(:disabled) { filter: brightness(1.1); }
 .week-prompt-actions button.is-primary:hover:not(:disabled) { filter: none; background: #f4f4f6; }
 .week-prompt-actions button:disabled { opacity: .55; cursor: not-allowed; }
 .week-prompt-actions button:focus-visible { outline: 2px solid var(--z-sun, #f5a524); outline-offset: 2px; }
-@media (max-width: 360px) { .week-prompt-actions { grid-template-columns: 1fr; } }
+@media (max-width: 340px) { .week-prompt-actions { grid-template-columns: 1fr; } }
 
 /* ── «Yaratish» menyusi: telefonda pastki varaq, kompyuterda oyna ── */
 [data-slot="dialog-content"].create-sheet { gap: 0; width: min(100% - 32px, 420px); max-width: none; padding: 10px 10px 12px; border: 0; border-radius: 24px; background: #fff; }

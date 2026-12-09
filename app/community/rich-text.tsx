@@ -266,7 +266,6 @@ function Carousel({ items, onOpen }: { items: MediaItem[]; onOpen: (index: numbe
           </button>
         ))}
       </div>
-      <span className="rt-carousel-count" aria-hidden="true">{active + 1} / {items.length}</span>
       {active > 0 && <button type="button" className="rt-carousel-nav is-prev" onClick={() => go(active - 1)} aria-label="Oldingi rasm"><ChevronLeft size={22} /></button>}
       {active < items.length - 1 && <button type="button" className="rt-carousel-nav is-next" onClick={() => go(active + 1)} aria-label="Keyingi rasm"><ChevronRight size={22} /></button>}
       <div className="rt-carousel-dots" aria-hidden="true">
