@@ -1,11 +1,12 @@
 "use client";
 
 /** Xaridor ekranlari: Bozor (vitrina), Katalog (qidiruv va filtrlar), Javonim (saqlangan kitoblar). */
-import { useMemo, useState } from "react";
-import { Bell, BellOff, Bookmark, Clock, MessageCircle, Plus, Search, ShoppingBag, SlidersHorizontal, Sparkles, Store, Truck, X } from "lucide-react";
+import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { ArrowRight, Bell, BellOff, Bookmark, MessageCircle, Plus, Search, SlidersHorizontal, Sparkles, Store, Truck, X } from "lucide-react";
 import { formatPrice, inStock, priceOf, type StoreBook, type StorePublicSettings, type WishlistItem } from "@/shared/contract";
-import { BookCover, RatingLine } from "./store-ui";
-import { Chip, Empty, IconButton, Label, Loading, Price, Segmented, StockNote, TopBar } from "./store-kit";
+import { BookCover } from "./store-ui";
+import { ShelfCarousel } from "./store-shelf";
+import { CartButton, Chip, Empty, Label, Loading, Price, Segmented, StockNote, TopBar } from "./store-kit";
 
 type Shop = {
   books: StoreBook[];
@@ -13,7 +14,7 @@ type Shop = {
   onAdd: (book: StoreBook) => void;
 };
 
-/** Do'kon shartlari: yetkazish narxi, bepul chegara va operator ish vaqti. */
+/** Do'kon shartlari: yetkazish narxi, bepul chegara va muddati. */
 function TermsStrip({ settings }: { settings: StorePublicSettings | null }) {
   if (!settings) return null;
   const delivery = settings.freeDeliveryFrom > 0
@@ -22,43 +23,61 @@ function TermsStrip({ settings }: { settings: StorePublicSettings | null }) {
   return (
     <div className="sd-terms">
       <span><Truck size={16} />{delivery}{settings.deliveryDays && <small> · {settings.deliveryDays}</small>}</span>
-      <span className={settings.open ? "is-open" : ""}><Clock size={16} />{settings.open ? "Operator onlayn" : `Operator ${settings.workStart} dan`}</span>
     </div>
   );
 }
 
-/** Kitob kartasi (to'r va lentalarda). */
-export function BookTile({ book, onOpen, onAdd, wide = false }: { book: StoreBook; onOpen: () => void; onAdd: () => void; wide?: boolean }) {
+/** Kitob kartasi (to'r va lentalarda): muqova rangidagi pastel fon, burchakda chegirma yoki «Yangi» lentasi. */
+export function BookTile({ book, onOpen, onAdd, ribbon }: { book: StoreBook; onOpen: () => void; onAdd: () => void; ribbon?: "new" }) {
   const available = inStock(book);
+  const onSale = book.salePrice > 0;
+  const off = onSale && book.price > 0 ? Math.round((1 - book.salePrice / book.price) * 100) : 0;
+  const label = ribbon === "new" ? "Yangi" : off > 0 ? `−${off}%` : onSale ? "Chegirma" : "";
   return (
-    <article className={`sd-tile${wide ? " is-wide" : ""}${available ? "" : " is-out"}`}>
-      <button type="button" className="sd-tile-cover" onClick={onOpen} aria-label={`${book.title} haqida`}>
-        <BookCover book={book} />
-        {book.salePrice > 0 && <span className="sd-sale">Chegirma</span>}
-      </button>
+    <article className={`sd-tile${available ? "" : " is-out"}`}>
+      <div className="sd-tile-media" style={{ "--tint": book.color } as CSSProperties}>
+        <button type="button" className="sd-tile-cover" onClick={onOpen} aria-label={`${book.title} haqida`}>
+          <BookCover book={book} />
+        </button>
+        {label && <span className={`sd-ribbon${ribbon === "new" ? " is-new" : ""}`}>{label}</span>}
+        {available && <button type="button" className="sd-add" onClick={onAdd} aria-label={`${book.title}ni savatga qo‘shish`}><Plus size={19} strokeWidth={2.6} /></button>}
+      </div>
       <button type="button" className="sd-tile-title" onClick={onOpen}>{book.title}</button>
       <span className="sd-tile-author">{book.author}</span>
-      <RatingLine rating={book.rating} count={book.reviews} />
-      <div className="sd-tile-foot">
-        <Price book={book} size="sm" />
-        {available
-          ? <button type="button" className="sd-add" onClick={onAdd} aria-label={`${book.title}ni savatga qo‘shish`}><Plus size={16} strokeWidth={2.4} /></button>
-          : <StockNote stock={0} />}
-      </div>
+      <span className="sd-tile-price">
+        <strong className={onSale ? "is-sale" : ""}>{formatPrice(priceOf(book))}</strong>
+        {onSale && <s>{formatPrice(book.price)}</s>}
+      </span>
+      {!available && <StockNote stock={0} />}
     </article>
   );
 }
 
-function Rail({ title, books, onOpen, onAdd, onMore }: Shop & { title: string; onMore?: () => void }) {
+function Rail({ title, sub, books, onOpen, onAdd, onMore, ribbon }: Shop & { title: string; sub: string; onMore?: () => void; ribbon?: "new" }) {
   if (!books.length) return null;
   return (
     <section className="sd-section">
-      <Label action={onMore && <button type="button" className="sd-link" onClick={onMore}>Hammasi</button>}>{title}</Label>
+      <div className="sd-rail-head">
+        <div><h2>{title}</h2><p>{sub}</p></div>
+        {onMore && <button type="button" className="sd-more" onClick={onMore} aria-label={`${title}: hammasi`} title="Hammasi"><ArrowRight size={19} /></button>}
+      </div>
       <div className="sd-rail">
-        {books.map((b) => <BookTile key={b.id} book={b} onOpen={() => onOpen(b)} onAdd={() => onAdd(b)} />)}
+        {books.map((b) => <BookTile key={b.id} book={b} ribbon={ribbon} onOpen={() => onOpen(b)} onAdd={() => onAdd(b)} />)}
       </div>
     </section>
   );
+}
+
+/** Pastga surilganda o'ng pastda chiqadigan chat tugmasi. */
+function useScrolledPast(px: number): boolean {
+  const [past, setPast] = useState(false);
+  useEffect(() => {
+    const check = () => setPast(window.scrollY > px);
+    check();
+    window.addEventListener("scroll", check, { passive: true });
+    return () => window.removeEventListener("scroll", check);
+  }, [px]);
+  return past;
 }
 
 export type CatalogPreset = { category?: string; sale?: boolean; sort?: CatalogSort; query?: string; focus?: boolean };
@@ -80,18 +99,14 @@ export function ShopHome({ books, loading, error, onRetry, onOpen, onAdd, settin
     for (const b of books) if (b.category) map.set(b.category, [...(map.get(b.category) ?? []), b]);
     return [...map.entries()].sort((a, b) => b[1].length - a[1].length);
   }, [books]);
-  const hero = featured[0];
+  const showChat = useScrolledPast(160);
 
   return (
     <>
       <TopBar
         large
         title={<>Kitob <em>bozori</em></>}
-        sub="Bir Ilm do‘koni"
-        right={<>
-          <IconButton icon={MessageCircle} label="Xabarlar" onClick={onMessages} badge={unread} />
-          <IconButton icon={ShoppingBag} label="Savat" onClick={onCart} badge={cartCount} />
-        </>}
+        right={<CartButton count={cartCount} onClick={onCart} />}
       />
       <button type="button" className="sd-search is-button" onClick={() => onCatalog({ focus: true })}>
         <Search size={19} /><span>Kitob, muallif yoki teg…</span>
@@ -104,24 +119,10 @@ export function ShopHome({ books, loading, error, onRetry, onOpen, onAdd, settin
         <Empty icon={Store} title="Do‘kon tez orada ochiladi" text="Kitoblar qo‘shilgach shu yerda chiqadi." />
       ) : (
         <>
-          {hero && (
-            <section className="sd-hero" aria-label="Tavsiya etilgan kitob">
-              <div className="sd-hero-text">
-                <span className="sd-eyebrow">{hero.featured ? "Tanlov" : "Ko‘p o‘qilgan"}</span>
-                <h2>{hero.title}</h2>
-                <p>{hero.author}</p>
-                <Price book={hero} />
-                <div className="sd-hero-actions">
-                  <button type="button" className="sd-btn is-gold" onClick={() => onOpen(hero)}>Batafsil</button>
-                  {inStock(hero) && <button type="button" className="sd-btn is-glass" onClick={() => onAdd(hero)} aria-label={`${hero.title}ni savatga qo‘shish`}><Plus size={18} />Savatga</button>}
-                </div>
-              </div>
-              <button type="button" className="sd-hero-cover" onClick={() => onOpen(hero)} aria-label={`${hero.title} haqida`}><BookCover book={hero} /></button>
-            </section>
-          )}
-          <Rail title="Tanlov" books={featured.slice(1)} onOpen={onOpen} onAdd={onAdd} />
-          <Rail title="Chegirmada" books={sale} onOpen={onOpen} onAdd={onAdd} onMore={() => onCatalog({ sale: true })} />
-          <Rail title="Yangi kelganlar" books={fresh} onOpen={onOpen} onAdd={onAdd} onMore={() => onCatalog({ sort: "new" })} />
+          <ShelfCarousel books={featured} onOpen={onOpen} />
+          <Rail title="Tanlov" sub="Biz tavsiya qiladigan kitoblar" books={featured} onOpen={onOpen} onAdd={onAdd} />
+          <Rail title="Chegirmada" sub="Arzonlashgan kitoblar" books={sale} onOpen={onOpen} onAdd={onAdd} onMore={() => onCatalog({ sale: true })} />
+          <Rail title="Yangi kelganlar" sub="Do‘konga yangi qo‘shildi" books={fresh} ribbon="new" onOpen={onOpen} onAdd={onAdd} onMore={() => onCatalog({ sort: "new" })} />
           {categories.length > 0 && (
             <section className="sd-section">
               <Label>Janrlar</Label>
@@ -142,6 +143,18 @@ export function ShopHome({ books, loading, error, onRetry, onOpen, onAdd, settin
           </button>
         </>
       )}
+      <button
+        type="button"
+        className={`sd-fab${showChat ? " is-shown" : ""}`}
+        onClick={onMessages}
+        tabIndex={showChat ? 0 : -1}
+        aria-hidden={!showChat || undefined}
+        aria-label={unread ? `Xabarlar, ${unread}` : "Xabarlar"}
+        title="Xabarlar"
+      >
+        <MessageCircle size={24} strokeWidth={2.2} />
+        {unread > 0 && <b className="sd-badge">{unread > 99 ? "99+" : unread}</b>}
+      </button>
     </>
   );
 }
@@ -180,7 +193,7 @@ export function Catalog({ books, onOpen, onAdd, preset, cartCount, onCart }: Sho
 
   return (
     <>
-      <TopBar large title="Katalog" sub={`${books.length} ta kitob`} right={<IconButton icon={ShoppingBag} label="Savat" onClick={onCart} badge={cartCount} />} />
+      <TopBar large title="Katalog" sub={`${books.length} ta kitob`} right={<CartButton count={cartCount} onClick={onCart} />} />
       <div className="sd-searchrow">
         <label className="sd-search">
           <Search size={19} />
