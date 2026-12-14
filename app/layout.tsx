@@ -1,4 +1,5 @@
 import PwaRegister from "./pwa-register";
+import KeyboardWatch from "./keyboard-watch";
 import { InstallHelp } from "./install-app";
 import IntroSplash from "./intro-splash";
 import { INTRO_HEAD_SCRIPT, INTRO_START_SCRIPT } from "./intro-script";
@@ -75,7 +76,7 @@ export default function RootLayout({
       <head>
         <script dangerouslySetInnerHTML={{ __html: INTRO_HEAD_SCRIPT }} />
       </head>
-      <body className="antialiased"><IntroSplash /><script dangerouslySetInnerHTML={{ __html: INTRO_START_SCRIPT }} />{children}<PwaRegister /><InstallHelp /></body>
+      <body className="antialiased"><IntroSplash /><script dangerouslySetInnerHTML={{ __html: INTRO_START_SCRIPT }} />{children}<KeyboardWatch /><PwaRegister /><InstallHelp /></body>
     </html>
   );
 }

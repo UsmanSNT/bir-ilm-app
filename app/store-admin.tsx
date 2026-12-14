@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle, Bot, BookOpen, CheckCircle2, Eye, EyeOff, MessageCircle, Package, Pencil, Phone, Plus, Receipt, RotateCcw, Search, Settings, UserCheck, UserMinus, Wallet,
+  AlertTriangle, Bot, BookOpen, CheckCircle2, Eye, EyeOff, Info, MessageCircle, Package, Pencil, Phone, Plus, Receipt, RotateCcw, Search, Settings, UserCheck, UserMinus, Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 import { notifyCatalogChanged, updateBook, useStoreCatalog } from "@/lib/api/books-client";
@@ -166,8 +166,6 @@ export function AdminInboxScreen({ initial = "open", onOpen }: { initial?: Admin
   useEffect(load, [load]);
   useStoreRefresh(load);
 
-  const open = (c: AdminConversation) => onOpen({ userId: c.userId, orderId: c.orderId, title: c.name });
-
   return (
     <>
       <TopBar large title="Chat" sub="Xaridorlar yozishmalari" />
@@ -179,35 +177,66 @@ export function AdminInboxScreen({ initial = "open", onOpen }: { initial?: Admin
         ))}
       </div>
       {error && <p className="sd-error" role="alert">{error}</p>}
-      {!inbox ? <Loading /> : !inbox.items.length ? <Empty icon={MessageCircle} title="Yozishma yo‘q" text="Bu filtrda hozircha hech narsa yo‘q." /> : (
-        <ul className="sd-inbox">
-          {inbox.items.map((c) => (
-            <li key={c.key}>
-              <button type="button" className={`sd-inbox-row${c.unread ? " has-unread" : ""}${c.resolved ? " is-resolved" : ""}`} onClick={() => open(c)}>
-                <span className="sd-inbox-icon is-person">{initialOf(c.name)}</span>
-                <span className="sd-inbox-body">
-                  <strong>{c.name}</strong>
-                  <small>
-                    {c.orderId ? <>№ {c.orderId}{c.orderStatus && ` · ${ORDER_STATUS_LABELS[c.orderStatus]}`}</> : c.bookTitle ? <><BookOpen size={12} /> {c.bookTitle}</> : "Umumiy savol"}
-                  </small>
-                  <em>{c.preview || "—"}</em>
-                  <span className="sd-inbox-tags">
-                    {c.receiptPending && <Chip tone="tilla"><Receipt size={12} />Chek</Chip>}
-                    {c.fromAi && <Chip tone="lojuvard"><Bot size={12} />AI dan</Chip>}
-                    {c.assigneeName && <Chip tone="kulrang"><UserCheck size={12} />{c.assigneeName}</Chip>}
-                    {c.resolved && <Chip tone="firuza"><CheckCircle2 size={12} />Hal qilingan</Chip>}
-                  </span>
-                </span>
-                <span className="sd-inbox-meta">
-                  <time dateTime={c.lastAt}>{shortTime(c.lastAt)}</time>
-                  {c.unread > 0 && <b aria-label={`${c.unread} ta yangi`}>{c.unread}</b>}
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      {!inbox ? <Loading /> : !inbox.items.length ? <Empty icon={MessageCircle} title="Yozishma yo‘q" text="Bu filtrda hozircha hech narsa yo‘q." /> : <ConversationSections items={inbox.items} onOpen={onOpen} />}
     </>
+  );
+}
+
+/** Yozishmalar bo'limlarga ajratilgan ro'yxati (bo'sh bo'limlar ko'rsatilmaydi). */
+export function ConversationSections({ items, onOpen }: { items: AdminConversation[]; onOpen: (thread: AdminThreadRef) => void }) {
+  const sections = CONVERSATION_SECTIONS.map((section) => ({ ...section, items: items.filter(section.match) })).filter((section) => section.items.length);
+  return sections.map((section) => (
+    <section key={section.id} className={`sd-conv-section is-${section.id}`} aria-label={section.title}>
+      <header>
+        <h2>{section.title} <small>{section.items.length}</small></h2>
+        <p>{section.hint}</p>
+      </header>
+      <ul className="sd-conv-list">
+        {section.items.map((c) => <li key={c.key}><ConversationRow c={c} onOpen={() => onOpen({ userId: c.userId, orderId: c.orderId, title: c.name })} /></li>)}
+      </ul>
+    </section>
+  ));
+}
+
+/** Qutidagi bo'limlar: avval javob kutayotganlar, keyin javob berilganlar, hal qilinganlar va xodimning o'z yozishmasi. */
+const CONVERSATION_SECTIONS: { id: "waiting" | "answered" | "resolved" | "self"; title: string; hint: string; match: (c: AdminConversation) => boolean }[] = [
+  { id: "waiting", title: "Javob kutmoqda", hint: "Xaridor yozgan, do‘kon hali javob bermagan.", match: (c) => !c.self && c.waiting },
+  { id: "answered", title: "Javob berilgan", hint: "So‘nggi xabar do‘kondan: xaridor javobi kutilmoqda.", match: (c) => !c.self && !c.waiting && !c.resolved },
+  { id: "resolved", title: "Hal qilingan", hint: "Yopilgan yozishmalar. Xaridor yozsa, qayta ochiladi.", match: (c) => !c.self && !c.waiting && c.resolved },
+  { id: "self", title: "Siz xaridor sifatida", hint: "Bu sizning o‘z savolingiz: bu yerdan yozilgan javob o‘zingizga boradi.", match: (c) => c.self },
+];
+
+const LAST_BY_LABEL: Record<NonNullable<AdminConversation["lastBy"]>, string> = { buyer: "Xaridor", staff: "Do‘kon", auto: "Avtojavob" };
+
+/** Bitta yozishma qatori: kim, nima haqida, so'nggi xabar kimdan, nechta yangi. */
+function ConversationRow({ c, onOpen }: { c: AdminConversation; onOpen: () => void }) {
+  const state = c.self ? "self" : c.waiting ? "waiting" : c.resolved ? "resolved" : "answered";
+  return (
+    <button type="button" className={`sd-conv is-${state}${c.unread ? " has-unread" : ""}`} onClick={onOpen}>
+      <span className="sd-conv-avatar" aria-hidden>{initialOf(c.name)}</span>
+      <span className="sd-conv-body">
+        <span className="sd-conv-top">
+          <strong>{c.self ? `${c.name} (siz)` : c.name}</strong>
+          <time dateTime={c.lastAt}>{shortTime(c.lastAt)}</time>
+        </span>
+        <span className="sd-conv-topic">
+          {c.orderId
+            ? <><Package size={13} aria-hidden />Buyurtma № {c.orderId}{c.orderStatus && <i>{ORDER_STATUS_LABELS[c.orderStatus]}</i>}</>
+            : c.bookTitle ? <><BookOpen size={13} aria-hidden />{c.bookTitle}</> : <><MessageCircle size={13} aria-hidden />Umumiy savol</>}
+        </span>
+        <span className="sd-conv-preview">
+          {c.lastBy && <b className={`is-${c.lastBy}`}>{LAST_BY_LABEL[c.lastBy]}:</b>} {c.preview || "—"}
+        </span>
+        {(c.receiptPending || c.fromAi || c.assigneeName) && (
+          <span className="sd-conv-tags">
+            {c.receiptPending && <Chip tone="tilla"><Receipt size={12} />Chek tekshiruvi</Chip>}
+            {c.fromAi && <Chip tone="lojuvard"><Bot size={12} />AI dan</Chip>}
+            {c.assigneeName && <Chip tone="kulrang"><UserCheck size={12} />{c.assigneeName}</Chip>}
+          </span>
+        )}
+      </span>
+      {c.unread > 0 && <b className="sd-conv-new" aria-label={`${c.unread} ta yangi xabar`}>{c.unread > 99 ? "99+" : c.unread}</b>}
+    </button>
   );
 }
 
@@ -236,12 +265,13 @@ export function AdminThread({ thread, myId, onBack }: { thread: AdminThreadRef; 
   }
 
   const mine = meta?.assigneeId === myId;
+  const self = thread.userId === myId;
   return (
     <div className="sd-thread">
       <TopBar
         onBack={onBack}
         title={meta?.name ?? thread.title}
-        sub={thread.orderId ? `Buyurtma № ${thread.orderId}` : "Umumiy savollar"}
+        sub={self ? "Siz xaridor sifatida" : `Xaridor · ${thread.orderId ? `Buyurtma № ${thread.orderId}` : "umumiy savol"}`}
         right={meta && <>
           <button type="button" className={`sd-icon${mine ? " is-on" : ""}`} disabled={busy} onClick={() => void patch({ assigneeId: mine ? null : myId }, mine ? "Biriktirish olib tashlandi" : "Sizga biriktirildi")} aria-label={mine ? "Biriktirishni olib tashlash" : "O‘zimga olish"} title={mine ? "Biriktirishni olib tashlash" : "O‘zimga olish"}>
             {mine ? <UserMinus size={20} /> : <UserCheck size={20} />}
@@ -251,6 +281,12 @@ export function AdminThread({ thread, myId, onBack }: { thread: AdminThreadRef; 
           </button>
         </>}
       />
+      {self && (
+        <p className="sd-self-note" role="note">
+          <Info size={16} aria-hidden />
+          <span>Bu siz <strong>xaridor sifatida</strong> yozgan yozishma. Bu yerdan yuborgan javobingiz o‘zingizga, «Hisobim → Xabarlar»ga boradi.</span>
+        </p>
+      )}
       {meta && (meta.assigneeId || meta.resolved) && (
         <p className="sd-thread-meta">
           {meta.resolved && <Chip tone="firuza"><CheckCircle2 size={12} />Hal qilingan</Chip>}

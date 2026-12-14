@@ -9,7 +9,7 @@ export const runtime = "edge";
 export const GET = defineRoute<undefined, StoreAttention>({
   handler: async ({ db, identity }) => {
     await requireStore(db, identity.userId, "chat");
-    return storeAttention(db);
+    return storeAttention(db, identity.userId);
   },
 });
 

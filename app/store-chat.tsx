@@ -61,6 +61,7 @@ function Bubble({ m, mine, read, side, onZoom, onReview }: {
 
   const meta = (
     <span className="sc-meta">
+      {!mine && <em className="sc-who">{side === "admin" ? "Xaridor" : "Do‘kon"}</em>}
       {m.auto && <em>Avtojavob</em>}
       {m.viaAi && <em><Bot size={12} />AI orqali</em>}
       <time dateTime={m.createdAt}>{hm(m.createdAt)}</time>

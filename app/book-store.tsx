@@ -25,6 +25,7 @@ import { resetStoreLive } from "@/lib/api/store-live";
 import { inStock, type StoreBook, type StoreInboxItem, type StoreOrder } from "@/shared/contract";
 import BookEditor from "./book-editor";
 import Dock, { type DockItem } from "./dock";
+import { writeNav } from "./nav-memory";
 import { LoginDialog } from "./login-dialog";
 import { AccountHome, OrderScreen, OrdersScreen, ReviewsScreen, SettingsScreen, type AccountView } from "./store-account";
 import { AdminBooks, AdminDashboard, AdminInboxScreen, AdminOrders, AdminThread, type AdminPreset, type AdminTab, type AdminThreadRef } from "./store-admin";
@@ -39,7 +40,8 @@ import { Catalog, Shelf, ShopHome, type CatalogPreset } from "./store-shop";
 
 /** Bir Ilm'dan do'konning qaysi joyini ochish (bildirishnoma, profil havolasi). `nonce` — har safar qayta ochish uchun. */
 export type StoreEntry = "home" | "messages" | "orders";
-export type StoreRoute = { entry: StoreEntry; nonce: number };
+/** `restore` — sahifa qayta yuklanganda eslab qolingan do'kon holati (nav-memory.ts), tekshirilmagan. */
+export type StoreRoute = { entry: StoreEntry; nonce: number; restore?: unknown };
 
 type BuyerTab = "home" | "catalog" | "shelf" | "account";
 type View =
@@ -55,6 +57,57 @@ type View =
   | { name: "chat"; orderId: string | null; book?: { id: string; title: string } | null }
   | { name: "ai" };
 
+const BUYER_TABS: readonly BuyerTab[] = ["home", "catalog", "shelf", "account"];
+const ADMIN_TABS: readonly AdminTab[] = ["panel", "orders", "chat", "books"];
+
+/** Qayta yuklanganda tiklanadigan holat. To'lov oraliq ekranlari (rasmiylashtirish, «buyurtma berildi») saqlanmaydi. */
+type StoreMemory = {
+  tab: BuyerTab;
+  stack: View[];
+  mode: "buyer" | "admin";
+  adminTab: AdminTab;
+  adminThread: AdminThreadRef | null;
+  adminSettings: boolean;
+};
+
+const id = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 200;
+const record = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
+
+function keptView(v: unknown): v is View {
+  if (!record(v)) return false;
+  switch (v.name) {
+    case "book":
+    case "order":
+      return id(v.id);
+    case "cart":
+    case "orders":
+    case "reviews":
+    case "settings":
+    case "inbox":
+    case "ai":
+      return true;
+    case "chat":
+      return (v.orderId === null || id(v.orderId)) && (v.book == null || (record(v.book) && id(v.book.id) && id(v.book.title)));
+    default:
+      return false;
+  }
+}
+
+function readMemory(raw: unknown): StoreMemory | null {
+  if (!record(raw)) return null;
+  const thread = raw.adminThread;
+  return {
+    tab: BUYER_TABS.includes(raw.tab as BuyerTab) ? (raw.tab as BuyerTab) : "home",
+    stack: Array.isArray(raw.stack) ? raw.stack.filter(keptView).slice(-6) : [],
+    mode: raw.mode === "admin" ? "admin" : "buyer",
+    adminTab: ADMIN_TABS.includes(raw.adminTab as AdminTab) ? (raw.adminTab as AdminTab) : "panel",
+    adminThread: record(thread) && id(thread.userId) && (thread.orderId === null || id(thread.orderId)) && typeof thread.title === "string"
+      ? { userId: thread.userId, orderId: thread.orderId as string | null, title: thread.title.slice(0, 200) }
+      : null,
+    adminSettings: raw.adminSettings === true,
+  };
+}
+
 const firstStack = (route?: StoreRoute): View[] =>
   route?.entry === "messages" ? [{ name: "inbox" }] : route?.entry === "orders" ? [{ name: "orders" }] : [];
 
@@ -67,18 +120,19 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
   const staff = Boolean(me?.role);
 
   // ── Xaridor holati ──
-  const [tab, setTab] = useState<BuyerTab>(route && route.entry !== "home" ? "account" : "home");
-  const [stack, setStack] = useState<View[]>(() => firstStack(route));
+  const [memory] = useState(() => readMemory(route?.restore));
+  const [tab, setTab] = useState<BuyerTab>(memory?.tab ?? (route && route.entry !== "home" ? "account" : "home"));
+  const [stack, setStack] = useState<View[]>(() => memory?.stack ?? firstStack(route));
   const [catalogPreset, setCatalogPreset] = useState<{ preset: CatalogPreset; key: number }>({ preset: {}, key: 0 });
   const [loginOpen, setLoginOpen] = useState(false);
   const [editingBook, setEditingBook] = useState<string | null>(null);
 
   // ── Xodim holati ──
-  const [mode, setMode] = useState<"buyer" | "admin">("buyer");
-  const [adminTab, setAdminTab] = useState<AdminTab>("panel");
+  const [mode, setMode] = useState<"buyer" | "admin">(memory?.mode ?? "buyer");
+  const [adminTab, setAdminTab] = useState<AdminTab>(memory?.adminTab ?? "panel");
   const [adminPreset, setAdminPreset] = useState<{ preset: AdminPreset; key: number }>({ preset: {}, key: 0 });
-  const [adminThread, setAdminThread] = useState<AdminThreadRef | null>(null);
-  const [adminSettings, setAdminSettings] = useState(false);
+  const [adminThread, setAdminThread] = useState<AdminThreadRef | null>(memory?.adminThread ?? null);
+  const [adminSettings, setAdminSettings] = useState(memory?.adminSettings ?? false);
   const admin = staff && mode === "admin";
 
   const store = useStoreBooks();
@@ -91,6 +145,12 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
     const parts = [grew.orders && `${grew.orders} ta yangi buyurtma`, grew.chats && `${grew.chats} ta yangi xabar`, grew.receipts && `${grew.receipts} ta chek`].filter(Boolean);
     if (parts.length) toast.info(`Do‘kon: ${parts.join(", ")}`, { action: { label: "Ochish", onClick: () => { setMode("admin"); openAdminTab(grew.receipts ? "chat" : grew.orders ? "orders" : "chat", grew.receipts ? { chat: "payment" } : {}); } } });
   });
+
+  // Qayta yuklanganda shu joyga qaytish uchun (nav-memory.ts).
+  useEffect(() => {
+    const kept: StoreMemory = { tab, stack: stack.filter(keptView), mode, adminTab, adminThread, adminSettings };
+    writeNav({ storeState: kept });
+  }, [tab, stack, mode, adminTab, adminThread, adminSettings]);
 
   // Hisobga kirilgach jonli ulanish yangi hisob bilan qayta ochiladi.
   useEffect(() => { resetStoreLive(); }, [signedIn]);

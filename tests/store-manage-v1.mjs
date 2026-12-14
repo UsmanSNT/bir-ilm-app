@@ -341,12 +341,28 @@ try {
   box = (await operator.call(inboxRoute.GET, "/api/v1/store/admin/inbox?filter=new")).data;
   const gen = box.items.find((c) => c.key === `general:${buyer.userId}`);
   assert.ok(gen && gen.fromAi && gen.unread === 1 && gen.assigneeId === null);
+  assert.equal(gen.lastBy, "buyer");
+  assert.equal(gen.waiting, true, "Xaridor yozgan, javob kutmoqda");
+  assert.equal(gen.self, false);
   assert.equal((await buyer.call(chat.GET, "/api/v1/store/chat")).data.readId, 0, "Xodim hali o'qimagan");
   await operator.call(adminChat.GET, `/api/v1/admin/store-chat/${buyer.userId}`, { params: { userId: buyer.userId } });
   assert.equal((await buyer.call(chat.GET, "/api/v1/store/chat")).data.readId, q.id, "O'qildi belgisi");
   await operator.call(adminChat.POST, `/api/v1/admin/store-chat/${buyer.userId}`, { method: "POST", params: { userId: buyer.userId }, body: { body: "Albatta, yozing." }, expect: 201 });
   box = (await operator.call(inboxRoute.GET, "/api/v1/store/admin/inbox?filter=mine")).data;
   assert.ok(box.items.some((c) => c.key === `general:${buyer.userId}` && c.assigneeName === "Operator Vali"), "Javob bergan xodimga biriktiriladi");
+  const answered = box.items.find((c) => c.key === `general:${buyer.userId}`);
+  assert.equal(answered.lastBy, "staff");
+  assert.equal(answered.waiting, false, "Javob berilgach kutmaydi");
+
+  // Xodimning o'zi xaridor bo'lib yozsa: «siz» bo'limida, «yangi» va belgida emas.
+  const before = (await operator.call(attentionRoute.GET, "/api/v1/store/admin/attention")).data.chats;
+  await operator.call(chat.POST, "/api/v1/store/chat", { method: "POST", body: { body: "Men ham xaridorman" }, expect: 201 });
+  const all = (await operator.call(inboxRoute.GET, "/api/v1/store/admin/inbox?filter=open")).data.items;
+  const mine = all.find((c) => c.key === `general:${operator.userId}`);
+  assert.ok(mine && mine.self === true && mine.waiting === true, "O'z yozishmasi «siz» deb belgilanadi");
+  assert.ok(!(await operator.call(inboxRoute.GET, "/api/v1/store/admin/inbox?filter=new")).data.items.some((c) => c.self), "O'zi yozgani «yangi»da emas");
+  assert.equal((await operator.call(attentionRoute.GET, "/api/v1/store/admin/attention")).data.chats, before, "O'zi yozgani belgiga qo'shilmaydi");
+  assert.ok((await manager.call(attentionRoute.GET, "/api/v1/store/admin/attention")).data.chats >= before + 1, "Boshqa xodimga yangi");
   await manager.call(conversationRoute.PATCH, "/api/v1/store/admin/conversation", { method: "PATCH", body: { userId: buyer.userId, assigneeId: buyer.userId }, expect: 400 });
   await manager.call(conversationRoute.PATCH, "/api/v1/store/admin/conversation", { method: "PATCH", body: { userId: buyer.userId, assigneeId: manager.userId } });
   assert.ok(!(await operator.call(inboxRoute.GET, "/api/v1/store/admin/inbox?filter=mine")).data.items.some((c) => c.key === `general:${buyer.userId}`), "Boshqaga o'tkazildi");

@@ -55,6 +55,7 @@ import { useViewer } from "@/lib/api/roles-client";
 import { markNotificationsRead, refreshNotifications, useNotifications } from "@/lib/api/notifications-client";
 import { absoluteUrl } from "@/lib/api/config";
 import { ExitGuard } from "./exit-guard";
+import { readNav, writeNav } from "./nav-memory";
 
 type BackendMode = "local" | "server" | "seed";
 
@@ -285,6 +286,11 @@ export default function App() {
   };
   // Book Store — alohida rejim; Bir Ilm qobig'i yashiriladi, lekin o'chirilmaydi (jonli suhbat uzilmasin).
   const [store, setStore] = useState(false);
+  // Qayta yuklanganda turgan bo'limga qaytish (nav-memory.ts): tiklanmaguncha hech narsa yozilmaydi.
+  const [navReady, setNavReady] = useState(false);
+  useEffect(() => {
+    if (navReady) writeNav(store ? { tab, store } : { tab, store, storeState: null });
+  }, [tab, store, navReady]);
   // Zamonaviy dizayn faqat asosiy ilovaga tegishli: Book Store (va uning oynalari) eski ko'rinishida qoladi.
   useEffect(() => {
     document.documentElement.dataset.ui = store ? "naqsh" : "zamonaviy";
@@ -504,6 +510,13 @@ export default function App() {
     queueMicrotask(() => {
       setData(getInitialState());
       setCachedSignedIn(readStoredIdentity()?.signedIn === true);
+      const nav = readNav();
+      if (nav.tab !== "home") setTab(nav.tab);
+      if (nav.store) {
+        setStoreRoute({ entry: "home", nonce: 0, restore: nav.storeState });
+        setStore(true);
+      }
+      setNavReady(true);
       setReady(true);
       setNow(Date.now());
       setSession(nextSessionAfter(Date.now()));

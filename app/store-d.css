@@ -357,6 +357,42 @@ button.sd-row:hover { background: var(--qogoz); }
 
 /* Chat */
 .sd-thread { display: flex; flex-direction: column; min-height: calc(100dvh - 24px); }
+/* Xodim chat qutisi: holat bo'yicha bo'limlar va aniq qatorlar. */
+.sd-conv-section { margin: 14px 0 0; }
+.sd-conv-section > header { display: grid; gap: 1px; margin: 0 2px 8px; }
+.sd-conv-section h2 { display: flex; align-items: center; gap: 8px; margin: 0; font: 800 15px var(--f-ui); color: var(--siyoh); }
+.sd-conv-section h2 small { display: grid; place-items: center; min-width: 22px; height: 22px; padding: 0 7px; border-radius: 11px; background: var(--qogoz-2); color: var(--siyoh-2); font-size: 12px; font-weight: 800; }
+.sd-conv-section.is-waiting h2 small { background: var(--anor); color: #fff; }
+.sd-conv-section > header p { margin: 0; color: var(--siyoh-3); font-size: 12.5px; }
+.sd-conv-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.sd-conv { --edge: var(--chiziq); position: relative; display: flex; align-items: flex-start; gap: 12px; width: 100%; padding: 12px 12px 12px 15px; overflow: hidden; border: 0; border-radius: 16px; background: var(--sahifa); box-shadow: inset 0 0 0 1px var(--chiziq); color: var(--siyoh); text-align: left; }
+.sd-conv::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--edge); }
+.sd-conv:hover { box-shadow: inset 0 0 0 1px var(--tilla-2); }
+.sd-conv.is-waiting { --edge: var(--tilla-2); }
+.sd-conv.is-waiting.has-unread { --edge: var(--anor); background: color-mix(in srgb, var(--anor-och) 45%, var(--sahifa)); }
+.sd-conv.is-answered { --edge: var(--firuza-2); }
+.sd-conv.is-resolved { --edge: var(--chiziq); opacity: .72; }
+.sd-conv.is-self { --edge: var(--lojuvard); background: color-mix(in srgb, var(--lojuvard) 6%, var(--sahifa)); }
+.sd-conv-avatar { display: grid; flex: none; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: var(--qogoz-2); color: var(--lojuvard); font: 600 17px var(--f-display); }
+.sd-conv.is-self .sd-conv-avatar { background: var(--lojuvard); color: var(--tilla-2); }
+.sd-conv-body { display: grid; flex: 1; gap: 3px; min-width: 0; }
+.sd-conv-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sd-conv-top strong { overflow: hidden; font-size: 14.5px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+.sd-conv-top time { flex: none; color: var(--siyoh-3); font-size: 11.5px; font-weight: 650; }
+.sd-conv.has-unread .sd-conv-top time { color: var(--anor); font-weight: 800; }
+.sd-conv-topic { display: flex; align-items: center; gap: 5px; min-width: 0; color: var(--siyoh-2); font-size: 12px; font-weight: 700; }
+.sd-conv-topic i { margin-left: 2px; padding: 1px 7px; border-radius: 8px; background: var(--qogoz-2); font-style: normal; font-weight: 750; }
+.sd-conv-preview { overflow: hidden; color: var(--siyoh-2); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.sd-conv.has-unread .sd-conv-preview { color: var(--siyoh); font-weight: 650; }
+.sd-conv-preview b { font-weight: 800; }
+.sd-conv-preview b.is-buyer { color: var(--anor); }
+.sd-conv-preview b.is-staff { color: var(--firuza); }
+.sd-conv-preview b.is-auto { color: var(--siyoh-3); }
+.sd-conv-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 3px; }
+.sd-conv-new { align-self: center; display: grid; flex: none; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px; background: var(--anor); color: #fff; font-size: 12px; font-weight: 900; }
+.sd-self-note { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 8px; padding: 10px 12px; border-radius: 14px; background: color-mix(in srgb, var(--lojuvard) 8%, var(--sahifa)); color: var(--lojuvard); font-size: 13px; line-height: 1.4; }
+.sd-self-note svg { flex: none; margin-top: 1px; }
+.sc-meta em.sc-who { background: none; padding: 0; opacity: .9; }
 .sd-thread-meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
 .sc { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .sc-order { margin-bottom: 8px; overflow: hidden; border-radius: 14px; background: var(--tilla-och); color: #6b4a12; }

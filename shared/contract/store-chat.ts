@@ -34,6 +34,12 @@ export type AdminConversation = {
   receiptPending: boolean;
   /** AI maslahatchidan o'tgan savol bor. */
   fromAi: boolean;
+  /** So'nggi xabar kimdan: xaridor, xodim yoki ish vaqtidan tashqari avtojavob (null — xabar yo'q). */
+  lastBy: "buyer" | "staff" | "auto" | null;
+  /** Hal qilinmagan va so'nggi so'z xaridorniki (yoki faqat avtojavob berilgan) — javob kutmoqda. */
+  waiting: boolean;
+  /** Xodimning o'zi xaridor sifatida yozgan yozishma: unga shu yerdan yozilgan javob o'ziga boradi. */
+  self: boolean;
 };
 
 export type AdminInbox = { items: AdminConversation[]; counts: Record<AdminInboxFilter, number> };

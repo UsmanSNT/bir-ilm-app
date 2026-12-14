@@ -13,7 +13,7 @@
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
 import { ApiException, badRequest, notFound } from "@/server/http/errors";
@@ -365,6 +365,25 @@ async function lastOrderMessages(db: Database, orderIds: string[]): Promise<Map<
   return new Map(rows.map((row) => [row.orderId!, row]));
 }
 
+/** Har xaridorning umumiy (buyurtmasiz) yozishmasidagi so'nggi xabar. */
+async function lastGeneralMessages(db: Database, userIds: string[]): Promise<Map<string, MessageRow>> {
+  if (!userIds.length) return new Map();
+  const lastIds = await db
+    .select({ id: sql<number>`max(${storeMessages.id})` })
+    .from(storeMessages)
+    .where(and(isNull(storeMessages.orderId), inArray(storeMessages.userId, userIds)))
+    .groupBy(storeMessages.userId);
+  const rows = lastIds.length ? await db.select().from(storeMessages).where(inArray(storeMessages.id, lastIds.map((r) => Number(r.id)))) : [];
+  return new Map(rows.map((row) => [row.userId, row]));
+}
+
+/** So'nggi xabar kimniki: avtojavob xodim javobi hisoblanmaydi. */
+function lastByOf(row: MessageRow | undefined): AdminConversation["lastBy"] {
+  if (!row) return null;
+  if (row.sender === "user") return "buyer";
+  return readMeta(row.meta).auto ? "auto" : "staff";
+}
+
 /** Xaridorga belgi uchun: umumiy yozishma va barcha buyurtmalardagi o'qilmaganlar (xabarlarni o'qilgan qilmaydi). */
 export async function userUnreadCount(db: Database, userId: string): Promise<number> {
   const thread = await db.query.storeThreads.findFirst({ where: eq(storeThreads.userId, userId), columns: { userUnread: true } });
@@ -567,11 +586,15 @@ export async function getThreadForAdmin(db: Database, userId: string, after = 0,
 }
 
 /** Belgilar uchun: yangi buyurtmalar, o'qilmagan xabarlar va tekshirilmagan cheklar. */
-export async function storeAttention(db: Database): Promise<StoreAttention> {
-  const [thread] = await db.select({ total: sql<number>`coalesce(sum(${storeThreads.adminUnread}), 0)` }).from(storeThreads);
+export async function storeAttention(db: Database, actorId: string | null = null): Promise<StoreAttention> {
+  // Xodimning o'zi xaridor sifatida yozgan xabarlari unga «yangi xabar» bo'lib ko'rinmaydi.
+  const [thread] = await db
+    .select({ total: sql<number>`coalesce(sum(${storeThreads.adminUnread}), 0)` })
+    .from(storeThreads)
+    .where(actorId ? ne(storeThreads.userId, actorId) : undefined);
   const [orders] = await db
     .select({
-      unread: sql<number>`coalesce(sum(${storeOrders.adminUnread}), 0)`,
+      unread: sql<number>`coalesce(sum(case when ${actorId ? sql`${storeOrders.userId} <> ${actorId}` : sql`1 = 1`} then ${storeOrders.adminUnread} else 0 end), 0)`,
       fresh: sql<number>`coalesce(sum(case when ${storeOrders.status} = 'new' then 1 else 0 end), 0)`,
     })
     .from(storeOrders);
@@ -634,6 +657,7 @@ export async function listAdminInbox(db: Database, actorId: string, filter: Admi
 
   const lastByOrder = await lastOrderMessages(db, orderRows.map((o) => o.id));
   const userIds = threads.map((t) => t.userId);
+  const lastByUser = await lastGeneralMessages(db, userIds);
   const orderIds = orderRows.map((o) => o.id);
   const pending = orderIds.length
     ? new Set((await db.select({ orderId: storeMessages.orderId }).from(storeMessages).where(and(inArray(storeMessages.orderId, orderIds), eq(storeMessages.receiptStatus, "pending")))).map((r) => r.orderId!))
@@ -650,6 +674,7 @@ export async function listAdminInbox(db: Database, actorId: string, filter: Admi
   const bookOf = new Map(flagged.filter((r) => r.bookTitle).map((r) => [r.userId, r.bookTitle!]));
 
   const staff = await staffNames(db);
+  const waitingOf = (lastBy: AdminConversation["lastBy"], resolved: boolean) => !resolved && (lastBy === "buyer" || lastBy === "auto");
   const all: AdminConversation[] = [
     ...threads.map((t) => ({
       key: `general:${t.userId}` as ConversationKey,
@@ -667,9 +692,16 @@ export async function listAdminInbox(db: Database, actorId: string, filter: Admi
       resolved: t.resolved,
       receiptPending: false,
       fromAi: fromAi.has(t.userId),
+      lastBy: lastByOf(lastByUser.get(t.userId)),
+      waiting: waitingOf(lastByOf(lastByUser.get(t.userId)), t.resolved),
+      self: t.userId === actorId,
     })),
     ...orderRows.map((o) => {
       const last = lastByOrder.get(o.id);
+      // Yetkazilgan yoki bekor qilingan buyurtma — hal qilingan hisoblanadi (yangi xabar kelmasa).
+      const resolved = o.resolved || ((o.status === "delivered" || o.status === "cancelled") && o.unread === 0);
+      // Holat o'zgarishi ham xodimning harakati: buyurtma ustida ish ketyapti, javob kutilmaydi.
+      const lastBy = lastByOf(last);
       return {
         key: `order:${o.id}` as ConversationKey,
         kind: "order" as const,
@@ -683,17 +715,20 @@ export async function listAdminInbox(db: Database, actorId: string, filter: Admi
         unread: o.unread,
         assigneeId: o.assigneeId,
         assigneeName: o.assigneeId ? staff.get(o.assigneeId) ?? null : null,
-        // Yetkazilgan yoki bekor qilingan buyurtma — hal qilingan hisoblanadi (yangi xabar kelmasa).
-        resolved: o.resolved || ((o.status === "delivered" || o.status === "cancelled") && o.unread === 0),
+        resolved,
         receiptPending: pending.has(o.id),
         fromAi: false,
+        lastBy,
+        waiting: waitingOf(lastBy, resolved) || (!resolved && pending.has(o.id)),
+        self: o.userId === actorId,
       };
     }),
   ];
   all.sort((a, b) => b.lastAt.localeCompare(a.lastAt));
 
   const matches: Record<AdminInboxFilter, (c: AdminConversation) => boolean> = {
-    new: (c) => c.unread > 0,
+    // O'zining xaridor yozishmasi «Yangi»da ko'rinmaydi: u xodimga kelgan xabar emas.
+    new: (c) => c.unread > 0 && !c.self,
     payment: (c) => c.receiptPending,
     mine: (c) => c.assigneeId === actorId && !c.resolved,
     open: (c) => !c.resolved,
