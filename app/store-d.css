@@ -107,13 +107,21 @@ button.sd-row:hover { background: var(--qogoz); }
 .sd-actions .sd-btn { flex: 1 1 140px; }
 
 /* Qidiruv va filtrlar */
-.sd-search { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; height: 48px; padding: 0 14px; border: 1px solid var(--chiziq); border-radius: 14px; background: var(--sahifa); color: var(--siyoh-3); }
-.sd-search:focus-within { border-color: var(--firuza-2); box-shadow: 0 0 0 3px #17a2a01f; }
-.sd-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; box-shadow: none !important; color: var(--siyoh); font-size: 15px; outline: none; }
+/* Qidiruv: ramkasiz, yumshoq soyali maydon; faol bo'lganda bitta ingichka firuza halqa. */
+.sd-search { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; height: 50px; padding: 0 8px 0 16px; border: 0; border-radius: 16px; background: var(--sahifa); box-shadow: 0 1px 1px #1b1a2e0a, 0 10px 22px -18px #1b1a2e80; color: var(--siyoh-3); transition: box-shadow .2s, background-color .2s, color .2s; }
+.sd-search:focus-within { background: #fff; box-shadow: 0 0 0 1.5px var(--firuza-2), 0 12px 26px -18px #0d7a7999; color: var(--firuza); }
+/* 16px: iOS faol maydonda sahifani kattalashtirmasin. Brauzerning umumiy fokus chizig'i bu yerda kerak emas. */
+.sd-search input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; background: transparent; box-shadow: none !important; color: var(--siyoh); font: 600 16px var(--f-ui); outline: none; -webkit-appearance: none; appearance: none; }
+.sd .sd-search input:focus, .sd .sd-search input:focus-visible { outline: none; }
+.sd-search input::placeholder { color: var(--siyoh-3); font-weight: 500; opacity: .8; }
+.sd-search input::-webkit-search-cancel-button, .sd-search input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; }
 .sd-search button { display: grid; place-items: center; padding: 4px; border: 0; background: none; }
-.sd-search.is-button { width: 100%; margin-top: 6px; font-size: 15px; text-align: left; }
+.sd-search .sd-search-clear { flex: none; width: 26px; height: 26px; padding: 0; border-radius: 50%; background: var(--qogoz-2); color: var(--siyoh-2); }
+.sd-search.is-button { width: 100%; margin-top: 6px; font: 500 16px var(--f-ui); text-align: left; }
 .sd-searchrow { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
-.sd-searchrow .sd-icon.is-boxed { width: 48px; height: 48px; }
+.sd-searchrow .sd-icon.is-boxed { width: 50px; height: 50px; border: 0; border-radius: 16px; box-shadow: 0 1px 1px #1b1a2e0a, 0 10px 22px -18px #1b1a2e80; }
+.sd-search-cancel { display: none; flex: none; padding: 8px 2px 8px 4px; border: 0; background: none; color: var(--firuza); font: 700 15px var(--f-ui); }
+.sd-search-count { margin: 12px 2px 0; color: var(--siyoh-3); font-size: 13px; font-weight: 650; }
 .sd-filters { margin-top: 10px; padding: 10px; border: 1px solid var(--chiziq); border-radius: 16px; background: var(--sahifa); }
 .sd-filters .sd-seg { margin-top: 0; }
 .sd-filter-toggles { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
@@ -424,6 +432,12 @@ button.sd-row:hover { background: var(--qogoz); }
   .sd-page { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
   .sd-fab { bottom: calc(max(8px, env(safe-area-inset-bottom)) + 62px + 16px); }
   .sd[data-composer] .dock { display: none; }
+  /* Telefonda qidiruv faol: klaviatura ustiga pastki menyu chiqmaydi, faqat qidiruv qatori qoladi. */
+  .sd:has(.sd-searchrow.is-searching) :is(.dock, .sd-top, .sd-fab) { display: none; }
+  .sd:has(.sd-searchrow.is-searching) .sd-page { padding-bottom: 24px; }
+  .sd-searchrow.is-searching { position: sticky; top: 0; z-index: 21; margin: 0 calc(-1 * clamp(16px, 3vw, 40px)); padding: 10px clamp(16px, 3vw, 40px); background: color-mix(in srgb, var(--qogoz) 94%, transparent); backdrop-filter: blur(10px); }
+  .sd-searchrow.is-searching .sd-icon.is-boxed { display: none; }
+  .sd-searchrow.is-searching .sd-search-cancel { display: block; }
   .sd[data-composer] .sd-page { padding-bottom: 0; }
   .sd[data-composer] .store-ai-form { bottom: calc(12px + env(safe-area-inset-bottom)); }
 }
@@ -433,5 +447,5 @@ button.sd-row:hover { background: var(--qogoz); }
   .sd-admin-book .sd-line-side { width: 100%; justify-content: flex-end; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sd-tile-cover .zb-cover, .sd-switch, .sd-switch span, .sd-btn, .sd-shelf-item, .sd-shelf-dots button::before, .sd-fab, .sd-fab.is-shown { transition: none; }
+  .sd-tile-cover .zb-cover, .sd-switch, .sd-switch span, .sd-btn, .sd-shelf-item, .sd-shelf-dots button::before, .sd-fab, .sd-fab.is-shown, .sd-search { transition: none; }
 }

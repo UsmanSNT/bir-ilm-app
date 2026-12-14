@@ -1,7 +1,7 @@
 "use client";
 
 /** Xaridor ekranlari: Bozor (vitrina), Katalog (qidiruv va filtrlar), Javonim (saqlangan kitoblar). */
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ArrowRight, Bell, BellOff, Bookmark, MessageCircle, Plus, Search, SlidersHorizontal, Sparkles, Store, Truck, X } from "lucide-react";
 import { formatPrice, inStock, priceOf, type StoreBook, type StorePublicSettings, type WishlistItem } from "@/shared/contract";
 import { BookCover } from "./store-ui";
@@ -163,6 +163,9 @@ export type CatalogSort = "popular" | "new" | "cheap" | "expensive";
 const SORTS: [CatalogSort, string][] = [["popular", "Mashhur"], ["new", "Yangi"], ["cheap", "Arzon"], ["expensive", "Qimmat"]];
 const ALL = "";
 
+/** Qidiruv uchun: kichik harf va o‘zbekcha tutuq belgilarining hamma ko‘rinishi bitta ' ga keltiriladi. */
+const fold = (text: string) => text.toLocaleLowerCase().replace(/[‘’ʻʼ`´]/g, "'");
+
 /** Katalog: qidiruv (nom, muallif, teg), janr, chegirma, mavjudlik va saralash. */
 export function Catalog({ books, onOpen, onAdd, preset, cartCount, onCart }: Shop & { preset: CatalogPreset; cartCount: number; onCart: () => void }) {
   const [query, setQuery] = useState(preset.query ?? "");
@@ -171,15 +174,24 @@ export function Catalog({ books, onOpen, onAdd, preset, cartCount, onCart }: Sho
   const [saleOnly, setSaleOnly] = useState(Boolean(preset.sale));
   const [stockOnly, setStockOnly] = useState(false);
   const [filters, setFilters] = useState(false);
+  // Telefonda qidiruv maydoni faol bo'lsa sarlavha, pastki menyu va filtr tugmasi yashiriladi (CSS).
+  const [searching, setSearching] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
 
   const categories = useMemo(() => [...new Set(books.map((b) => b.category).filter(Boolean))], [books]);
-  const q = query.trim().toLocaleLowerCase();
+  const q = fold(query).trim();
   const list = useMemo(() => {
+    // Har bir so'z nom, muallif, janr yoki teglarda uchrashi kerak (tartibi muhim emas).
+    const words = q.split(/\s+/).filter(Boolean);
+    const matches = (b: StoreBook) => {
+      const text = fold(`${b.title} ${b.author} ${b.category} ${b.tags.join(" ")}`);
+      return words.every((w) => text.includes(w));
+    };
     const out = books.filter((b) =>
       (category === ALL || b.category === category)
       && (!saleOnly || b.salePrice > 0)
       && (!stockOnly || inStock(b))
-      && (!q || `${b.title} ${b.author} ${b.tags.join(" ")}`.toLocaleLowerCase().includes(q)));
+      && (!words.length || matches(b)));
     const by: Record<CatalogSort, (a: StoreBook, b: StoreBook) => number> = {
       popular: (a, b) => b.reviews - a.reviews || b.rating - a.rating,
       new: (a, b) => b.createdAt.localeCompare(a.createdAt),
@@ -194,12 +206,34 @@ export function Catalog({ books, onOpen, onAdd, preset, cartCount, onCart }: Sho
   return (
     <>
       <TopBar large title="Katalog" sub={`${books.length} ta kitob`} right={<CartButton count={cartCount} onClick={onCart} />} />
-      <div className="sd-searchrow">
+      <div className={`sd-searchrow${searching ? " is-searching" : ""}`} role="search">
         <label className="sd-search">
-          <Search size={19} />
-          <input autoFocus={preset.focus} aria-label="Kitob, muallif yoki tegni izlash" placeholder="Kitob, muallif yoki teg…" value={query} onChange={(e) => setQuery(e.target.value)} />
-          {query && <button type="button" aria-label="Tozalash" onClick={() => setQuery("")}><X size={16} /></button>}
+          <Search size={19} aria-hidden />
+          <input
+            ref={input}
+            type="search"
+            enterKeyHint="search"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            autoFocus={preset.focus}
+            aria-label="Kitob, muallif yoki tegni izlash"
+            placeholder="Kitob, muallif yoki teg…"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            onFocus={() => setSearching(true)}
+            onBlur={() => setSearching(false)}
+            // Enter yoki Esc: klaviatura yopiladi, natijalar qoladi.
+            onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur(); }}
+          />
+          {query && (
+            <button type="button" className="sd-search-clear" aria-label="Tozalash" onPointerDown={(e) => e.preventDefault()} onClick={() => { setQuery(""); input.current?.focus(); }}>
+              <X size={14} strokeWidth={2.6} />
+            </button>
+          )}
         </label>
+        <button type="button" className="sd-search-cancel" onPointerDown={(e) => e.preventDefault()} onClick={() => { setQuery(""); input.current?.blur(); }}>Bekor</button>
         <button type="button" className={`sd-icon is-boxed${filters || active ? " is-on" : ""}`} aria-expanded={filters} aria-label="Filtrlar" onClick={() => setFilters((v) => !v)}>
           <SlidersHorizontal size={19} />{active > 0 && <b className="sd-badge">{active}</b>}
         </button>
@@ -219,6 +253,7 @@ export function Catalog({ books, onOpen, onAdd, preset, cartCount, onCart }: Sho
           {categories.map((c) => <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)}>{c}</button>)}
         </div>
       )}
+      {q && list.length > 0 && <p className="sd-search-count" aria-live="polite">{list.length} ta kitob topildi</p>}
       {list.length ? (
         <div className="sd-grid">{list.map((b) => <BookTile key={b.id} book={b} onOpen={() => onOpen(b)} onAdd={() => onAdd(b)} />)}</div>
       ) : (
