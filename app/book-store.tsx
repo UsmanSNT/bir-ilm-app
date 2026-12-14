@@ -39,7 +39,12 @@ import StoreMessages from "./store-messages";
 import { Catalog, Shelf, ShopHome, type CatalogPreset } from "./store-shop";
 
 /** Bir Ilm'dan do'konning qaysi joyini ochish (bildirishnoma, profil havolasi). `nonce` — har safar qayta ochish uchun. */
-export type StoreEntry = "home" | "messages" | "orders";
+export type StoreEntry = "home" | "messages" | "orders" | "admin" | "admin-chat" | "admin-orders";
+/** Xodim bo'limlari: rol tasdiqlansa shu yorliqda ochiladi, aks holda xaridor «Hisobim»i. */
+const ADMIN_ENTRY: Partial<Record<StoreEntry, AdminTab>> = { admin: "panel", "admin-chat": "chat", "admin-orders": "orders" };
+const SECTION_ENTRY: Record<string, StoreEntry> = { messages: "messages", admin: "admin", "admin-chat": "admin-chat", "admin-orders": "admin-orders" };
+/** "store:<bo'lim>" havolasidagi bo'lim nomi → kirish nuqtasi; noma'lumi — «Xaridlarim». */
+export const storeEntryOf = (section: string): StoreEntry => SECTION_ENTRY[section] ?? "orders";
 /** `restore` — sahifa qayta yuklanganda eslab qolingan do'kon holati (nav-memory.ts), tekshirilmagan. */
 export type StoreRoute = { entry: StoreEntry; nonce: number; restore?: unknown };
 
@@ -121,6 +126,7 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
 
   // ── Xaridor holati ──
   const [memory] = useState(() => readMemory(route?.restore));
+  const entryTab = route ? ADMIN_ENTRY[route.entry] : undefined;
   const [tab, setTab] = useState<BuyerTab>(memory?.tab ?? (route && route.entry !== "home" ? "account" : "home"));
   const [stack, setStack] = useState<View[]>(() => memory?.stack ?? firstStack(route));
   const [catalogPreset, setCatalogPreset] = useState<{ preset: CatalogPreset; key: number }>({ preset: {}, key: 0 });
@@ -128,12 +134,15 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
   const [editingBook, setEditingBook] = useState<string | null>(null);
 
   // ── Xodim holati ──
-  const [mode, setMode] = useState<"buyer" | "admin">(memory?.mode ?? "buyer");
-  const [adminTab, setAdminTab] = useState<AdminTab>(memory?.adminTab ?? "panel");
+  const [mode, setMode] = useState<"buyer" | "admin">(memory?.mode ?? (entryTab ? "admin" : "buyer"));
+  const [adminTab, setAdminTab] = useState<AdminTab>(memory?.adminTab ?? entryTab ?? "panel");
   const [adminPreset, setAdminPreset] = useState<{ preset: AdminPreset; key: number }>({ preset: {}, key: 0 });
   const [adminThread, setAdminThread] = useState<AdminThreadRef | null>(memory?.adminThread ?? null);
   const [adminSettings, setAdminSettings] = useState(memory?.adminSettings ?? false);
   const admin = staff && mode === "admin";
+  // Xodim ko'rinishi so'ralgan, hisob yoki rol hali kelmagan: xaridor sahifasi bir lahza ham ko'rinmasin.
+  // Pastki menyu (Bir Ilm'ga qaytish) shu payt ham ishlaydi.
+  const roleLoading = mode === "admin" && (viewer === null || (signedIn && me === null));
 
   const store = useStoreBooks();
   const cart = useCart(store.items);
@@ -369,7 +378,7 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
           center={{ label: "Bir Ilm", ariaLabel: "Bir Ilm bosh sahifasiga qaytish", icon: "brand", onClick: onBack }}
         />
       )}
-      <main className="sd-page">{admin ? adminScreen() : buyerScreen()}</main>
+      <main className="sd-page">{roleLoading ? <Loading /> : admin ? adminScreen() : buyerScreen()}</main>
 
       {editingBook && me?.can.books && <StoreBookEditor id={editingBook} onClose={() => { setEditingBook(null); store.reload(); }} />}
       {viewer && <LoginDialog viewer={viewer} open={loginOpen} onOpenChange={setLoginOpen} />}

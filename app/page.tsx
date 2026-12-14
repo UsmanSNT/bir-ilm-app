@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import Dock from "./dock";
-import BookStore, { type StoreEntry, type StoreRoute } from "./book-store";
+import BookStore, { storeEntryOf, type StoreEntry, type StoreRoute } from "./book-store";
 import {
   Dialog,
   DialogClose,
@@ -424,9 +424,9 @@ export default function App() {
   }, [data.note, noteReady]);
 
   const go = (value: string) => {
-    // "store:<bo'lim>" — Book Store bo'limi (xaridlar yoki xabarlar); qolgani — Bir Ilm yorliqlari.
+    // "store:<bo'lim>" — Book Store bo'limi (xaridlar, xabarlar yoki xodim bo'limlari); qolgani — Bir Ilm yorliqlari.
     if (value.startsWith("store:")) {
-      openStoreAccount(value === "store:messages" ? "messages" : "orders");
+      openStoreAccount(storeEntryOf(value.slice("store:".length)));
       return;
     }
     // Mehmon uchun profil = kirish oynasi; joriy bo'lim saqlanadi.

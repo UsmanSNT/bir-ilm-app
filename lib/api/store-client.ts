@@ -309,13 +309,16 @@ export function useStoreInbox(enabled: boolean): { inbox: StoreInbox | null; rel
 
 export const fetchStoreMe = () => call<StoreMe>("/store/me");
 
+const NOT_STAFF: StoreMe = { role: null, can: { orders: false, chat: false, books: false, settings: false, staff: false } };
+
 /** Joriy foydalanuvchining do'kondagi roli (Bir Ilm rolidan mustaqil). Mehmon/xaridor — `role: null`. */
 export function useStoreMe(enabled: boolean): StoreMe | null {
   const [me, setMe] = useState<StoreMe | null>(null);
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
-    fetchStoreMe().then((m) => { if (alive) setMe(m); }).catch(() => undefined);
+    // Xatoda — oddiy xaridor: kutish holati cheksiz qolmasin.
+    fetchStoreMe().then((m) => { if (alive) setMe(m); }).catch(() => { if (alive) setMe(NOT_STAFF); });
     return () => { alive = false; };
   }, [enabled]);
   return enabled ? me : null;

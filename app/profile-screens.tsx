@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Activity, ArrowRight, Bell, BookOpen, HeartHandshake, Bookmark, CalendarDays, Camera, ChartNoAxesColumnIncreasing, ChevronLeft, ChevronRight, CircleHelp, Crown, Download, ListChecks, Globe, Heart, Info, KeyRound, Languages, LogOut, Mail, MessageCircle, ShieldCheck, ShoppingBag, Smartphone, Lock, UserRound, Users } from "lucide-react";
+import { Activity, ArrowRight, Bell, BookOpen, HeartHandshake, Bookmark, CalendarDays, Camera, ChartNoAxesColumnIncreasing, ChevronLeft, ChevronRight, CircleHelp, Crown, Download, ListChecks, Globe, Heart, Info, KeyRound, Languages, LogOut, Mail, MessageCircle, ShieldCheck, ShoppingBag, Smartphone, Store, Lock, UserRound, Users } from "lucide-react";
 import { useViewer } from "@/lib/api/roles-client";
 import { useCatalog } from "@/lib/api/books-client";
+import { useStoreAttention, useStoreMe } from "@/lib/api/store-client";
 import type { Book, ReceivedReaction } from "@/shared/contract";
 import { fetchReceivedReactions } from "@/lib/api/notifications-client";
 import { canModerate } from "@/shared/contract/roles";
@@ -65,6 +66,9 @@ export default function ProfileScreens(p: ProfileScreensProps) {
   const installable = useInstallAvailable();
   const featured = useCatalog().active;
   const role = viewer?.role ?? "user";
+  // Do'kon xodimi (Bir Ilm rolidan mustaqil): buyurtmalar va xaridorlar xabarlariga profildan ham kiriladi.
+  const storeStaff = Boolean(useStoreMe(Boolean(viewer?.signedIn))?.role);
+  const storeAttention = useStoreAttention(storeStaff && screen === "settings");
   const signOut = () => void signOutViewer();
   useEffect(() => {
     const controller = new AbortController();
@@ -128,14 +132,21 @@ export default function ProfileScreens(p: ProfileScreensProps) {
   ];
   if (viewer?.signedIn) securityItems.push({ id: "twofactor", title: "Ikki bosqichli himoya", icon: Lock, tone: "tilla", value: viewer.twoFactor ? "Yoqilgan" : "O‘chiq", onClick: () => open("twofactor") });
   if (viewer?.accounts.some(a => a.provider === "email")) securityItems.push({ id: "password", title: viewer.hasPassword ? "Parolni o‘zgartirish" : "Parol o‘rnatish", icon: KeyRound, tone: "kulrang", onClick: () => open("password") });
-  const adminItems: MenuItem[] = role === "admin"
-    ? [
-        { id: "admin", title: "Boshqaruv paneli", icon: Crown, tone: "tilla", value: "Rollar", onClick: () => open("admin") },
-        { id: "site", title: "Ijtimoiy tarmoqlar va donat", icon: Globe, tone: "firuza", value: "Havolalar", onClick: () => open("site") },
-        // Matn va video, jamoa, o'tgan kitoblar — bitta joyda: «Biz haqimizda» sahifasining sozlamalari.
-        { id: "aboutAdmin", title: "Biz haqimizda", icon: Info, tone: "lojuvard", value: "Matn, jamoa, kitoblar", onClick: () => p.onNavigate("about:settings") },
-      ]
-    : [];
+  // Yangi xabar yoki chek bo'lsa — chatga, yangi buyurtma bo'lsa — buyurtmalarga, aks holda panelga.
+  const storeSection = storeAttention.chats + storeAttention.receipts ? "admin-chat" : storeAttention.orders ? "admin-orders" : "admin";
+  const adminItems: MenuItem[] = [
+    ...(storeStaff
+      ? [{ id: "storeAdmin", title: "Do‘kon boshqaruvi", icon: Store, tone: "yashil", value: storeAttention.total ? `${storeAttention.total} ta yangi` : "Buyurtma, chat", onClick: () => p.onNavigate(`store:${storeSection}`) } satisfies MenuItem]
+      : []),
+    ...(role === "admin"
+      ? [
+          { id: "admin", title: "Boshqaruv paneli", icon: Crown, tone: "tilla", value: "Rollar", onClick: () => open("admin") },
+          { id: "site", title: "Ijtimoiy tarmoqlar va donat", icon: Globe, tone: "firuza", value: "Havolalar", onClick: () => open("site") },
+          // Matn va video, jamoa, o'tgan kitoblar — bitta joyda: «Biz haqimizda» sahifasining sozlamalari.
+          { id: "aboutAdmin", title: "Biz haqimizda", icon: Info, tone: "lojuvard", value: "Matn, jamoa, kitoblar", onClick: () => p.onNavigate("about:settings") },
+        ] satisfies MenuItem[]
+      : []),
+  ];
   if (canModerate(role)) adminItems.push({ id: "quizzes", title: "Viktorinalar", icon: ListChecks, tone: "binafsha", value: "Savollar", onClick: () => open("quizzes") });
   const menuGroups: MenuGroup[] = [
     { id: "account", title: "Shaxsiy hisob", items: accountItems },
@@ -196,7 +207,7 @@ export default function ProfileScreens(p: ProfileScreensProps) {
         <header className="p-header">
           <button className="p-icon" aria-label="Orqaga" onClick={() => open(backTo)}><ChevronLeft size={23} /></button>
           <h1>{titles[screen]}</h1>
-          {screen === "activity" ? <button className="p-icon" aria-label="Xabarlar" onClick={() => p.onNavigate("store:messages")}><Mail size={22} /></button> : <span />}
+          {screen === "activity" ? <button className="p-icon" aria-label={storeStaff ? "Do‘kon xabarlari" : "Xabarlar"} onClick={() => p.onNavigate(storeStaff ? "store:admin-chat" : "store:messages")}><Mail size={22} /></button> : <span />}
         </header>
       </div>
     )}
