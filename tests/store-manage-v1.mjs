@@ -287,6 +287,24 @@ try {
   assert.equal(sqlite.prepare("SELECT stock FROM books WHERE id = ?").get(bookA.id).stock, 3, "Bekor qilinsa omborga qaytadi");
   const lastStatus = (await operator.call(adminChat.GET, `/api/v1/admin/store-chat/${buyer.userId}?order=${o1.id}`, { params: { userId: buyer.userId } })).data.messages.at(-1);
   assert.equal(lastStatus.body, "Xaridor buyurtmani bekor qildi");
+  const again = (await buyer.call(cancelRoute.POST, `/api/v1/store/orders/${o1.id}/cancel`, { method: "POST", params: { id: o1.id }, body: { reason: "Yana" } })).data;
+  assert.equal(again.status, "cancelled", "Qayta bekor qilish xato bermaydi");
+  assert.equal(sqlite.prepare("SELECT stock FROM books WHERE id = ?").get(bookA.id).stock, 3, "Ikki marta bekor qilinsa ham ombor bir marta qaytadi");
+
+  await buyer.call(cart.PUT, "/api/v1/store/cart", { method: "PUT", body: { items: [{ bookId: bookA.id, qty: 1 }] } });
+  const o3 = (await buyer.call(orders.POST, "/api/v1/store/orders", { method: "POST", body: { ...o0, id: orderId(), name: "Aziz Karimov" }, expect: 201 })).data;
+  assert.equal(sqlite.prepare("SELECT stock FROM books WHERE id = ?").get(bookA.id).stock, 2);
+  await buyer.call(cancelRoute.POST, `/api/v1/store/orders/${o3.id}/cancel`, { method: "POST", params: { id: o3.id }, body: { reason: "x".repeat(201) }, expect: 422 });
+  const withReason = (await buyer.call(cancelRoute.POST, `/api/v1/store/orders/${o3.id}/cancel`, { method: "POST", params: { id: o3.id }, body: { reason: "  Boshqa kitob tanlayman " } })).data;
+  assert.equal(withReason.status, "cancelled");
+  assert.equal(sqlite.prepare("SELECT stock FROM books WHERE id = ?").get(bookA.id).stock, 3);
+  const o3chat = (await operator.call(adminChat.GET, `/api/v1/admin/store-chat/${buyer.userId}?order=${o3.id}`, { params: { userId: buyer.userId } })).data;
+  assert.equal(o3chat.messages.at(-1).body, "Xaridor buyurtmani bekor qildi\nSabab: Boshqa kitob tanlayman", "Sabab xodimga boradi");
+  assert.equal(o3chat.thread.name, "Aziz Karimov", "Xodim yozishmasi buyurtmadagi ism bilan");
+  assert.match(o3chat.messages[0].body, /^Yangi buyurtma: 1 ta kitob · ₩/);
+  assert.match(o3chat.messages[0].body, /\nKimdan: Aziz Karimov\n/);
+  assert.match(o3chat.messages[0].body, /1\. .+ — 1 ta × ₩15,000 = ₩15,000/);
+  assert.match(o3chat.messages[0].body, /\nManzil: Seoul, Gangnam-gu 12/);
   await biAdmin.call(adminOrder.PATCH, `/api/v1/admin/orders/${o2.id}`, { method: "PATCH", params: { id: o2.id }, body: { status: "preparing" } });
   await buyer.call(cancelRoute.POST, `/api/v1/store/orders/${o2.id}/cancel`, { method: "POST", params: { id: o2.id }, expect: 400 });
   await biAdmin.call(adminOrder.PATCH, `/api/v1/admin/orders/${o2.id}`, { method: "PATCH", params: { id: o2.id }, body: { status: "new" } });
@@ -300,6 +318,7 @@ try {
   assert.match(req.body, /₩60,000/);
 
   assert.equal((await upload(buyer, chatImage, "/api/v1/store/chat/image?receipt=1")).status, 400, "Chek faqat buyurtma yozishmasida");
+  assert.equal((await upload(buyer, chatImage, `/api/v1/store/chat/image?order=${o1.id}&receipt=1`)).status, 400, "Bekor qilingan buyurtmaga chek yuborilmaydi");
   const rc = await upload(buyer, chatImage, `/api/v1/store/chat/image?order=${o2.id}&receipt=1`);
   assert.equal(rc.status, 201);
   assert.equal(rc.payload.data.kind, "receipt");
@@ -313,6 +332,10 @@ try {
   assert.equal(myOrders.find((o) => o.id === o2.id).receiptPending, true);
   let box = (await operator.call(inboxRoute.GET, "/api/v1/store/admin/inbox?filter=payment")).data;
   assert.deepEqual(box.items.map((c) => c.key), [`order:${o2.id}`], "To'lov tekshiruvi filtri");
+  assert.equal(box.items[0].name, "Xaridor", "Qutida buyurtmadagi ism-familya");
+  assert.equal(box.items[0].orderTotal, 60000);
+  const blocked = await buyer.call(cancelRoute.POST, `/api/v1/store/orders/${o2.id}/cancel`, { method: "POST", params: { id: o2.id }, expect: 400 });
+  assert.match(JSON.stringify(blocked), /cheki yuborilgan/, "Chek tekshirilayotganda xaridor o'zi bekor qila olmaydi");
   assert.ok(box.counts.payment >= 1);
   const attention = (await operator.call(attentionRoute.GET, "/api/v1/store/admin/attention")).data;
   assert.ok(attention.receipts >= 1);

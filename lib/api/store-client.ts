@@ -201,7 +201,8 @@ export function useCart(books: StoreBook[]) {
 
 export const fetchOrders = () => call<{ items: StoreOrder[] }>("/store/orders").then((d) => d.items);
 export const placeOrder = (input: PlaceOrderInput) => call<StoreOrder>("/store/orders", json("POST", input));
-export const cancelOrder = (id: string) => call<StoreOrder>(`/store/orders/${enc(id)}/cancel`, { method: "POST" });
+/** Xaridor to'lovdan oldin bekor qiladi; sabab ixtiyoriy (xodimlarga chatda ko'rinadi). */
+export const cancelOrder = (id: string, reason = "") => call<StoreOrder>(`/store/orders/${enc(id)}/cancel`, json("POST", { reason }));
 export const fetchMyReviews = () => call<{ items: MyReview[] }>("/store/reviews").then((d) => d.items);
 
 export const fetchStoreProfile = () => call<StoreProfile>("/store/profile");

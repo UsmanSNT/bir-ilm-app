@@ -15,7 +15,7 @@ import { activeSalePrice, withItems } from "./store-order-view";
 import { getStoreSettings } from "./store-settings";
 import { parseTags } from "./books";
 import { ensureUser } from "./social";
-import { alertAdminsOfOrder } from "./admin-alerts";
+import { alertAdminsOfCancel, alertAdminsOfOrder } from "./admin-alerts";
 import { deliveryFeeFor, ebookAccessFor, ebookSourceOf, storeToday } from "@/shared/contract";
 import type {
   OrderDelivery,
@@ -31,7 +31,7 @@ import type {
   StoreOrder,
 } from "@/shared/contract";
 
-const { books, bookReviews, storeCartItems, storeOrders, storeOrderItems, users } = schema;
+const { books, bookReviews, storeCartItems, storeMessages, storeOrders, storeOrderItems, users } = schema;
 
 // Jadval nomlari to'g'ridan-to'g'ri: drizzle korrelyatsion subquery'da ustunni jadvalsiz yozadi.
 const ratingSql = sql<number>`coalesce((select avg(rating) from book_reviews where book_reviews.book_id = books.id), 0)`;
@@ -228,42 +228,75 @@ export async function listAllOrders(db: Database, status?: OrderStatus): Promise
   return withItems(db, rows);
 }
 
-/** Admin: holatni o'zgartiradi. Xaridorning shu buyurtma yozishmasiga holat xabari tushadi (belgi bilan). */
-export async function setOrderStatus(db: Database, id: string, status: OrderStatus, adminId: string): Promise<StoreOrder> {
-  const row = await db.query.storeOrders.findFirst({ where: eq(storeOrders.id, id) });
-  if (!row) throw notFound("Buyurtma topilmadi.");
-  if (row.status !== status) {
-    // Bekor qilinsa — nusxalar omborga qaytadi; qayta ochilsa — yana olinadi.
-    const restock = status === "cancelled" ? 1 : row.status === "cancelled" ? -1 : 0;
-    const items = restock ? await db.select({ bookId: storeOrderItems.bookId, qty: storeOrderItems.qty }).from(storeOrderItems).where(eq(storeOrderItems.orderId, id)) : [];
-    await db.batch([
-      db.update(storeOrders).set({ status, updatedAt: new Date().toISOString() }).where(eq(storeOrders.id, id)),
-      ...(restock ? stockStatements(db, items, restock) : []),
-      ...orderStatusStatements(db, adminId, row, status),
-    ]);
-  }
+async function orderView(db: Database, id: string): Promise<StoreOrder> {
   const fresh = await db.query.storeOrders.findFirst({ where: eq(storeOrders.id, id) });
   if (!fresh) throw notFound("Buyurtma topilmadi.");
   const [order] = await withItems(db, [fresh]);
   return order;
 }
 
+const orderLines = (db: Database, id: string) =>
+  db.select({ bookId: storeOrderItems.bookId, qty: storeOrderItems.qty }).from(storeOrderItems).where(eq(storeOrderItems.orderId, id));
+
 /**
- * Xaridor o'z buyurtmasini bekor qiladi: faqat to'lov tasdiqlanmagan (yangi) bo'lsa.
- * Holat xabari buyurtma chatiga tushadi va adminga ko'rinadi.
+ * Holatni almashtiradi — faqat u hali `from` bo'lsa (compare-and-swap). Shu orada boshqa so'rov (xodim yoki
+ * xaridor) holatni o'zgartirgan bo'lsa `false`: ombor ikki marta qaytmaydi va holat xabari takrorlanmaydi.
  */
-export async function cancelOwnOrder(db: Database, userId: string, id: string): Promise<StoreOrder> {
+async function swapStatus(db: Database, id: string, from: OrderStatus, to: OrderStatus): Promise<boolean> {
+  const won = await db
+    .update(storeOrders)
+    .set({ status: to, updatedAt: new Date().toISOString() })
+    .where(and(eq(storeOrders.id, id), eq(storeOrders.status, from)))
+    .returning({ id: storeOrders.id });
+  return won.length > 0;
+}
+
+/** Admin: holatni o'zgartiradi. Xaridorning shu buyurtma yozishmasiga holat xabari tushadi (belgi bilan). */
+export async function setOrderStatus(db: Database, id: string, status: OrderStatus, adminId: string): Promise<StoreOrder> {
+  const row = await db.query.storeOrders.findFirst({ where: eq(storeOrders.id, id) });
+  if (!row) throw notFound("Buyurtma topilmadi.");
+  if (row.status !== status) {
+    if (!(await swapStatus(db, id, row.status, status))) {
+      throw new ApiException("bad_request", "Buyurtma holati shu orada o‘zgardi. Yangilab, qayta urinib ko‘ring.", 409);
+    }
+    // Bekor qilinsa — nusxalar omborga qaytadi; qayta ochilsa — yana olinadi.
+    const restock = status === "cancelled" ? 1 : row.status === "cancelled" ? -1 : 0;
+    const items = restock ? await orderLines(db, id) : [];
+    await db.batch([...orderStatusStatements(db, adminId, row, status), ...(restock ? stockStatements(db, items, restock) : [])]);
+  }
+  return orderView(db, id);
+}
+
+/** Buyurtmada xodim hali tekshirmagan to'lov cheki bormi. */
+async function hasPendingReceipt(db: Database, orderId: string): Promise<boolean> {
+  const row = await db.query.storeMessages.findFirst({
+    where: and(eq(storeMessages.orderId, orderId), eq(storeMessages.receiptStatus, "pending")),
+    columns: { id: true },
+  });
+  return Boolean(row);
+}
+
+/**
+ * Xaridor o'z buyurtmasini bekor qiladi — faqat to'lovdan oldin: holat «yangi» va tekshirilayotgan chek yo'q.
+ * Chek yuborilgan yoki to'lov tasdiqlangan bo'lsa — pul masalasi, faqat do'kon orqali.
+ * Takroriy so'rov (ikki marta bosish) xato bermaydi: bekor qilingan buyurtma qaytadi.
+ * Natija: ombor qaytadi, buyurtma chatiga sababi bilan tizim xabari tushadi (xodimlarga yangi xabar), xodimlarga Telegram/email.
+ */
+export async function cancelOwnOrder(db: Database, userId: string, id: string, reason = ""): Promise<StoreOrder> {
   const row = await db.query.storeOrders.findFirst({ where: and(eq(storeOrders.id, id), eq(storeOrders.userId, userId)) });
   if (!row) throw notFound("Buyurtma topilmadi.");
-  if (row.status !== "new") throw badRequest("To‘lov tasdiqlangan buyurtmani bekor qilish uchun adminga yozing.");
-  const items = await db.select({ bookId: storeOrderItems.bookId, qty: storeOrderItems.qty }).from(storeOrderItems).where(eq(storeOrderItems.orderId, id));
-  await db.batch([
-    db.update(storeOrders).set({ status: "cancelled", updatedAt: new Date().toISOString() }).where(eq(storeOrders.id, id)),
-    ...stockStatements(db, items, 1),
-    ...orderStatusStatements(db, userId, row, "cancelled", "user"),
-  ]);
-  const fresh = await db.query.storeOrders.findFirst({ where: eq(storeOrders.id, id) });
-  const [order] = await withItems(db, [fresh!]);
+  if (row.status === "cancelled") return orderView(db, id);
+  if (row.status !== "new") throw badRequest("To‘lov tasdiqlangan buyurtmani bekor qilish uchun do‘konga yozing.");
+  if (await hasPendingReceipt(db, id)) throw badRequest("To‘lov cheki yuborilgan. Bekor qilish uchun do‘konga yozing.");
+  if (!(await swapStatus(db, id, "new", "cancelled"))) {
+    const now = await orderView(db, id);
+    if (now.status === "cancelled") return now;
+    throw badRequest("To‘lov tasdiqlangan buyurtmani bekor qilish uchun do‘konga yozing.");
+  }
+  const items = await orderLines(db, id);
+  await db.batch([...orderStatusStatements(db, userId, row, "cancelled", "user", reason), ...stockStatements(db, items, 1)]);
+  const order = await orderView(db, id);
+  void alertAdminsOfCancel(db, order, reason).catch((error) => console.error("[store] bekor qilish xabari ketmadi:", error));
   return order;
 }
 

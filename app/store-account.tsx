@@ -11,7 +11,6 @@ import {
 import { toast } from "sonner";
 import {
   addAddress,
-  cancelOrder,
   deleteAddress,
   fetchAddresses,
   fetchMyReviews,
@@ -38,6 +37,7 @@ import {
   type Viewer,
 } from "@/shared/contract";
 import { OrderProgress } from "./order-status";
+import { buyerCanCancel, CancelOrderSheet } from "./store-order-card";
 import { BookCover } from "./store-ui";
 import { Card, Chip, dateLabel, Empty, initialOf, Label, Loading, Row, Segmented, SwitchRow, TopBar } from "./store-kit";
 
@@ -148,22 +148,9 @@ export function OrdersScreen({ orders, signedIn, onBack, onOpen, onLogin, onCata
 export function OrderScreen({ order, books, onBack, onChat, onOpenBook, onChanged }: {
   order: StoreOrder; books: StoreBook[]; onBack: () => void; onChat: () => void; onOpenBook: (book: StoreBook) => void; onChanged: (order: StoreOrder) => void;
 }) {
-  const [busy, setBusy] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const byId = new Map(books.map((b) => [b.id, b]));
   const itemsTotal = order.lines.reduce((n, l) => n + l.price * l.qty, 0);
-
-  async function cancel() {
-    if (!window.confirm("Buyurtma bekor qilinsinmi?")) return;
-    setBusy(true);
-    try {
-      onChanged(await cancelOrder(order.id));
-      toast.success("Buyurtma bekor qilindi");
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Bekor qilinmadi.");
-    } finally {
-      setBusy(false);
-    }
-  }
 
   return (
     <>
@@ -171,7 +158,7 @@ export function OrderScreen({ order, books, onBack, onChat, onOpenBook, onChange
       <Card className="sd-pad">
         <div className="sd-order-head"><strong>{ORDER_STATUS_BUYER_LABELS[order.status]}</strong>{order.receiptPending && <Chip tone="tilla">Chek tekshirilmoqda</Chip>}</div>
         <OrderProgress status={order.status} />
-        {order.status === "new" && !order.receiptPending && <p className="sd-hint">To‘lov rekvizitlari chatda. To‘lagach, chek rasmini chatga yuboring.</p>}
+        {buyerCanCancel(order) && <p className="sd-hint">To‘lov rekvizitlari chatda. To‘lagach, chek rasmini chatga yuboring. To‘lovdan oldin buyurtmani bekor qilishingiz mumkin.</p>}
       </Card>
 
       <Label>Kitoblar</Label>
@@ -204,11 +191,12 @@ export function OrderScreen({ order, books, onBack, onChat, onOpenBook, onChange
       </Card>
 
       <div className="sd-actions">
-        {order.status === "new" && <button type="button" className="sd-btn is-ghost is-danger" disabled={busy} onClick={() => void cancel()}><X size={16} />Bekor qilish</button>}
+        {buyerCanCancel(order) && <button type="button" className="sd-btn is-ghost is-danger" onClick={() => setCancelling(true)}><X size={16} />Bekor qilish</button>}
         <button type="button" className="sd-btn is-primary" onClick={onChat}>
           <MessageCircle size={17} />Buyurtma chati{order.userUnread > 0 && <b className="sd-count">{order.userUnread}</b>}
         </button>
       </div>
+      {cancelling && <CancelOrderSheet order={order} onClose={() => setCancelling(false)} onCancelled={onChanged} />}
     </>
   );
 }

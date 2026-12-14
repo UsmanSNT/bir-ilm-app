@@ -134,9 +134,9 @@ export function AdminOrders({ initial = "new", onOpen }: { initial?: OrderStatus
           {orders.map((o) => (
             <li key={o.id}>
               <article className="sd-order is-admin">
-                <button type="button" className="sd-order-main" onClick={() => onOpen({ userId: o.userId, orderId: o.id, title: `№ ${o.id}` })}>
-                  <span className="sd-order-head"><strong>№ {o.id}</strong><span className="sd-status" data-status={o.status}>{ORDER_STATUS_LABELS[o.status]}</span></span>
-                  <span className="sd-muted">{o.name} · {dateLabel(o.createdAt)} · {DELIVERY_LABELS[o.delivery]}</span>
+                <button type="button" className="sd-order-main" onClick={() => onOpen({ userId: o.userId, orderId: o.id, title: o.name })}>
+                  <span className="sd-order-head"><strong>{o.name}</strong><span className="sd-status" data-status={o.status}>{ORDER_STATUS_LABELS[o.status]}</span></span>
+                  <span className="sd-muted">№ {o.id} · {dateLabel(o.createdAt)} · {DELIVERY_LABELS[o.delivery]}</span>
                   <span className="sd-muted sd-clamp">{o.lines.map((l) => `${l.title} ×${l.qty}`).join(", ")}</span>
                   <span className="sd-order-foot">
                     <strong>{formatPrice(o.total)}</strong>
@@ -221,7 +221,7 @@ function ConversationRow({ c, onOpen }: { c: AdminConversation; onOpen: () => vo
         </span>
         <span className="sd-conv-topic">
           {c.orderId
-            ? <><Package size={13} aria-hidden />Buyurtma № {c.orderId}{c.orderStatus && <i>{ORDER_STATUS_LABELS[c.orderStatus]}</i>}</>
+            ? <><Package size={13} aria-hidden /><span className="sd-conv-topic-text">{c.orderTotal !== null && `${formatPrice(c.orderTotal)} · `}№ {c.orderId}</span>{c.orderStatus && <i>{ORDER_STATUS_LABELS[c.orderStatus]}</i>}</>
             : c.bookTitle ? <><BookOpen size={13} aria-hidden />{c.bookTitle}</> : <><MessageCircle size={13} aria-hidden />Umumiy savol</>}
         </span>
         <span className="sd-conv-preview">

@@ -269,8 +269,8 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
             <div className="sd-thread">
               <TopBar
                 onBack={pop}
-                title={top.orderId ? `№ ${top.orderId}` : "Bir Ilm do‘koni"}
-                sub={[top.orderId ? "Buyurtma chati" : "", settings ? (settings.open ? "Operator onlayn" : `Operator ${settings.workStart}–${settings.workEnd} da`) : ""].filter(Boolean).join(" · ") || undefined}
+                title={top.orderId ? "Buyurtma chati" : "Bir Ilm do‘koni"}
+                sub={[top.orderId ? `№ ${top.orderId}` : "", settings ? (settings.open ? "Operator onlayn" : `Operator ${settings.workStart}–${settings.workEnd} da`) : ""].filter(Boolean).join(" · ") || undefined}
               />
               <StoreChatThread
                 key={`${top.orderId ?? "general"}-${top.book?.id ?? ""}`}

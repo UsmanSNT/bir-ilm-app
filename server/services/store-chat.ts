@@ -21,7 +21,7 @@ import { mediaRoot } from "./books";
 import { requireSignedIn } from "./community";
 import { getStoreSettings } from "./store-settings";
 import { staffIds } from "./store-staff";
-import { withItems, type OrderRow } from "./store-order-view";
+import { orderDetailsText, withItems, type OrderRow, type OrderTextSource } from "./store-order-view";
 import type {
   AdminConversation,
   AdminInbox,
@@ -30,7 +30,6 @@ import type {
   ConversationKey,
   ConversationPatch,
   OrderStatus,
-  PlaceOrderInput,
   ReceiptDecision,
   Requisites,
   StoreAttention,
@@ -179,39 +178,30 @@ function messageStatements(db: Database, message: NewMessage) {
 }
 
 /** Buyurtma yaratilganda uning yozishmasiga birinchi xabar (placeOrder batch'iga qo'shiladi). */
-export function orderMessageStatements(
-  db: Database,
-  userId: string,
-  order: PlaceOrderInput & { total: number; deliveryFee: number; lines: { title: string; qty: number; price: number }[] },
-) {
-  const items = order.lines.map((l) => `• ${l.title} ×${l.qty} — ${formatPrice(l.price * l.qty)}`).join("\n");
-  const body = [
-    `Buyurtma № ${order.id}`,
-    items,
-    ...(order.deliveryFee ? [`Yetkazish: ${formatPrice(order.deliveryFee)}`] : []),
-    `Jami: ${formatPrice(order.total)}`,
-    `${order.name} · ${order.phone}${order.telegram ? ` · @${order.telegram}` : ""}`,
-    order.delivery === "pickup" ? `O‘zi olib ketadi: ${order.address}` : order.address,
-    ...(order.note ? [`Izoh: ${order.note}`] : []),
-    "To‘lov uchun hisob raqamni admin shu chatda yuboradi.",
-  ].join("\n");
-  return messageStatements(db, { userId, sender: "user", senderId: userId, kind: "order", body, orderId: order.id });
+export function orderMessageStatements(db: Database, userId: string, order: OrderTextSource) {
+  // Ilova kartani buyurtma ma'lumotidan chizadi; matn — ro'yxatdagi ko'rinish va eski mijozlar uchun.
+  return messageStatements(db, { userId, sender: "user", senderId: userId, kind: "order", body: orderDetailsText(order), orderId: order.id });
 }
 
-/** Buyurtma holati o'zgarganda shu buyurtma yozishmasiga tizim xabari (batch'ga qo'shiladi). Xaridor bekor qilsa — `sender` "user". */
+/**
+ * Buyurtma holati o'zgarganda shu buyurtma yozishmasiga tizim xabari (batch'ga qo'shiladi).
+ * Xaridor bekor qilsa — `sender` "user" (xodimlarga yangi xabar bo'lib ko'rinadi, yozishma qayta ochiladi), sababi bilan.
+ */
 export function orderStatusStatements(
   db: Database,
   actorId: string,
   order: { id: string; userId: string },
   status: OrderStatus,
   sender: "user" | "admin" = "admin",
+  reason = "",
 ) {
+  const byBuyer = sender === "user" && status === "cancelled";
   return messageStatements(db, {
     userId: order.userId,
     sender,
     senderId: actorId,
     kind: "status",
-    body: sender === "user" && status === "cancelled" ? "Xaridor buyurtmani bekor qildi" : `Holat: ${ORDER_STATUS_LABELS[status]}`,
+    body: byBuyer ? `Xaridor buyurtmani bekor qildi${reason ? `\nSabab: ${reason}` : ""}` : `Holat: ${ORDER_STATUS_LABELS[status]}`,
     orderId: order.id,
   });
 }
@@ -447,9 +437,11 @@ export async function sendImage(
   if (bytes.length > STORE_LIMITS.chatImageBytes) throw new ApiException("bad_request", "Rasm 5 MB dan oshmasin.", 413);
   if (!hasImageSignature(mime, bytes.subarray(0, 16))) throw badRequest("Fayl rasm emas.");
   if (!(await db.query.users.findFirst({ where: eq(users.id, userId), columns: { id: true } }))) throw notFound("Xaridor topilmadi.");
-  if (orderId) await ownOrderRow(db, userId, orderId);
-  const isReceipt = receipt && sender === "user" && orderId !== null;
+  const order = orderId ? await ownOrderRow(db, userId, orderId) : null;
+  const isReceipt = receipt && sender === "user" && order !== null;
   if (receipt && !isReceipt) throw badRequest("Chek faqat buyurtma yozishmasida yuboriladi.");
+  // Bekor qilingan buyurtmaga chek qabul qilinmaydi (xaridor o'zi bekor qilgan bo'lishi mumkin).
+  if (isReceipt && order.status === "cancelled") throw badRequest("Buyurtma bekor qilingan — chek kerak emas.");
   limitSend(actorId);
 
   const file = `${Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(36).padStart(2, "0")).join("").slice(0, 20)}.${IMAGE_EXT[mime]}`;
@@ -559,7 +551,8 @@ export async function getThreadForAdmin(db: Database, userId: string, after = 0,
     const readTo = lastIdOf(messages, row.adminReadId);
     if (row.adminUnread > 0 || readTo > row.adminReadId) await db.update(storeOrders).set({ adminUnread: 0, adminReadId: readTo }).where(eq(storeOrders.id, orderId));
     const order = await orderSnapshot(db, orderId);
-    const thread = { userId, name: customer.name, lastMessageAt: row.createdAt, lastPreview: "", unread: row.adminUnread };
+    // Buyurtmada — buyurtmadagi ism-familya (hisob nomi qisqa yoki taxallus bo'lishi mumkin).
+    const thread = { userId, name: row.name.trim() || customer.name, lastMessageAt: row.createdAt, lastPreview: "", unread: row.adminUnread };
     return { thread, messages, order, readId: row.userReadId, assigneeId: row.assigneeId, resolved: row.resolved };
   }
 
@@ -643,8 +636,11 @@ export async function listAdminInbox(db: Database, actorId: string, filter: Admi
     .select({
       id: storeOrders.id,
       userId: storeOrders.userId,
-      name: users.name,
+      name: storeOrders.name,
+      // Ikki jadvalda ham `name` bor: D1 takroriy ustun nomini rad etadi, shuning uchun alohida nom.
+      account: sql<string>`${users.name}`.as("account_name"),
       status: storeOrders.status,
+      total: storeOrders.total,
       createdAt: storeOrders.createdAt,
       unread: storeOrders.adminUnread,
       assigneeId: storeOrders.assigneeId,
@@ -683,6 +679,7 @@ export async function listAdminInbox(db: Database, actorId: string, filter: Admi
       name: t.name,
       orderId: null,
       orderStatus: null,
+      orderTotal: null,
       bookTitle: bookOf.get(t.userId) ?? null,
       preview: t.preview,
       lastAt: t.lastAt,
@@ -706,9 +703,10 @@ export async function listAdminInbox(db: Database, actorId: string, filter: Admi
         key: `order:${o.id}` as ConversationKey,
         kind: "order" as const,
         userId: o.userId,
-        name: o.name,
+        name: o.name.trim() || o.account,
         orderId: o.id,
         orderStatus: o.status,
+        orderTotal: o.total,
         bookTitle: null,
         preview: last ? preview(last.kind, last.body) : "",
         lastAt: last?.createdAt ?? o.createdAt,

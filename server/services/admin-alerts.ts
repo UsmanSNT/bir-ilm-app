@@ -9,8 +9,9 @@
 import { eq, inArray } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
-import { DELIVERY_LABELS, formatPrice, PAYMENT_LABELS, type StoreOrder } from "@/shared/contract";
+import { formatPrice, type StoreOrder } from "@/shared/contract";
 import { canSendEmail, canSendTelegram, sendEmail, sendTelegram } from "./notify";
+import { orderDetailsText } from "./store-order-view";
 import { staffIds } from "./store-staff";
 
 const { users, authAccounts } = schema;
@@ -18,11 +19,20 @@ const { users, authAccounts } = schema;
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
+/** Yangi buyurtma xabari: sarlavhada xaridorning ismi (raqam emas), keyin kimdan / nima / nechta / qanchadan / jami / manzil. */
 export function orderAlertText(order: StoreOrder): string {
-  const lines = order.lines.map((l) => `• ${l.title} ×${l.qty}`).join("\n");
-  const contact = [order.phone, order.telegram ? `@${order.telegram}` : ""].filter(Boolean).join(" · ");
-  const where = order.delivery === "pickup" ? `${DELIVERY_LABELS.pickup}: ${order.address}` : order.address;
-  return `🛒 Yangi buyurtma № ${order.id}\n${order.name} — ${contact}\n${where}\n\n${lines}\n\nJami: ${formatPrice(order.total)} · ${PAYMENT_LABELS[order.payment]}`;
+  return `🛒 ${order.name}\n${orderDetailsText(order)}`;
+}
+
+/** Xaridor to'lovdan oldin bekor qildi: xodim rekvizit yubormasin, kitoblar omborga qaytgan. */
+export function cancelAlertText(order: StoreOrder, reason = ""): string {
+  const count = order.lines.reduce((sum, line) => sum + line.qty, 0);
+  return [
+    `❌ ${order.name} buyurtmani bekor qildi`,
+    `№ ${order.id} · ${count} ta kitob · ${formatPrice(order.total)}`,
+    ...(reason ? [`Sabab: ${reason}`] : []),
+    "Kitoblar omborga qaytarildi.",
+  ].join("\n");
 }
 
 async function orderRecipients(db: Database): Promise<string[]> {
@@ -33,7 +43,15 @@ async function orderRecipients(db: Database): Promise<string[]> {
 }
 
 /** Buyurtma xodimlariga yuboradi. Xato bo'lsa buyurtmaga ta'sir qilmaydi; nechta kanalga ketgani qaytadi. */
-export async function alertAdminsOfOrder(db: Database, order: StoreOrder): Promise<number> {
+export function alertAdminsOfOrder(db: Database, order: StoreOrder): Promise<number> {
+  return alertOrderStaff(db, orderAlertText(order), `Bir Ilm: ${order.name} — yangi buyurtma ${order.id}`);
+}
+
+export function alertAdminsOfCancel(db: Database, order: StoreOrder, reason = ""): Promise<number> {
+  return alertOrderStaff(db, cancelAlertText(order, reason), `Bir Ilm: ${order.name} buyurtmani bekor qildi (${order.id})`);
+}
+
+async function alertOrderStaff(db: Database, text: string, subject: string): Promise<number> {
   if (!canSendEmail() && !canSendTelegram()) return 0;
   const recipients = await orderRecipients(db);
   if (!recipients.length) return 0;
@@ -42,13 +60,12 @@ export async function alertAdminsOfOrder(db: Database, order: StoreOrder): Promi
     .from(authAccounts)
     .where(inArray(authAccounts.userId, recipients));
 
-  const text = orderAlertText(order);
   const html = `<p>${escapeHtml(text).replace(/\n/g, "<br>")}</p>`;
   const telegramIds = new Set(accounts.filter((a) => a.provider === "telegram").map((a) => a.subject));
   const emails = new Set(accounts.map((a) => a.email).filter((e): e is string => Boolean(e)));
   const results = await Promise.all([
     ...[...telegramIds].map((chat) => sendTelegram(chat, text)),
-    ...[...emails].map((to) => sendEmail(to, `Bir Ilm: yangi buyurtma ${order.id}`, text, html)),
+    ...[...emails].map((to) => sendEmail(to, subject, text, html)),
   ]);
   return results.filter(Boolean).length;
 }

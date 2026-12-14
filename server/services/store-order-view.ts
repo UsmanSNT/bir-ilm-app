@@ -2,7 +2,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
-import { storeToday, type StoreOrder } from "@/shared/contract";
+import { DELIVERY_LABELS, formatPrice, storeToday, type StoreOrder } from "@/shared/contract";
 
 const { storeMessages, storeOrderItems } = schema;
 export type OrderRow = typeof schema.storeOrders.$inferSelect;
@@ -53,4 +53,38 @@ export async function withItems(db: Database, rows: OrderRow[]): Promise<StoreOr
     .from(storeMessages)
     .where(and(inArray(storeMessages.orderId, ids), eq(storeMessages.receiptStatus, "pending")));
   return toOrders(rows, items, new Set(pending.map((row) => row.orderId!)));
+}
+
+/** Buyurtma matni uchun kerakli maydonlar (yaratilayotgan buyurtma ham, bazadagisi ham). */
+export type OrderTextSource = Pick<StoreOrder, "id" | "name" | "phone" | "telegram" | "delivery" | "address" | "note" | "deliveryFee" | "total"> & {
+  lines: { title: string; qty: number; price: number }[];
+};
+
+/**
+ * Buyurtmaning o'qilishi oson matni: kimdan, nima, nechta, qanchadan, jami, manzil.
+ * Chatdagi buyurtma xabari (eski mijozlar va ro'yxatdagi ko'rinish uchun) va xodimlarga Telegram/email xabari shu matndan.
+ * Birinchi qator — qisqa xulosa (yozishmalar ro'yxatida ko'rinadi).
+ */
+export function orderDetailsText(order: OrderTextSource): string {
+  const count = order.lines.reduce((sum, line) => sum + line.qty, 0);
+  const itemsTotal = order.lines.reduce((sum, line) => sum + line.price * line.qty, 0);
+  const pickup = order.delivery === "pickup";
+  return [
+    `Yangi buyurtma: ${count} ta kitob · ${formatPrice(order.total)}`,
+    `№ ${order.id}`,
+    "",
+    `Kimdan: ${order.name}`,
+    `Telefon: ${order.phone}`,
+    ...(order.telegram ? [`Telegram: @${order.telegram}`] : []),
+    "",
+    "Kitoblar:",
+    ...order.lines.map((line, i) => `${i + 1}. ${line.title} — ${line.qty} ta × ${formatPrice(line.price)} = ${formatPrice(line.price * line.qty)}`),
+    "",
+    `Kitoblar narxi: ${formatPrice(itemsTotal)}`,
+    `Yetkazish: ${pickup ? DELIVERY_LABELS.pickup : order.deliveryFee ? `${formatPrice(order.deliveryFee)} (${DELIVERY_LABELS.post})` : `bepul (${DELIVERY_LABELS.post})`}`,
+    `Jami: ${formatPrice(order.total)}`,
+    "",
+    `${pickup ? "Olib ketish joyi" : "Manzil"}: ${order.address}`,
+    ...(order.note ? [`Izoh: ${order.note}`] : []),
+  ].join("\n");
 }

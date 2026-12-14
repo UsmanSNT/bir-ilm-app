@@ -469,10 +469,6 @@
 .op-step.is-done .op-label { color: #1f7a52; }
 .op-step[aria-current="step"] .op-dot { box-shadow: 0 0 0 3px rgba(31, 122, 82, .18); }
 .op-cancelled { display: inline-flex; align-items: center; gap: 6px; margin: 8px 0 0; color: #9a3b2c; font-size: 13px; font-weight: 700; }
-.os-summary { display: grid; gap: 6px; padding: 12px; border: 1px solid #e3d9c2; border-radius: 14px; background: #fffdf7; }
-.os-summary-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.os-total { color: #172351; font-weight: 800; }
-.os-lines { margin: 0; color: #6f6858; font-size: 12px; }
 .os-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .os-actions button { min-height: 36px; padding: 0 12px; border: 1px solid #d6cbb3; border-radius: 10px; background: #fff; color: #172351; font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
 .os-actions button:disabled { opacity: .5; cursor: default; }

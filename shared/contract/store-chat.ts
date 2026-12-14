@@ -19,9 +19,12 @@ export type AdminConversation = {
   key: ConversationKey;
   kind: "general" | "order";
   userId: string;
+  /** Kim: buyurtma yozishmasida — buyurtmadagi ism-familya (qadoqqa yoziladigan), umumiyda — hisob nomi. */
   name: string;
   orderId: string | null;
   orderStatus: OrderStatus | null;
+  /** Buyurtma summasi (umumiy savolda null). */
+  orderTotal: number | null;
   /** Umumiy savol qaysi kitob haqida boshlangan (oxirgi kitobli xabar). */
   bookTitle: string | null;
   preview: string;

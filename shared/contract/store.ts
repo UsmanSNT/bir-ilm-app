@@ -50,6 +50,11 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
 };
 /** Xaridor ko'radigan nom: yangi buyurtma — to'lov kutilmoqda. */
 export const ORDER_STATUS_BUYER_LABELS: Record<OrderStatus, string> = { ...ORDER_STATUS_LABELS, new: "To‘lov kutilmoqda" };
+/** Xaridor to'lovdan oldin bekor qilganda tanlaydigan sabablar (ixtiyoriy; o'zi ham yozishi mumkin). */
+export const CANCEL_REASONS = ["Fikrimni o‘zgartirdim", "Boshqa kitob tanlayman", "Narxi yoki yetkazish to‘g‘ri kelmadi", "Xato buyurtma berdim"] as const;
+export const cancelOrderSchema = z.object({ reason: z.string().trim().max(200, "Sabab 200 belgidan oshmasin.").default("") });
+export type CancelOrderInput = z.infer<typeof cancelOrderSchema>;
+
 /** Xaridor ko'radigan jarayon bosqichlari (ketma-ket). */
 export const ORDER_PROGRESS = ["confirmed", "preparing", "shipped", "delivered"] as const;
 

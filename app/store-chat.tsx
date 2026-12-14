@@ -3,6 +3,7 @@
 /**
  * Do'kon yozishmasi (xaridor ham, xodim ham shu oynadan foydalanadi).
  * Xabar turlari: matn, rasm, buyurtma kartasi, to'lov rekvizitlari (nusxalash bilan), chek (holati bilan), tizim xabari.
+ * Buyurtma yozishmasida tepada holat paneli (keyingi qadam bilan); xaridor to'lovdan oldin buyurtmani bekor qila oladi.
  * Yangi xabarlar jonli keladi (WS belgisi → HTTP orqali qayta o'qish); o'qildi belgisi va tezkor javoblar bor.
  */
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
@@ -22,15 +23,13 @@ import {
 import { useStoreRefresh } from "@/lib/api/store-live";
 import {
   formatPrice,
-  ORDER_STATUS_BUYER_LABELS,
-  ORDER_STATUS_LABELS,
   STORE_CHAT_IMAGE_TYPES,
   STORE_LIMITS,
   type QuickReply,
   type StoreMessage,
   type StoreOrder,
 } from "@/shared/contract";
-import { OrderStatusActions, OrderSummary } from "./order-status";
+import { buyerCanCancel, CancelOrderSheet, copyText, messageAnchor, OrderCard, OrderPanel } from "./store-order-card";
 
 const hm = (iso: string) => new Date(iso).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" });
 function dayOf(iso: string): string {
@@ -44,20 +43,14 @@ function dayOf(iso: string): string {
 
 const RECEIPT_LABEL = { pending: "Chek · tekshirilmoqda", approved: "Chek · tasdiqlandi", rejected: "Chek · rad etildi" } as const;
 
-async function copy(text: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    toast.success("Nusxalandi");
-  } catch {
-    toast.error("Nusxalab bo‘lmadi — qo‘lda belgilang.");
-  }
-}
-
-function Bubble({ m, mine, read, side, onZoom, onReview }: {
+function Bubble({ m, mine, read, side, order, onZoom, onReview }: {
   m: StoreMessage; mine: boolean; read: boolean; side: "user" | "admin";
+  /** Buyurtma xabari uchun — shu buyurtmaning joriy ma'lumoti (tuzilmali karta chiziladi). */
+  order: StoreOrder | null;
   onZoom: (url: string) => void; onReview: (m: StoreMessage, decision: "approve" | "reject") => void;
 }) {
-  if (m.kind === "status" || m.kind === "system") return <li className="sc-system"><span>{m.body}</span></li>;
+  const anchor = messageAnchor(m.id);
+  if (m.kind === "status" || m.kind === "system") return <li id={anchor} className="sc-system"><span>{m.body}</span></li>;
 
   const meta = (
     <span className="sc-meta">
@@ -69,22 +62,31 @@ function Bubble({ m, mine, read, side, onZoom, onReview }: {
     </span>
   );
 
+  if (m.kind === "order" && order) {
+    return (
+      <li id={anchor} className={`sc-msg is-card ${mine ? "is-mine" : "is-theirs"}`}>
+        <OrderCard order={order} side={side} />
+        {meta}
+      </li>
+    );
+  }
+
   if (m.kind === "requisites" && m.requisites) {
     const r = m.requisites;
     return (
-      <li className={`sc-msg is-card ${mine ? "is-mine" : "is-theirs"}`}>
+      <li id={anchor} className={`sc-msg is-card ${mine ? "is-mine" : "is-theirs"}`}>
         <section className="sc-req" aria-label="To‘lov rekvizitlari">
           <header><span><CreditCard size={16} /></span><strong>To‘lov rekvizitlari</strong></header>
           {r.bank && <small>{r.bank}</small>}
           <div className="sc-req-account">
             <strong>{r.account}</strong>
-            <button type="button" onClick={() => void copy(r.account.replace(/\s+/g, ""))} aria-label="Hisob raqamini nusxalash"><Copy size={14} />Nusxa</button>
+            <button type="button" onClick={() => void copyText(r.account.replace(/\s+/g, ""))} aria-label="Hisob raqamini nusxalash"><Copy size={14} />Nusxa</button>
           </div>
           {r.holder && <small>Qabul qiluvchi: {r.holder}</small>}
           {r.amount !== null && (
             <div className="sc-req-amount">
               <strong>Summa: {formatPrice(r.amount)}</strong>
-              <button type="button" onClick={() => void copy(String(r.amount))} aria-label="Summani nusxalash"><Copy size={14} /></button>
+              <button type="button" onClick={() => void copyText(String(r.amount))} aria-label="Summani nusxalash"><Copy size={14} /></button>
             </div>
           )}
           {r.note && <p>{r.note}</p>}
@@ -96,7 +98,7 @@ function Bubble({ m, mine, read, side, onZoom, onReview }: {
 
   const receipt = m.kind === "receipt" ? m.receiptStatus ?? "pending" : null;
   return (
-    <li className={`sc-msg ${mine ? "is-mine" : "is-theirs"}${m.kind === "order" ? " is-order" : ""}${receipt ? ` is-receipt is-${receipt}` : ""}`}>
+    <li id={anchor} className={`sc-msg ${mine ? "is-mine" : "is-theirs"}${m.kind === "order" ? " is-order" : ""}${receipt ? ` is-receipt is-${receipt}` : ""}`}>
       {m.kind === "order" && <span className="sc-tag"><ShoppingBag size={13} />Buyurtma</span>}
       {m.bookTitle && <span className="sc-tag"><BookOpen size={13} />{m.bookTitle}</span>}
       {m.imageUrl && (
@@ -152,7 +154,7 @@ export default function StoreChatThread({ side, customerId, orderId, book, quick
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [zoom, setZoom] = useState<string | null>(null);
-  const [details, setDetails] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
   const [aboutBook, setAboutBook] = useState(book ?? null);
   const endRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -267,7 +269,7 @@ export default function StoreChatThread({ side, customerId, orderId, book, quick
 
   const order = data?.order ?? null;
   const setOrder = (o: StoreOrder) => { setData((d) => (d ? { ...d, order: o } : d)); onOrder?.(o); load(); };
-  const waitingPayment = order?.status === "new";
+  const canCancel = side === "user" && order !== null && buyerCanCancel(order);
   const buyerChips = side === "user"
     ? (order ? ["Yetkazish qachon bo‘ladi?", "Manzilni o‘zgartirmoqchiman"] : ["Kitob bormi?", "Yetkazish narxi qancha?"])
     : [];
@@ -284,19 +286,15 @@ export default function StoreChatThread({ side, customerId, orderId, book, quick
   return (
     <div className="sc">
       {order && (
-        <div className={`sc-order is-${order.status}`}>
-          <button type="button" className="sc-order-strip" onClick={() => setDetails((v) => !v)} aria-expanded={details}>
-            <Receipt size={17} />
-            <span>№ {order.id} · {(side === "admin" ? ORDER_STATUS_LABELS : ORDER_STATUS_BUYER_LABELS)[order.status]}{order.receiptPending ? " · chek keldi" : ""}</span>
-            <small>{details ? "Yopish" : "Batafsil"}</small>
-          </button>
-          {details && (
-            <div className="sc-order-body">
-              <OrderSummary order={order} />
-              {side === "admin" && <OrderStatusActions order={order} onChange={setOrder} />}
-            </div>
-          )}
-        </div>
+        <OrderPanel
+          order={order}
+          side={side}
+          messages={data?.messages ?? []}
+          busy={busy}
+          onChange={setOrder}
+          onReceipt={() => pickFile(true)}
+          onCancel={() => setCancelling(true)}
+        />
       )}
 
       <ul className="sc-list" aria-live="polite" aria-label="Yozishma">
@@ -305,8 +303,7 @@ export default function StoreChatThread({ side, customerId, orderId, book, quick
         {data?.messages.length === 0 && !error && <li className="sc-note">{empty}</li>}
         {rows.map((r) => ("day" in r
           ? <li key={`d-${r.day}`} className="sc-day"><span>{r.day}</span></li>
-          : <Bubble key={r.id} m={r} side={side} mine={r.sender === side} read={r.id <= (data?.readId ?? 0)} onZoom={setZoom} onReview={(m, d) => void review(m, d)} />))}
-        <div ref={endRef} />
+          : <Bubble key={r.id} m={r} side={side} order={r.kind === "order" && order?.id === r.orderId ? order : null} mine={r.sender === side} read={r.id <= (data?.readId ?? 0)} onZoom={setZoom} onReview={(m, d) => void review(m, d)} />))}
       </ul>
 
       <div className="sc-composer">
@@ -314,8 +311,9 @@ export default function StoreChatThread({ side, customerId, orderId, book, quick
           <p className="sc-about"><BookOpen size={14} />«{aboutBook.title}» haqida yozasiz <button type="button" onClick={() => setAboutBook(null)} aria-label="Kitobni olib tashlash"><X size={14} /></button></p>
         )}
         <div className="sc-chips" role="group" aria-label="Tezkor amallar">
-          {side === "user" && order && waitingPayment && <button type="button" className="is-accent" disabled={busy} onClick={() => pickFile(true)}><Receipt size={14} />Chek yuborish</button>}
-          {side === "admin" && <button type="button" className="is-accent" disabled={busy} onClick={() => void requisites()}><CreditCard size={14} />Rekvizit yuborish</button>}
+          {canCancel && <button type="button" className="is-accent" disabled={busy} onClick={() => pickFile(true)}><Receipt size={14} />Chek yuborish</button>}
+          {canCancel && <button type="button" className="is-danger" disabled={busy} onClick={() => setCancelling(true)}><X size={14} />Bekor qilish</button>}
+          {side === "admin" && order?.status !== "cancelled" && <button type="button" className="is-accent" disabled={busy} onClick={() => void requisites()}><CreditCard size={14} />Rekvizit yuborish</button>}
           {side === "admin" && quickReplies.map((q) => <button key={q.id} type="button" disabled={busy} onClick={() => setDraft(q.body)} title={q.body}>{q.title}</button>)}
           {buyerChips.map((text) => <button key={text} type="button" disabled={busy} onClick={() => void sendText(text)}>{text}</button>)}
         </div>
@@ -326,6 +324,10 @@ export default function StoreChatThread({ side, customerId, orderId, book, quick
           <button type="submit" className="sc-send" disabled={busy || !draft.trim()} aria-label="Yuborish"><Send size={18} /></button>
         </form>
       </div>
+      {/* Oxirgi xabarga o'tish belgisi kompozerdan keyin: kompozer yopishib turgani uchun oxirgi xabar uning ostida qolmaydi. */}
+      <div ref={endRef} aria-hidden />
+
+      {cancelling && order && <CancelOrderSheet order={order} onClose={() => setCancelling(false)} onCancelled={setOrder} />}
 
       {zoom && (
         <div className="sc-zoom" role="dialog" aria-modal="true" aria-label="Rasm" onClick={() => setZoom(null)}>

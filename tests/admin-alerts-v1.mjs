@@ -53,7 +53,7 @@ const { sqlite } = await import(d1Module);
 
 const load = (path) => import(new URL(path, projectRoot).href);
 const { tryGetDb } = await import(new URL("server/db/client.ts", projectRoot).href);
-const { alertAdminsOfOrder, orderAlertText } = await import(new URL("server/services/admin-alerts.ts", projectRoot).href);
+const { alertAdminsOfOrder, cancelAlertText, orderAlertText } = await import(new URL("server/services/admin-alerts.ts", projectRoot).href);
 const db = await tryGetDb();
 assert.ok(db, "baza ulanishi");
 
@@ -65,7 +65,12 @@ const order = {
 
 // Matn
 const text = orderAlertText(order);
-assert.ok(text.includes("BI-TEST123456") && text.includes("Raqamli qala ×2") && text.includes("₩59,000") && text.includes("@sinov_user") && text.includes("+821012345678"));
+assert.ok(text.startsWith("🛒 Sinov Xaridor\n"), "Sarlavhada — xaridorning ismi, buyurtma raqami emas");
+for (const part of ["№ BI-TEST123456", "Kimdan: Sinov Xaridor", "Telefon: +821012345678", "Telegram: @sinov_user", "1. Raqamli qala — 2 ta × ₩29,500 = ₩59,000", "Jami: ₩59,000", "Manzil: Seoul, Gangnam 12-3, 405"]) {
+  assert.ok(text.includes(part), `Matnda bo'lsin: ${part}`);
+}
+const cancelText = cancelAlertText(order, "Fikrimni o‘zgartirdim");
+assert.ok(cancelText.startsWith("❌ Sinov Xaridor buyurtmani bekor qildi") && cancelText.includes("Sabab: Fikrimni o‘zgartirdim") && cancelText.includes("BI-TEST123456"));
 
 const suffix = Math.random().toString(36).slice(2, 8);
 const adminId = `reader_alert_admin_${suffix}`;
@@ -115,7 +120,7 @@ try {
   assert.equal(await alertAdminsOfOrder(db, order), 1);
   assert.deepEqual(sent.map((s) => String(s.body.chat_id)), ["555000111"], "Faqat do'kon operatoriga");
   const pickupText = orderAlertText({ ...order, delivery: "pickup", address: "Do'kon, Ansan" });
-  assert.ok(pickupText.includes("O‘zingiz olib ketasiz: Do'kon, Ansan"));
+  assert.ok(pickupText.includes("Yetkazish: O‘zingiz olib ketasiz") && pickupText.includes("Olib ketish joyi: Do'kon, Ansan"));
   console.log("PASS: Do'kon xodimi bor bo'lsa — xabar faqat do'kon xodimlariga; olib ketish matnda ko'rinadi.");
   console.log("\nHAMMASI O'TDI: adminga xabar.");
 } finally {
