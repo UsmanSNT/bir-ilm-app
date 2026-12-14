@@ -5,7 +5,7 @@
  * almashtirgich, narx belgisi va bo'sh holat. Hamma do'kon ekranlari shu bloklardan yig'iladi.
  */
 import type { ReactNode } from "react";
-import { ChevronLeft, ChevronRight, ShoppingBag, type LucideIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, Plus, ShoppingBasket, type LucideIcon } from "lucide-react";
 import { formatPrice, priceOf, type StoreBook } from "@/shared/contract";
 
 export type Tone = "lojuvard" | "firuza" | "tilla" | "anor" | "kulrang";
@@ -137,12 +137,12 @@ export const dateLabel = (iso: string) => new Date(iso).toLocaleDateString("ru-R
 /** Ism bosh harfi (avatar uchun). */
 export const initialOf = (name: string) => (name.trim().slice(0, 1) || "K").toUpperCase();
 
-/** Savat tugmasi: oq doira, firuza ikonka va soni bilan nishon. */
-export function CartButton({ count, onClick }: { count: number; onClick: () => void }) {
+/** «Savatga qo'shish» belgisi: savat va burchagida kichik «+». */
+export function AddToCartIcon({ size = 17 }: { size?: number }) {
   return (
-    <button type="button" className="sd-cart" onClick={onClick} aria-label={count ? `Savat, ${count} ta kitob` : "Savat"} title="Savat">
-      <ShoppingBag size={21} strokeWidth={2.1} aria-hidden />
-      {count > 0 && <b>{count > 99 ? "99+" : count}</b>}
-    </button>
+    <span className="sd-addicon" aria-hidden>
+      <ShoppingBasket size={size} strokeWidth={2.2} />
+      <Plus className="sd-addicon-plus" size={Math.round(size * 0.6)} strokeWidth={3.4} />
+    </span>
   );
 }

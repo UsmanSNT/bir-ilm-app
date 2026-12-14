@@ -87,6 +87,7 @@ export function AccountHome({ viewer, me, attention, cartCount, shelfCount, orde
         <Row icon={Package} tone="lojuvard" title="Buyurtmalarim" value={active ? `${active} ta faol` : undefined} onClick={() => onView("orders")} />
         <Row icon={MessageCircle} tone="firuza" title="Xabarlar" sub="Operator va buyurtma yozishmalari" badge={unread} onClick={() => onView("inbox")} />
         <Row icon={ShoppingBag} tone="anor" title="Savat" value={cartCount ? `${cartCount} ta` : undefined} onClick={() => onView("cart")} />
+        <Row icon={Bookmark} tone="firuza" title="Javonim" sub="Saqlangan kitoblar" value={shelfCount ? `${shelfCount} ta` : undefined} onClick={() => onView("shelf")} />
         <Row icon={Star} tone="tilla" title="Baholarim" onClick={() => onView("reviews")} />
       </Card>
 

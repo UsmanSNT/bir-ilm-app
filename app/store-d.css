@@ -156,9 +156,6 @@ button.sd-row:hover { background: var(--qogoz); }
 .sd-more { display: grid; flex: none; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: var(--sahifa); box-shadow: inset 0 0 0 1px var(--chiziq); color: var(--siyoh); }
 .sd-more:hover { background: var(--qogoz-2); }
 /* Savat tugmasi */
-.sd-cart { position: relative; display: grid; flex: none; place-items: center; width: 48px; height: 48px; padding: 0; border: 0; border-radius: 50%; background: var(--sahifa); color: var(--firuza); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--firuza) 28%, transparent), 0 8px 18px -12px #0d7a79; }
-.sd-cart:hover { background: color-mix(in srgb, var(--firuza) 8%, var(--sahifa)); }
-.sd-cart b { position: absolute; top: -3px; right: -3px; display: grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px; background: var(--firuza); color: #fff; font-size: 11px; font-weight: 900; box-shadow: 0 0 0 2.5px var(--qogoz); }
 /* Suzuvchi chat tugmasi: pastga surilganda chiqadi */
 .sd-fab { position: fixed; right: 18px; bottom: 28px; z-index: 45; display: grid; place-items: center; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 50%; background: var(--siyoh); color: #fff !important; box-shadow: 0 0 0 3px var(--qogoz), 0 14px 26px -10px #1b1a2e; opacity: 0; visibility: hidden; transform: translateY(14px) scale(.85); transition: opacity .25s, transform .25s, visibility 0s .25s; }
 .sd-fab.is-shown { opacity: 1; visibility: visible; transform: none; transition: opacity .25s, transform .25s, visibility 0s; }
@@ -186,7 +183,7 @@ button.sd-row:hover { background: var(--qogoz); }
 .sd-tile { position: relative; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
 .sd-tile-cover { position: relative; display: block; padding: 0; border: 0; background: none; }
 .sd-tile-media { position: relative; display: grid; place-items: center; padding: 18px 20px; border-radius: 24px; background: color-mix(in srgb, var(--tint, var(--tilla-2)) 20%, var(--sahifa)); }
-.sd-tile-media .sd-add { position: absolute; right: -6px; bottom: -10px; width: 40px; height: 40px; border-radius: 50%; background: var(--siyoh); box-shadow: 0 0 0 4px var(--qogoz); }
+.sd-tile-media .sd-add { position: absolute; right: -4px; bottom: -8px; width: 34px; height: 34px; border-radius: 50%; background: var(--siyoh); box-shadow: 0 0 0 3px var(--qogoz); }
 .sd-ribbon { position: absolute; top: 12px; left: -4px; z-index: 2; padding: 4px 10px 4px 9px; border-radius: 0 9px 9px 0; background: var(--anor); color: #fff; font-size: 12px; font-weight: 900; }
 .sd-ribbon::before { content: ""; position: absolute; left: 0; bottom: -4px; border: 2px solid #9b2620; border-left-color: transparent; border-bottom-color: transparent; }
 .sd-ribbon.is-new { background: var(--firuza); }
@@ -204,6 +201,8 @@ button.sd-row:hover { background: var(--qogoz); }
 .sd-tile .sd-stock { margin-top: 4px; }
 .sd-add { display: grid; flex: none; place-items: center; width: 34px; height: 34px; border: 0; border-radius: 11px; background: var(--firuza); color: #fff !important; }
 .sd-add:hover { filter: brightness(1.1); }
+.sd-addicon { position: relative; display: grid; place-items: center; }
+.sd-addicon-plus { position: absolute; top: -5px; right: -6px; padding: 1px; border-radius: 50%; background: var(--tilla-2, #e2b65c); color: var(--siyoh); box-shadow: 0 0 0 1.5px var(--siyoh); }
 
 /* Ro'yxat qatorlari (savat, javon, kitoblar) */
 .sd-list { display: grid; gap: 10px; margin: 10px 0 0; padding: 0; list-style: none; }

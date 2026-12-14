@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { Bell, BellOff, Bookmark, BookOpen, Headphones, MessageCircle, Pencil, ShoppingBag, ShoppingCart, Sparkles, Trash2 } from "lucide-react";
+import { Bell, BellOff, Bookmark, BookOpen, Headphones, MessageCircle, Pencil, ShoppingCart, Sparkles, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteReview, fetchReviews, notifyStoreChanged, saveReview, StoreError } from "@/lib/api/store-client";
 import { inStock, STORE_LIMITS, type ReviewSummary, type StoreBook } from "@/shared/contract";
@@ -18,7 +18,7 @@ const reviewDate = (value: string) => {
 };
 
 /** Kitob sahifasi: narx (chegirma bilan), ombor, javonga saqlash, savat, savol, AI xulosa, sharhlar va o'xshashlari. */
-export default function StoreBookPage({ book, related, saved, notify, inCart, cartCount, onBack, onOpen, onAdd, onCart, onToggleSave, onNeedLogin, onAsk, onEdit }: {
+export default function StoreBookPage({ book, related, saved, notify, inCart, onBack, onOpen, onAdd, onCart, onToggleSave, onNeedLogin, onAsk, onEdit }: {
   book: StoreBook;
   related: StoreBook[];
   saved: boolean;
@@ -26,7 +26,6 @@ export default function StoreBookPage({ book, related, saved, notify, inCart, ca
   notify: boolean;
   /** Savatdagi soni. */
   inCart: number;
-  cartCount: number;
   onBack: () => void;
   onOpen: (book: StoreBook) => void;
   onAdd: (book: StoreBook) => void;
@@ -57,10 +56,7 @@ export default function StoreBookPage({ book, related, saved, notify, inCart, ca
       <TopBar
         onBack={onBack}
         title={book.title}
-        right={<>
-          {onEdit && <IconButton icon={Pencil} label="Tahrirlash" onClick={onEdit} />}
-          <IconButton icon={ShoppingBag} label="Savat" onClick={onCart} badge={cartCount} />
-        </>}
+        right={onEdit && <IconButton icon={Pencil} label="Tahrirlash" onClick={onEdit} />}
       />
       <section className="zb-book-hero sd-book-hero" style={{ ["--book" as string]: book.color }}>
         <BookCover book={book} size="lg" />

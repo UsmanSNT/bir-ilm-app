@@ -2,11 +2,11 @@
 
 /** Xaridor ekranlari: Bozor (vitrina), Katalog (qidiruv va filtrlar), Javonim (saqlangan kitoblar). */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ArrowRight, Bell, BellOff, Bookmark, MessageCircle, Plus, Search, SlidersHorizontal, Sparkles, Store, Truck, X } from "lucide-react";
+import { ArrowRight, Bell, BellOff, Bookmark, MessageCircle, Search, SlidersHorizontal, Sparkles, Store, Truck, X } from "lucide-react";
 import { formatPrice, inStock, priceOf, type StoreBook, type StorePublicSettings, type WishlistItem } from "@/shared/contract";
 import { BookCover } from "./store-ui";
 import { ShelfCarousel } from "./store-shelf";
-import { CartButton, Chip, Empty, Label, Loading, Price, Segmented, StockNote, TopBar } from "./store-kit";
+import { AddToCartIcon, Chip, Empty, Label, Loading, Price, Segmented, StockNote, TopBar } from "./store-kit";
 
 type Shop = {
   books: StoreBook[];
@@ -40,7 +40,7 @@ export function BookTile({ book, onOpen, onAdd, ribbon }: { book: StoreBook; onO
           <BookCover book={book} />
         </button>
         {label && <span className={`sd-ribbon${ribbon === "new" ? " is-new" : ""}`}>{label}</span>}
-        {available && <button type="button" className="sd-add" onClick={onAdd} aria-label={`${book.title}ni savatga qo‘shish`}><Plus size={19} strokeWidth={2.6} /></button>}
+        {available && <button type="button" className="sd-add" onClick={onAdd} aria-label={`${book.title}ni savatga qo‘shish`}><AddToCartIcon /></button>}
       </div>
       <button type="button" className="sd-tile-title" onClick={onOpen}>{book.title}</button>
       <span className="sd-tile-author">{book.author}</span>
@@ -83,9 +83,9 @@ function useScrolledPast(px: number): boolean {
 export type CatalogPreset = { category?: string; sale?: boolean; sort?: CatalogSort; query?: string; focus?: boolean };
 
 /** Bozor: vitrina — tanlangan kitoblar, chegirmalar, yangilari, janrlar, AI maslahatchi. */
-export function ShopHome({ books, loading, error, onRetry, onOpen, onAdd, settings, cartCount, unread, onCart, onMessages, onCatalog, onAi }: Shop & {
+export function ShopHome({ books, loading, error, onRetry, onOpen, onAdd, settings, unread, onMessages, onCatalog, onAi }: Shop & {
   loading: boolean; error: string; onRetry: () => void; settings: StorePublicSettings | null;
-  cartCount: number; unread: number; onCart: () => void; onMessages: () => void;
+  unread: number; onMessages: () => void;
   onCatalog: (preset: CatalogPreset) => void; onAi: () => void;
 }) {
   const featured = useMemo(() => {
@@ -103,11 +103,7 @@ export function ShopHome({ books, loading, error, onRetry, onOpen, onAdd, settin
 
   return (
     <>
-      <TopBar
-        large
-        title={<>Kitob <em>bozori</em></>}
-        right={<CartButton count={cartCount} onClick={onCart} />}
-      />
+      <TopBar large title={<>Kitob <em>bozori</em></>} />
       <button type="button" className="sd-search is-button" onClick={() => onCatalog({ focus: true })}>
         <Search size={19} /><span>Kitob, muallif yoki teg…</span>
       </button>
@@ -167,7 +163,7 @@ const ALL = "";
 const fold = (text: string) => text.toLocaleLowerCase().replace(/[‘’ʻʼ`´]/g, "'");
 
 /** Katalog: qidiruv (nom, muallif, teg), janr, chegirma, mavjudlik va saralash. */
-export function Catalog({ books, onOpen, onAdd, preset, cartCount, onCart }: Shop & { preset: CatalogPreset; cartCount: number; onCart: () => void }) {
+export function Catalog({ books, onOpen, onAdd, preset }: Shop & { preset: CatalogPreset }) {
   const [query, setQuery] = useState(preset.query ?? "");
   const [category, setCategory] = useState(preset.category ?? ALL);
   const [sort, setSort] = useState<CatalogSort>(preset.sort ?? "popular");
@@ -205,7 +201,7 @@ export function Catalog({ books, onOpen, onAdd, preset, cartCount, onCart }: Sho
 
   return (
     <>
-      <TopBar large title="Katalog" sub={`${books.length} ta kitob`} right={<CartButton count={cartCount} onClick={onCart} />} />
+      <TopBar large title="Katalog" sub={`${books.length} ta kitob`} />
       <div className={`sd-searchrow${searching ? " is-searching" : ""}`} role="search">
         <label className="sd-search">
           <Search size={19} aria-hidden />
@@ -264,15 +260,15 @@ export function Catalog({ books, onOpen, onAdd, preset, cartCount, onCart }: Sho
 }
 
 /** Javonim: saqlangan kitoblar — narx tushgani, tugaganlar uchun «kelganda xabar ber». */
-export function Shelf({ books, onOpen, onAdd, items, signedIn, onLogin, onToggle, onCatalog }: Shop & {
-  items: WishlistItem[]; signedIn: boolean; onLogin: () => void; onCatalog: () => void;
+export function Shelf({ books, onOpen, onAdd, items, signedIn, onLogin, onToggle, onCatalog, onBack }: Shop & {
+  items: WishlistItem[]; signedIn: boolean; onLogin: () => void; onCatalog: () => void; onBack: () => void;
   onToggle: (bookId: string, saved: boolean, notify?: boolean) => void;
 }) {
   const byId = useMemo(() => new Map(books.map((b) => [b.id, b])), [books]);
   const saved = items.flatMap((i) => { const book = byId.get(i.bookId); return book ? [{ item: i, book }] : []; });
   return (
     <>
-      <TopBar large title="Javonim" sub={signedIn && saved.length ? `${saved.length} ta saqlangan kitob` : "Saqlangan kitoblar"} />
+      <TopBar onBack={onBack} title="Javonim" sub={signedIn && saved.length ? `${saved.length} ta saqlangan kitob` : "Saqlangan kitoblar"} />
       {!signedIn ? (
         <Empty icon={Bookmark} title="Javon hisobingizda saqlanadi" text="Kirgach, yoqqan kitoblarni saqlab, narxi tushganda bilib turasiz." action={<button type="button" className="sd-btn is-primary" onClick={onLogin}>Kirish</button>} />
       ) : !saved.length ? (
@@ -296,7 +292,7 @@ export function Shelf({ books, onOpen, onAdd, items, signedIn, onLogin, onToggle
                 </div>
                 <div className="sd-line-actions">
                   {available
-                    ? <button type="button" className="sd-add" onClick={() => onAdd(book)} aria-label={`${book.title}ni savatga qo‘shish`}><Plus size={16} strokeWidth={2.4} /></button>
+                    ? <button type="button" className="sd-add" onClick={() => onAdd(book)} aria-label={`${book.title}ni savatga qo‘shish`}><AddToCartIcon size={16} /></button>
                     : <button type="button" className={`sd-icon is-boxed${item.notify ? " is-on" : ""}`} aria-pressed={item.notify} onClick={() => onToggle(book.id, true, !item.notify)} aria-label={item.notify ? "Kelganda xabar bermaslik" : "Kelganda xabar berish"} title={item.notify ? "Xabar beriladi" : "Kelganda xabar berish"}>{item.notify ? <Bell size={18} /> : <BellOff size={18} />}</button>}
                   <button type="button" className="sd-icon" onClick={() => onToggle(book.id, false)} aria-label={`${book.title}ni javondan olish`} title="Javondan olish"><X size={18} /></button>
                 </div>

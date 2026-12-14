@@ -2,12 +2,12 @@
 
 /**
  * Book Store — Bir Ilm ichidagi alohida do'kon (D uslubi).
- * Xaridor: Bozor · Katalog · [Bir Ilm] · Javonim · Hisobim. Ekranlar ustma-ust ochiladi (kitob, savat, chat…), «orqaga» yopadi.
+ * Xaridor: Bozor · Katalog · [Bir Ilm] · Savat · Hisobim (Javonim — Hisobim ichida). Ekranlar ustma-ust ochiladi (kitob, savat, chat…), «orqaga» yopadi.
  * Xodim (do'kon roli bor): «Hisobim → Do‘kon boshqaruvi» — Panel · Buyurtmalar · [Do‘kon] · Chat · Kitoblar.
  * Do'kon sozlamalari, rollari va bildirishnomalari Bir Ilm'dan alohida; faqat login umumiy.
  */
 import { useEffect, useState, type ReactNode } from "react";
-import { BarChart3, Bookmark, BookOpen, Home, LayoutGrid, MessageCircle, Package, Store, UserRound } from "lucide-react";
+import { BarChart3, BookOpen, Home, LayoutGrid, MessageCircle, Package, ShoppingBasket, Store, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { notifyCatalogChanged, useStoreCatalog } from "@/lib/api/books-client";
 import { useViewer } from "@/lib/api/roles-client";
@@ -161,7 +161,6 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
               saved={Boolean(item)}
               notify={Boolean(item?.notify)}
               inCart={cart.qtyOf(book.id)}
-              cartCount={cart.count}
               onBack={pop}
               onOpen={openBook}
               onAdd={addToCart}
@@ -238,18 +237,16 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
             onOpen={openBook}
             onAdd={addToCart}
             settings={settings}
-            cartCount={cart.count}
             unread={unread}
-            onCart={() => push({ name: "cart" })}
             onMessages={() => push({ name: "inbox" })}
             onCatalog={openCatalog}
             onAi={() => push({ name: "ai" })}
           />
         );
       case "catalog":
-        return <Catalog key={catalogPreset.key} books={store.items} onOpen={openBook} onAdd={addToCart} preset={catalogPreset.preset} cartCount={cart.count} onCart={() => push({ name: "cart" })} />;
+        return <Catalog key={catalogPreset.key} books={store.items} onOpen={openBook} onAdd={addToCart} preset={catalogPreset.preset} />;
       case "shelf":
-        return <Shelf books={store.items} onOpen={openBook} onAdd={addToCart} items={wishlist.items} signedIn={signedIn} onLogin={needLogin} onToggle={toggleSave} onCatalog={() => openCatalog({})} />;
+        return <Shelf onBack={() => goTab("account")} books={store.items} onOpen={openBook} onAdd={addToCart} items={wishlist.items} signedIn={signedIn} onLogin={needLogin} onToggle={toggleSave} onCatalog={() => openCatalog({})} />;
       case "account":
         return (
           <AccountHome
@@ -305,7 +302,10 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
           mode="store"
           label="Book Store bo‘limlari"
           left={[tabItem("home", "Bozor", Home), tabItem("catalog", "Katalog", LayoutGrid)]}
-          right={[tabItem("shelf", "Javonim", Bookmark), tabItem("account", "Hisobim", UserRound, unread + attention.total)]}
+          right={[
+            { id: "cart", label: "Savat", icon: ShoppingBasket, badge: cart.count, active: top?.name === "cart", onClick: () => (top?.name === "cart" ? undefined : push({ name: "cart" })) },
+            { ...tabItem("account", "Hisobim", UserRound, unread + attention.total), active: (tab === "account" || tab === "shelf") && !top },
+          ]}
           center={{ label: "Bir Ilm", ariaLabel: "Bir Ilm bosh sahifasiga qaytish", icon: "brand", onClick: onBack }}
         />
       )}
