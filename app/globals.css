@@ -3,7 +3,19 @@
 @import "../vendor/shadcn-tailwind-4.13.0.css";
 @import "./reading-dashboard.css";
 
+/* Loyiha nomi logotipdagi harflar bilan yoziladi (manba: scripts/build-wordmark-font.py).
+   Shriftda faqat B, I, R, L, M (kichigi ham) va bo'shliq bor; boshqa belgilar keyingi shriftdan olinadi. */
+@font-face {
+  font-family: "Bir Ilm Wordmark";
+  src: url("./fonts/bir-ilm-wordmark.woff2") format("woff2");
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: block;
+  unicode-range: U+20, U+42, U+49, U+4C-4D, U+52, U+62, U+69, U+6C-6D, U+72, U+A0;
+}
+
 :root {
+  --f-wordmark: "Bir Ilm Wordmark", "Plus Jakarta Sans Variable", "Segoe UI", system-ui, sans-serif;
   --background: #ffffff;
   --foreground: #2b2947;
   --card: #ffffff;
@@ -170,11 +182,19 @@ small,
   display: grid;
 }
 
+.wordmark,
+.m-wordmark,
+.m-news-brand b {
+  font-family: var(--f-wordmark);
+  font-synthesis: none;
+  letter-spacing: 0;
+  text-transform: uppercase;
+}
+
 .wordmark {
   color: #2d2b4b;
   font-size: 27px;
   font-weight: 900;
-  letter-spacing: 0;
 }
 
 .brand-tag {

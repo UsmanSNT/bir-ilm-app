@@ -115,7 +115,7 @@ h1 em, h2 em { color: var(--firuza); font-weight: 500; font-style: italic; }
 .brand-home { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 999px; }
 .brand-home:focus-visible { outline: 2px solid var(--tilla-2); outline-offset: 4px; }
 .brand-home:active .brand-mark { transform: scale(.96); }
-.brand .wordmark { font: 700 24px/1 var(--f-display); letter-spacing: -.02em; color: var(--lojuvard); font-variation-settings: "opsz" 144, "SOFT" 50; }
+.brand .wordmark { font: 700 24px/1 var(--f-wordmark); color: var(--lojuvard); }
 .brand .brand-tag { margin-top: 4px; color: var(--tilla); font-size: 10.5px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; white-space: nowrap; }
 
 /* ───────────── Qobiq: top bar va dock ───────────── */

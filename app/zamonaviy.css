@@ -96,9 +96,8 @@ html[data-ui="zamonaviy"] {
 @media (min-width: 981px) { [data-ui="zamonaviy"] .app-header .brand-mark { display: none; } }
 [data-ui="zamonaviy"] .app-header .brand .wordmark {
   color: var(--z-ink); text-shadow: none;
-  font: 800 25px/1 var(--f-display); letter-spacing: -.045em; white-space: nowrap;
+  font: 800 25px/1 var(--f-wordmark); white-space: nowrap;
 }
-[data-ui="zamonaviy"] .app-header .brand .wordmark::after { content: "."; color: var(--z-iris); }
 [data-ui="zamonaviy"] .app-header .header-actions { gap: 6px; }
 [data-ui="zamonaviy"] .app-header .icon-btn {
   width: 42px; height: 42px; min-height: 42px; border: 0; border-radius: 50%;

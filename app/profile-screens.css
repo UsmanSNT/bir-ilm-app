@@ -100,7 +100,7 @@ button.p-row:hover { background: #fcf9f2; }
 .p-settings .p-menu { margin: 0; }
 .p-settings .p-row { min-height: 58px; }
 .p-settings-brand { display: grid; justify-items: center; gap: 5px; margin-top: 36px; color: #928fa2; }
-.p-settings-brand strong { font-family: var(--f-display); font-size: 15px; letter-spacing: 3px; color: #1c9d9b; }
+.p-settings-brand strong { font-family: var(--f-wordmark); font-synthesis: none; font-size: 15px; letter-spacing: 0; color: #1c9d9b; }
 .p-settings-brand span { font-size: 10px; }
 .p-settings-brand small { font-size: 9px; margin-top: 6px; }
 .p-info { max-width: 520px; padding: 30px 5px; margin: auto; }

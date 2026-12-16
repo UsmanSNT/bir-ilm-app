@@ -477,7 +477,7 @@ export default function MobileScreens({
       {screen === "home" && (
         <div className="m-screen m-home-screen">
           <header className="m-top">
-            <p className="m-wordmark">BIR ILM</p>
+            <p className="m-wordmark">Bir Ilm</p>
             <div className="m-top-actions">
               <PomodoroButton className="m-icon" />
               <button className="m-icon" type="button" aria-label="Bildirishnomalar" onClick={onOpenNotifications}>
@@ -869,7 +869,7 @@ function NewsCard({
       )}
       <span>
         <span className="m-news-brand">
-          <b>BIR ILM</b>
+          <b>Bir Ilm</b>
           <em>Admin</em>
         </span>
         <strong>{item.title}</strong>

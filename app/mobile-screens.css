@@ -48,10 +48,8 @@
 .m-news-brand b {
   margin: 0;
   color: #162250;
-  font-family: var(--f-display);
   font-size: 22px;
   font-weight: 700;
-  letter-spacing: 0.16em;
 }
 
 .m-top-actions {
@@ -575,7 +573,6 @@
 
 .m-news-brand b {
   font-size: 11px;
-  letter-spacing: 0.08em;
 }
 
 .m-news-brand em {
