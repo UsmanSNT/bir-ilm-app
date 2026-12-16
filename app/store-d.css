@@ -579,6 +579,59 @@ button.sd-row:hover { background: var(--qogoz); }
   .sd-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 24px 18px; }
   .sd-rail .sd-tile { width: 164px; }
 }
+/* Kitob sahifasi — uzun tavsif: dastlab --lines qator, pastga qarab so'nadi; «Davomini o'qish» bilan ochiladi. */
+.sd-expand { scroll-margin-top: 120px; }
+.sd-expand:not(.is-open) { max-height: calc(var(--lines, 4) * 1.75em); max-height: calc(var(--lines, 4) * 1lh); overflow: hidden; }
+.sd-expand.is-clipped { -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+.sd-expand-toggle { display: inline-flex; align-items: center; gap: 4px; min-height: 40px; margin-top: 4px; padding: 0 2px; border: 0; background: none; color: var(--firuza) !important; font-size: 14px; font-weight: 800; }
+
+/* Sharhlar — «ixcham karta»: o'rtacha baho bitta yulduz bilan; o'z sharhi alohida kartada; boshqalarniki baho belgisi bilan. */
+.sd-rv-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.sd-rv .sd-rv-head h3 { margin: 0; }
+.sd-rv-score { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding: 6px 12px; border-radius: 999px; background: var(--tilla-och); color: var(--tilla-ink); font-size: 14px; font-weight: 800; white-space: nowrap; }
+.sd-rv-score svg { color: var(--tilla); }
+.sd-rv-score > span:last-child { color: var(--siyoh-3); font-weight: 650; }
+.sd-rv-box { display: grid; gap: 10px; padding: 16px; border-radius: var(--r-md); background: var(--qogoz); }
+.sd-rv-form:not(.is-open) { justify-items: center; text-align: center; }
+.sd-rv-form:not(.is-open) .sd-rv-label { color: var(--siyoh); font-size: 15px; }
+.sd-rv-form.is-open { gap: 12px; }
+.sd-rv-form-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sd-rv-label { color: var(--siyoh-2); font-size: 13px; font-weight: 800; }
+.sd-rv-word { color: var(--tilla-ink); font-size: 13px; font-weight: 800; }
+.sd-rv-hint { color: var(--siyoh-3); font-size: 12.5px; font-weight: 600; }
+.sd-rv-form textarea { width: 100%; min-height: 96px; padding: 12px 14px; resize: vertical; border: 0; border-radius: 14px; background: var(--sahifa); box-shadow: inset 0 0 0 1.5px var(--chiziq); color: var(--siyoh); font: 500 15px/1.55 var(--f-ui); }
+.sd-rv-form textarea::placeholder { color: var(--siyoh-3); opacity: 1; }
+.sd-rv-foot, .sd-rv-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sd-rv-count { margin-right: auto; color: var(--siyoh-3); font-size: 12.5px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.sd-rv-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px; font-size: 15px; font-weight: 800; white-space: nowrap; }
+.sd-rv-btn.is-primary { background: linear-gradient(180deg, var(--lojuvard-2), var(--lojuvard)); color: #fff !important; box-shadow: 0 8px 18px -10px var(--lojuvard); }
+.sd-rv-btn.is-text { padding: 0 12px; background: none; color: var(--siyoh-2) !important; }
+.sd-rv-btn.is-danger { background: var(--anor); color: #fff !important; }
+.sd-rv-btn:disabled { opacity: .5; }
+.sd-rv-mine-top { display: flex; align-items: center; gap: 8px; min-height: 40px; }
+.sd-rv-actions { display: flex; gap: 6px; margin-left: auto; }
+.sd-rv-icon { display: grid; place-items: center; width: 40px; height: 40px; flex: none; padding: 0; border: 0; border-radius: 50%; background: var(--sahifa); box-shadow: inset 0 0 0 1.5px var(--chiziq); color: var(--siyoh-2) !important; }
+.sd-rv-meta { display: flex; align-items: center; gap: 8px; color: var(--siyoh-3); font-size: 12px; font-weight: 600; }
+.sd-rv-text { margin: 0; color: var(--siyoh-2); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sd-rv-confirm { padding-top: 10px; border-top: 1px solid var(--chiziq); }
+.sd-rv-confirm > span { flex: 1 1 100%; color: var(--siyoh); font-size: 14px; font-weight: 750; }
+.sd-rv-confirm > button:first-of-type { margin-left: auto; }
+.sd-rv-note { margin: 14px 0 0; color: var(--siyoh-3); font-size: 13px; font-weight: 600; }
+.sd-rv-list { display: grid; gap: 16px; margin: 18px 0 0; padding: 0; list-style: none; }
+.sd-rv-list li { display: flex; gap: 12px; }
+.sd-rv-list li > div { display: grid; flex: 1; gap: 3px; min-width: 0; }
+.sd-rv-avatar { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 50%; color: #fff; font-size: 15px; font-weight: 800; }
+.sd-rv-item-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.sd-rv-item-head strong { font-size: 14.5px; overflow-wrap: anywhere; }
+.sd-rv-item-head time { color: var(--siyoh-3); font-size: 12px; font-weight: 600; }
+.sd-rv-chip { display: inline-flex; align-items: center; gap: 3px; padding: 2px 8px; border-radius: 999px; background: var(--tilla-och); color: var(--tilla-ink); font-size: 12px; font-weight: 800; }
+.sd-rv-chip svg { color: var(--tilla); }
+.sd-rv-more { width: 100%; min-height: 44px; margin-top: 14px; border: 0; border-radius: 999px; background: var(--sahifa); box-shadow: inset 0 0 0 1.5px var(--chiziq); color: var(--lojuvard) !important; font-size: 15px; font-weight: 800; }
+@media (hover: hover) and (pointer: fine) {
+  .sd-rv-icon:hover, .sd-rv-more:hover { box-shadow: inset 0 0 0 1.5px var(--tilla); }
+  .sd-rv-icon.is-danger:hover { color: var(--anor) !important; }
+}
+
 @media (max-width: 980px) {
   .sd { margin-left: 0; }
   .sd-page { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }

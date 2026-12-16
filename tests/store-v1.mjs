@@ -248,6 +248,26 @@ try {
   summary = (await other.call(reviews.DELETE, path, { method: "DELETE", params })).data;
   assert.equal(summary.count, 1, "Faqat o'z sharhini o'chiradi");
   await buyer.call(reviews.PUT, `/api/v1/books/book_yoq/reviews`, { method: "PUT", params: { id: "book_yoq" }, body: { rating: 5 }, expect: 404 });
+  // 100 tadan ko'p sharhda ham o'z (eskiroq) sharhi ro'yxatda qoladi — sahifa uni «yozilmagan» deb ko'rsatmaydi.
+  const fillers = Array.from({ length: 100 }, (_, i) => `review-filler-${forSale.id}-${i}`);
+  createdUsers.push(...fillers);
+  const addUser = sqlite.prepare("INSERT INTO users (id, name) VALUES (?, ?)");
+  const addReview = sqlite.prepare("INSERT INTO book_reviews (book_id, user_id, rating, body, updated_at) VALUES (?, ?, 4, '', '2999-01-01 00:00:00')");
+  for (const id of fillers) {
+    addUser.run(id, "Kitobxon");
+    addReview.run(forSale.id, id);
+  }
+  summary = (await buyer.call(reviews.GET, path, { params })).data;
+  assert.equal(summary.count, 101);
+  assert.equal(summary.items.length, 101, "Eng yangi 100 ta + o'z sharhi");
+  const own = summary.items.filter((r) => r.mine);
+  assert.equal(own.length, 1);
+  assert.equal(own[0].rating, 5);
+  assert.equal(own[0].body, "Zo'r kitob");
+  summary = (await guest.call(reviews.GET, path, { params })).data;
+  assert.equal(summary.items.length, 100, "Mehmonga faqat eng yangi 100 ta");
+  assert.ok(summary.items.every((r) => !r.mine));
+  sqlite.prepare(`DELETE FROM book_reviews WHERE user_id IN (${fillers.map(() => "?").join(",")})`).run(...fillers);
     // Savat → Baholar: xaridor o'z baholarini ko'radi, boshqasi — faqat o'zinikini.
   const reviewsRoute = await load("app/api/v1/store/reviews/route.ts");
   const myReviews = (await buyer.call(reviewsRoute.GET, "/api/v1/store/reviews")).data.items;

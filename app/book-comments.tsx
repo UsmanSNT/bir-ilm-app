@@ -1,21 +1,16 @@
 "use client";
 
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { LIBRARY_LIMITS, type BookComment, type Viewer } from "@/shared/contract";
 import { useBookComments } from "@/lib/api/books-client";
 import { parseServerTime, relativeTimeUz } from "@/lib/format-time";
+import { avatarLetter, avatarTone } from "@/lib/avatar-tone";
 import { LoginDialog } from "./login-dialog";
 
-/** Avatar fonlari: oq harf bilan har biri kamida 4.5:1 kontrastli. */
-const AVATAR_TONES = ["#2c4398", "#0d7a79", "#8a6511", "#9c2f26"] as const;
-
-/** Avatar rangi ism bo'yicha: bir xil ism — har doim bir xil rang (identifikator ochilmaydi). */
-function avatarTone(name: string): string {
-  let hash = 0;
-  for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) | 0;
-  return AVATAR_TONES[Math.abs(hash) % AVATAR_TONES.length];
-}
+/** Bosilgan tugma yo'qolganda fokus o'tadigan joy: `${izohId}:${joy}`. */
+type FocusKey = `${number}:${"edit" | "delete" | "keep" | "field"}`;
 
 function isoOf(serverTime: string): string | undefined {
   const at = parseServerTime(serverTime);
@@ -40,6 +35,35 @@ export default function BookComments({ bookId, viewer }: { bookId: string; viewe
   const headingId = useId();
   const fieldId = useId();
   const editId = useId();
+  // Amal tugmasi yo'qolganda (forma/tasdiq ochilib-yopilganda) fokus mantiqiy joyga o'tadi.
+  const focusables = useRef(new Map<FocusKey, HTMLElement>());
+  const pendingFocus = useRef<FocusKey | null>(null);
+  const focusRef = (key: FocusKey) => (el: HTMLElement | null) => {
+    if (el) focusables.current.set(key, el);
+    else focusables.current.delete(key);
+  };
+  const editingId = editing?.id ?? null;
+
+  useEffect(() => {
+    const key = pendingFocus.current;
+    if (!key) return;
+    pendingFocus.current = null;
+    focusables.current.get(key)?.focus();
+  }, [editingId, confirmId]);
+
+  const startEdit = (comment: BookComment) => {
+    pendingFocus.current = `${comment.id}:field`;
+    setConfirmId(null);
+    setEditing({ id: comment.id, text: comment.body });
+  };
+  const cancelEdit = (commentId: number) => {
+    pendingFocus.current = `${commentId}:edit`;
+    setEditing(null);
+  };
+  const askDelete = (commentId: number, open: boolean) => {
+    pendingFocus.current = `${commentId}:${open ? "keep" : "delete"}`;
+    setConfirmId(open ? commentId : null);
+  };
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -65,6 +89,7 @@ export default function BookComments({ bookId, viewer }: { bookId: string; viewe
     setSavingEdit(true);
     try {
       await comments.edit(editing.id, body);
+      pendingFocus.current = `${editing.id}:edit`;
       setEditing(null);
       toast.success("Izoh tahrirlandi");
     } catch (e) {
@@ -74,11 +99,9 @@ export default function BookComments({ bookId, viewer }: { bookId: string; viewe
     }
   }
 
+  /** Tasdiqdan keyin chaqiriladi (savat → «Izoh o'chirilsinmi?» → «O'chirish»). */
   async function remove(commentId: number) {
-    if (confirmId !== commentId) {
-      setConfirmId(commentId);
-      return;
-    }
+    if (removingId !== null) return;
     setRemovingId(commentId);
     try {
       await comments.remove(commentId);
@@ -158,19 +181,50 @@ export default function BookComments({ bookId, viewer }: { bookId: string; viewe
               return (
                 <li key={comment.id} className="lib-comment">
                   <span className="lib-avatar" style={{ background: avatarTone(comment.name) }} aria-hidden="true">
-                    {comment.name.trim().charAt(0).toUpperCase() || "K"}
+                    {avatarLetter(comment.name)}
                   </span>
                   <div className="lib-comment-body">
-                    <p className="lib-comment-meta">
-                      <strong>{comment.name}</strong>
-                      <time dateTime={isoOf(comment.createdAt)}>{relativeTimeUz(comment.createdAt)}</time>
-                      {comment.editedAt && <span className="lib-edited">· tahrirlangan</span>}
-                    </p>
+                    <div className="lib-comment-meta">
+                      <span className="lib-comment-who">
+                        <strong>{comment.name}</strong>
+                        <time dateTime={isoOf(comment.createdAt)}>{relativeTimeUz(comment.createdAt)}</time>
+                        {comment.editedAt && <span className="lib-edited">· tahrirlangan</span>}
+                      </span>
+                      {!isEditing && !confirming && (comment.mine || comment.canDelete) && (
+                        <span className="lib-comment-actions">
+                          {comment.mine && (
+                            <button
+                              ref={focusRef(`${comment.id}:edit`)}
+                              type="button"
+                              className="lib-icon-btn"
+                              aria-label="Izohni tahrirlash"
+                              title="Tahrirlash"
+                              onClick={() => startEdit(comment)}
+                            >
+                              <Pencil size={16} aria-hidden="true" />
+                            </button>
+                          )}
+                          {comment.canDelete && (
+                            <button
+                              ref={focusRef(`${comment.id}:delete`)}
+                              type="button"
+                              className="lib-icon-btn is-danger"
+                              aria-label="Izohni o‘chirish"
+                              title="O‘chirish"
+                              onClick={() => askDelete(comment.id, true)}
+                            >
+                              <Trash2 size={16} aria-hidden="true" />
+                            </button>
+                          )}
+                        </span>
+                      )}
+                    </div>
 
                     {isEditing ? (
                       <form className="lib-composer lib-edit" onSubmit={saveEdit}>
                         <label className="lib-sr" htmlFor={editId}>Izohni tahrirlash</label>
                         <textarea
+                          ref={focusRef(`${comment.id}:field`)}
                           id={editId}
                           rows={3}
                           maxLength={LIBRARY_LIMITS.commentBody}
@@ -179,7 +233,8 @@ export default function BookComments({ bookId, viewer }: { bookId: string; viewe
                           onChange={(event) => setEditing({ id: comment.id, text: event.target.value })}
                         />
                         <div className="lib-composer-foot">
-                          <button type="button" className="lib-text-btn" onClick={() => setEditing(null)} disabled={savingEdit}>
+                          <span className="lib-counter">{editing.text.length}/{LIBRARY_LIMITS.commentBody}</span>
+                          <button type="button" className="lib-text-btn" onClick={() => cancelEdit(comment.id)} disabled={savingEdit}>
                             Bekor qilish
                           </button>
                           <button type="submit" className="button lib-send" disabled={savingEdit || !editing.text.trim()}>
@@ -188,39 +243,30 @@ export default function BookComments({ bookId, viewer }: { bookId: string; viewe
                         </div>
                       </form>
                     ) : (
-                      <>
-                        <p className="lib-comment-text">{comment.body}</p>
-                        {(comment.mine || comment.canDelete) && (
-                          <div className="lib-comment-actions">
-                            {comment.mine && (
-                              <button type="button" className="lib-text-btn" onClick={() => setEditing({ id: comment.id, text: comment.body })}>
-                                Tahrirlash
-                              </button>
-                            )}
-                            {comment.canDelete && !confirming && (
-                              <button type="button" className="lib-text-btn is-danger" onClick={() => remove(comment.id)}>
-                                O‘chirish
-                              </button>
-                            )}
-                            {comment.canDelete && confirming && (
-                              <span className="lib-confirm" role="group" aria-label="O‘chirishni tasdiqlash">
-                                <span className="lib-confirm-q">O‘chirilsinmi?</span>
-                                <button
-                                  type="button"
-                                  className="lib-text-btn is-danger"
-                                  onClick={() => remove(comment.id)}
-                                  disabled={removingId === comment.id}
-                                >
-                                  Ha, o‘chirish
-                                </button>
-                                <button type="button" className="lib-text-btn" onClick={() => setConfirmId(null)} disabled={removingId === comment.id}>
-                                  Yo‘q
-                                </button>
-                              </span>
-                            )}
-                          </div>
-                        )}
-                      </>
+                      <p className="lib-comment-text">{comment.body}</p>
+                    )}
+
+                    {confirming && (
+                      <div className="lib-confirm" role="group" aria-label="O‘chirishni tasdiqlash">
+                        <span className="lib-confirm-q">Izoh o‘chirilsinmi?</span>
+                        <button
+                          ref={focusRef(`${comment.id}:keep`)}
+                          type="button"
+                          className="lib-text-btn"
+                          onClick={() => askDelete(comment.id, false)}
+                          disabled={removingId === comment.id}
+                        >
+                          Bekor qilish
+                        </button>
+                        <button
+                          type="button"
+                          className="lib-danger-btn"
+                          onClick={() => remove(comment.id)}
+                          disabled={removingId === comment.id}
+                        >
+                          {removingId === comment.id ? "O‘chirilmoqda…" : "O‘chirish"}
+                        </button>
+                      </div>
                     )}
                   </div>
                 </li>

@@ -326,23 +326,39 @@ export async function listMyReviews(db: Database, userId: string): Promise<MyRev
   }));
 }
 
+/** Kitob sahifasida ko'rsatiladigan eng yangi sharhlar soni. */
+const REVIEW_PAGE = 100;
+
+const reviewColumns = {
+  id: bookReviews.id,
+  userId: bookReviews.userId,
+  name: users.name,
+  rating: bookReviews.rating,
+  body: bookReviews.body,
+  updatedAt: bookReviews.updatedAt,
+};
+
 export async function listReviews(db: Database, bookId: string, viewerId: string): Promise<ReviewSummary> {
   const rows = await db
-    .select({
-      id: bookReviews.id,
-      userId: bookReviews.userId,
-      name: users.name,
-      rating: bookReviews.rating,
-      body: bookReviews.body,
-      updatedAt: bookReviews.updatedAt,
-    })
+    .select(reviewColumns)
     .from(bookReviews)
     .innerJoin(users, eq(users.id, bookReviews.userId))
     .where(eq(bookReviews.bookId, bookId))
     .orderBy(desc(bookReviews.updatedAt))
-    .limit(100);
+    .limit(REVIEW_PAGE);
 
   const items: BookReview[] = rows.map((row) => ({ ...row, mine: row.userId === viewerId }));
+  // Sahifa to'lgan bo'lsa, ko'rayotganning eskiroq sharhi undan tashqarida qolgan bo'lishi mumkin: uni alohida
+  // qo'shamiz, aks holda kitob sahifasi «hali baholamagansiz» deb ko'rsatadi. (book_id, user_id) — noyob indeks.
+  if (rows.length === REVIEW_PAGE && !items.some((item) => item.mine)) {
+    const [own] = await db
+      .select(reviewColumns)
+      .from(bookReviews)
+      .innerJoin(users, eq(users.id, bookReviews.userId))
+      .where(and(eq(bookReviews.bookId, bookId), eq(bookReviews.userId, viewerId)))
+      .limit(1);
+    if (own) items.push({ ...own, mine: true });
+  }
   const [stats] = await db
     .select({ average: sql<number>`coalesce(avg(${bookReviews.rating}), 0)`, count: sql<number>`count(*)` })
     .from(bookReviews)

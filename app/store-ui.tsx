@@ -1,7 +1,7 @@
 "use client";
 
-import { Fragment, type ReactNode } from "react";
-import { Star } from "lucide-react";
+import { Fragment, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { ChevronDown, ChevronUp, Star } from "lucide-react";
 import { normalizeBullets, stripMarkdown } from "@/lib/markdown";
 import type { StoreBook } from "@/shared/contract";
 
@@ -25,8 +25,8 @@ export function BookCover({ book, size }: { book: CoverBook; size?: "sm" | "md" 
 
 export function Stars({ value, size = 14 }: { value: number; size?: number }) {
   return (
-    <span className="zb-stars" aria-label={`${value} / 5`}>
-      {[1, 2, 3, 4, 5].map((i) => <Star key={i} size={size} fill={value >= i - 0.25 ? "currentColor" : "none"} strokeWidth={1.6} />)}
+    <span className="zb-stars" role="img" aria-label={`${value} / 5`}>
+      {[1, 2, 3, 4, 5].map((i) => <Star key={i} size={size} fill={value >= i - 0.25 ? "currentColor" : "none"} strokeWidth={1.6} aria-hidden="true" />)}
     </span>
   );
 }
@@ -37,15 +37,97 @@ export function RatingLine({ rating, count }: { rating: number; count: number })
   return <span className="zb-rating"><Star size={13} fill="currentColor" />{rating.toFixed(1)}<span className="zb-muted">({count})</span></span>;
 }
 
-export function StarInput({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+/** Baho so'z bilan (1–5); 0 — baho qo'yilmagan. */
+export const RATING_WORDS: Readonly<Record<number, string>> = { 1: "Juda yomon", 2: "Yomon", 3: "O‘rtacha", 4: "Yaxshi", 5: "A’lo" };
+
+/**
+ * Baho kiritish — WAI-ARIA radiogroup: guruhda bitta Tab to'xtashi, ←/→ (↑/↓), Home/End bilan o'zgaradi.
+ * Fokus tanlangan yulduzga o'tadi; baho yo'q bo'lsa — birinchisiga.
+ */
+export function StarInput({ value, onChange, size = 28 }: { value: number; onChange: (v: number) => void; size?: number }) {
+  const buttons = useRef<Array<HTMLButtonElement | null>>([]);
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const next = e.key === "ArrowRight" || e.key === "ArrowUp" ? Math.min(5, value + 1)
+      : e.key === "ArrowLeft" || e.key === "ArrowDown" ? Math.max(1, value - 1)
+        : e.key === "Home" ? 1
+          : e.key === "End" ? 5
+            : 0;
+    if (!next) return;
+    e.preventDefault();
+    onChange(next);
+    buttons.current[next - 1]?.focus();
+  };
+  const focusable = value || 1;
   return (
-    <div className="zb-star-input" role="radiogroup" aria-label="Baho">
+    <div className="zb-star-input" role="radiogroup" aria-label="Baho" onKeyDown={onKeyDown}>
       {[1, 2, 3, 4, 5].map((i) => (
-        <button key={i} type="button" role="radio" aria-checked={value === i} aria-label={`${i} yulduz`} onClick={() => onChange(i)}>
-          <Star size={28} fill={value >= i ? "currentColor" : "none"} strokeWidth={1.5} />
+        <button
+          key={i}
+          ref={(el) => { buttons.current[i - 1] = el; }}
+          type="button"
+          role="radio"
+          aria-checked={value === i}
+          aria-label={`${i} yulduz — ${RATING_WORDS[i]}`}
+          tabIndex={i === focusable ? 0 : -1}
+          onClick={() => onChange(i)}
+        >
+          <Star size={size} fill={value >= i ? "currentColor" : "none"} strokeWidth={1.5} aria-hidden="true" />
         </button>
       ))}
     </div>
+  );
+}
+
+/**
+ * Uzun matn: dastlab `lines` qator ko'rinadi, «Davomini o'qish» bilan to'liq ochiladi, «Yig'ish» bilan yopiladi.
+ * Tugma faqat matn sig'magandagina chiqadi (o'lchab aniqlanadi: kenglik va shrift yuklanishi kuzatiladi).
+ * Yopilgan matn DOM'da qoladi — ekran o'quvchi uni to'liq o'qiydi. Kitob almashganda `key` bilan qayta yarating.
+ */
+export function ExpandableText({ text, lines = 4, className = "" }: { text: string; lines?: number; className?: string }) {
+  const id = useId();
+  const box = useRef<HTMLDivElement>(null);
+  const collapsing = useRef(false);
+  const [open, setOpen] = useState(false);
+  const [clipped, setClipped] = useState(false);
+
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el || open) return;
+    // Yig'ilganda o'quvchi matn ostida qolib ketmasin: blok ekran tepasidan chiqib ketgan bo'lsa, unga qaytaramiz.
+    if (collapsing.current) {
+      collapsing.current = false;
+      if (el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: "start" });
+    }
+    const measure = () => setClipped(el.scrollHeight - el.clientHeight > 1);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    if (el.firstElementChild) observer.observe(el.firstElementChild);
+    return () => observer.disconnect();
+  }, [open, text]);
+
+  const toggle = () => {
+    if (open) collapsing.current = true;
+    setOpen(!open);
+  };
+
+  return (
+    <>
+      <div
+        ref={box}
+        id={id}
+        className={`sd-expand${open ? " is-open" : clipped ? " is-clipped" : ""}${className ? ` ${className}` : ""}`}
+        style={{ "--lines": lines } as CSSProperties}
+      >
+        <FormattedText text={text} />
+      </div>
+      {(clipped || open) && (
+        <button type="button" className="sd-expand-toggle" aria-expanded={open} aria-controls={id} onClick={toggle}>
+          {open ? "Yig‘ish" : "Davomini o‘qish"}
+          {open ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+        </button>
+      )}
+    </>
   );
 }
 

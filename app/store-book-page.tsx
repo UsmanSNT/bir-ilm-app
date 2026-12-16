@@ -1,21 +1,28 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
-import { Bell, BellOff, Bookmark, BookOpen, Headphones, MessageCircle, Pencil, ShoppingCart, Sparkles, Trash2 } from "lucide-react";
+import { FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { Bell, BellOff, Bookmark, BookOpen, Headphones, MessageCircle, Pencil, ShoppingCart, Sparkles, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteReview, fetchReviews, notifyStoreChanged, saveReview, StoreError } from "@/lib/api/store-client";
-import { inStock, STORE_LIMITS, type ReviewSummary, type StoreBook } from "@/shared/contract";
+import { inStock, STORE_LIMITS, type BookReview, type ReviewSummary, type StoreBook } from "@/shared/contract";
+import { avatarLetter, avatarTone } from "@/lib/avatar-tone";
 import { askAi } from "./store-ai";
-import { BookCover, FormattedText, RatingLine, StarInput, Stars } from "./store-ui";
+import { BookCover, ExpandableText, FormattedText, RATING_WORDS, RatingLine, StarInput, Stars } from "./store-ui";
 import { Chip, IconButton, Price, StockNote, TopBar } from "./store-kit";
 import { BookTile } from "./store-shop";
 import EbookReader from "./ebook-reader";
 import EbookSourceNote from "./ebook-source";
 
-const reviewDate = (value: string) => {
+/** Sharh vaqti: SQLite «YYYY-MM-DD HH:MM:SS» (UTC) yoki ISO; noto'g'ri qiymat — null. */
+function reviewTime(value: string): Date | null {
   const d = new Date(value.includes("T") ? value : `${value.replace(" ", "T")}Z`);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("ru-RU");
-};
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function ReviewDate({ value }: { value: string }) {
+  const at = reviewTime(value);
+  return at ? <time dateTime={at.toISOString()}>{at.toLocaleDateString("ru-RU")}</time> : null;
+}
 
 /** Kitob sahifasi: narx (chegirma bilan), ombor, javonga saqlash, savat, savol, AI xulosa, sharhlar va o'xshashlari. */
 export default function StoreBookPage({ book, related, saved, notify, inCart, onBack, onOpen, onAdd, onCart, onToggleSave, onNeedLogin, onAsk, onEdit }: {
@@ -103,7 +110,7 @@ export default function StoreBookPage({ book, related, saved, notify, inCart, on
       {book.summary && (
         <section className="zb-panel">
           <h3>Kitob haqida</h3>
-          <FormattedText className="zb-about" text={book.summary} />
+          <ExpandableText key={book.id} className="zb-about" text={book.summary} />
         </section>
       )}
 
@@ -130,18 +137,40 @@ export default function StoreBookPage({ book, related, saved, notify, inCart, on
   );
 }
 
+/** Boshqalarning sharhlaridan dastlab shunchasi ko'rinadi; qolgani «Yana N ta sharh» bilan ochiladi. */
+const REVIEWS_PREVIEW = 3;
+
+type FocusTarget = "field" | "edit" | "delete" | "keep" | "rate";
+
+/**
+ * Sharhlar («ixcham karta»): o'rtacha baho bitta yulduz bilan; o'z sharhi alohida kartada (qalam — tahrirlash,
+ * savat — o'chirish, tasdiq bilan); baho bosilganda yozish maydoni ochiladi; boshqalarning sharhi baho belgisi bilan.
+ */
 function Reviews({ bookId, onNeedLogin }: { bookId: string; onNeedLogin: () => void }) {
+  const headingId = useId();
+  const section = useRef<HTMLElement>(null);
   const [summary, setSummary] = useState<ReviewSummary | null>(null);
   const [rating, setRating] = useState(0);
   const [body, setBody] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const field = useRef<HTMLTextAreaElement>(null);
+  const editButton = useRef<HTMLButtonElement>(null);
+  const deleteButton = useRef<HTMLButtonElement>(null);
+  const keepButton = useRef<HTMLButtonElement>(null);
+  // Bosilgan tugma yo'qolganda (karta ↔ forma) fokus mantiqiy joyga o'tadi — klaviatura foydalanuvchisi adashmaydi.
+  const pendingFocus = useRef<FocusTarget | null>(null);
 
   const apply = useCallback((next: ReviewSummary) => {
     setSummary(next);
-    const mine = next.items.find((r) => r.mine);
-    setRating(mine?.rating ?? 0);
-    setBody(mine?.body ?? "");
+    const own = next.items.find((r) => r.mine);
+    setRating(own?.rating ?? 0);
+    setBody(own?.body ?? "");
+    setEditing(false);
+    setConfirming(false);
     setError("");
   }, []);
 
@@ -153,62 +182,171 @@ function Reviews({ bookId, onNeedLogin }: { bookId: string; onNeedLogin: () => v
     return () => { alive = false; };
   }, [bookId, apply]);
 
-  async function run(action: () => Promise<ReviewSummary>, success: string) {
+  useEffect(() => {
+    const target = pendingFocus.current;
+    if (!target) return;
+    pendingFocus.current = null;
+    const element = target === "rate"
+      ? section.current?.querySelector<HTMLElement>('.zb-star-input [tabindex="0"]')
+      : ({ field, edit: editButton, delete: deleteButton, keep: keepButton })[target].current;
+    element?.focus();
+  }, [editing, confirming]);
+
+  async function run(action: () => Promise<ReviewSummary>, success: string): Promise<boolean> {
     setBusy(true);
     try {
       apply(await action());
       notifyStoreChanged();
       toast.success(success);
+      return true;
     } catch (e) {
       if (e instanceof StoreError && e.status === 401) onNeedLogin();
       else toast.error(e instanceof Error ? e.message : "Saqlanmadi.");
+      return false;
     } finally {
       setBusy(false);
     }
   }
 
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    if (rating) void run(() => saveReview(bookId, { rating, body: body.trim() }), "Sharhingiz saqlandi");
-  };
   const mine = summary?.items.find((r) => r.mine);
+  const others = summary?.items.filter((r) => !r.mine) ?? [];
+  const visible = showAll ? others : others.slice(0, REVIEWS_PREVIEW);
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!rating || busy) return;
+    pendingFocus.current = "edit";
+    const saved = await run(() => saveReview(bookId, { rating, body: body.trim() }), mine ? "Sharhingiz yangilandi" : "Sharhingiz saqlandi");
+    if (!saved) pendingFocus.current = null;
+  };
+  const pickRating = (value: number) => {
+    setRating(value);
+    setEditing(true);
+  };
+  const startEdit = () => {
+    pendingFocus.current = "field";
+    setEditing(true);
+  };
+  const cancelEdit = () => {
+    if (mine) pendingFocus.current = "edit";
+    setRating(mine?.rating ?? 0);
+    setBody(mine?.body ?? "");
+    setEditing(false);
+  };
+  const removeMine = async () => {
+    pendingFocus.current = "rate";
+    if (!(await run(() => deleteReview(bookId), "Sharh o‘chirildi"))) pendingFocus.current = null;
+  };
+  const askDelete = (open: boolean) => {
+    pendingFocus.current = open ? "keep" : "delete";
+    setConfirming(open);
+  };
 
   return (
-    <section className="zb-panel">
-      <div className="zb-panel-head">
-        <h3>Sharhlar</h3>
+    <section ref={section} className="zb-panel sd-rv" aria-labelledby={headingId}>
+      <div className="sd-rv-head">
+        <h3 id={headingId}>Sharhlar</h3>
         {summary?.count ? (
-          <span className="zb-review-avg"><strong>{summary.average.toFixed(1)}</strong><Stars value={summary.average} /><span className="zb-muted">{summary.count} ta baho</span></span>
+          <span className="sd-rv-score" title="O‘rtacha baho">
+            <Star size={15} fill="currentColor" aria-hidden="true" />
+            {summary.average.toFixed(1)}<span className="sr-only"> / 5,</span>
+            <span>· {summary.count} baho</span>
+          </span>
         ) : null}
       </div>
-      <form className="zb-review-form" onSubmit={submit}>
-        <span className="zb-muted">{mine ? "Sizning bahoyingiz" : "Kitobni baholang"}</span>
-        <StarInput value={rating} onChange={setRating} />
-        <textarea aria-label="Sharh matni" maxLength={STORE_LIMITS.reviewBody} rows={3} value={body} onChange={(e) => setBody(e.target.value)} placeholder="Kitob sizga nima berdi? Boshqalarga tavsiya qilasizmi?" />
-        <div className="zb-review-form-foot">
-          <span className="zb-muted">{body.length}/{STORE_LIMITS.reviewBody}</span>
-          {mine && <button type="button" className="zb-btn zb-btn-ghost" disabled={busy} onClick={() => void run(() => deleteReview(bookId), "Sharh o‘chirildi")}><Trash2 size={16} />O‘chirish</button>}
-          <button className="zb-btn zb-btn-primary" disabled={busy || !rating}>{busy ? "Saqlanmoqda..." : mine ? "Yangilash" : "Yuborish"}</button>
+
+      {mine && !editing ? (
+        <div className="sd-rv-box">
+          <div className="sd-rv-mine-top">
+            <span className="sd-rv-label">Sizning sharhingiz</span>
+            {!confirming && (
+              <span className="sd-rv-actions">
+                <button ref={editButton} type="button" className="sd-rv-icon" aria-label="Sharhni tahrirlash" title="Tahrirlash" onClick={startEdit}>
+                  <Pencil size={17} aria-hidden="true" />
+                </button>
+                <button ref={deleteButton} type="button" className="sd-rv-icon is-danger" aria-label="Sharhni o‘chirish" title="O‘chirish" onClick={() => askDelete(true)}>
+                  <Trash2 size={17} aria-hidden="true" />
+                </button>
+              </span>
+            )}
+          </div>
+          <div className="sd-rv-meta"><Stars value={mine.rating} size={13} /><ReviewDate value={mine.updatedAt} /></div>
+          {mine.body && <p className="sd-rv-text">{mine.body}</p>}
+          {confirming && (
+            <div className="sd-rv-confirm" role="group" aria-label="O‘chirishni tasdiqlash">
+              <span>Sharh o‘chirilsinmi?</span>
+              <button ref={keepButton} type="button" className="sd-rv-btn is-text" disabled={busy} onClick={() => askDelete(false)}>Bekor qilish</button>
+              <button type="button" className="sd-rv-btn is-danger" disabled={busy} onClick={() => void removeMine()}>
+                {busy ? "O‘chirilmoqda..." : "O‘chirish"}
+              </button>
+            </div>
+          )}
         </div>
-      </form>
-      {error && <p className="zb-muted" role="alert">{error}</p>}
-      {summary === null ? (
-        <p className="zb-muted" role="status">Yuklanmoqda...</p>
-      ) : summary.items.length === 0 ? (
-        <p className="zb-muted">Hali sharh yo‘q. Birinchi bo‘lib fikr bildiring.</p>
       ) : (
-        <ul className="zb-reviews">
-          {summary.items.map((r) => (
-            <li key={r.id}>
-              <span className="zb-avatar">{r.name.slice(0, 1).toUpperCase()}</span>
-              <div>
-                <div className="zb-review-head"><strong>{r.name}{r.mine ? " (siz)" : ""}</strong><Stars value={r.rating} size={12} /><time>{reviewDate(r.updatedAt)}</time></div>
-                {r.body && <p>{r.body}</p>}
+        <form className={`sd-rv-box sd-rv-form${editing ? " is-open" : ""}`} onSubmit={(e) => void submit(e)}>
+          <div className="sd-rv-form-top">
+            <span className="sd-rv-label">{editing ? "Sizning bahoyingiz" : "Kitobni baholang"}</span>
+            {editing && rating > 0 && <span className="sd-rv-word">{RATING_WORDS[rating]}</span>}
+          </div>
+          <StarInput value={rating} onChange={pickRating} size={editing ? 30 : 34} />
+          {editing ? (
+            <>
+              <textarea
+                ref={field}
+                aria-label="Sharh matni"
+                maxLength={STORE_LIMITS.reviewBody}
+                rows={3}
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                placeholder="Kitob sizga nima berdi? Boshqalarga tavsiya qilasizmi?"
+              />
+              <div className="sd-rv-foot">
+                <span className="sd-rv-count">{body.length}/{STORE_LIMITS.reviewBody}</span>
+                <button type="button" className="sd-rv-btn is-text" disabled={busy} onClick={cancelEdit}>Bekor qilish</button>
+                <button type="submit" className="sd-rv-btn is-primary" disabled={busy || !rating}>
+                  {busy ? "Saqlanmoqda..." : mine ? "Saqlash" : "Yuborish"}
+                </button>
               </div>
-            </li>
-          ))}
-        </ul>
+            </>
+          ) : (
+            <small className="sd-rv-hint">Yulduzni bosing — keyin fikr yozishingiz mumkin</small>
+          )}
+        </form>
+      )}
+
+      {error && <p className="sd-error" role="alert">{error}</p>}
+      {summary === null ? (
+        <p className="sd-rv-note" role="status">Yuklanmoqda...</p>
+      ) : others.length === 0 ? (
+        !mine && <p className="sd-rv-note">Hali sharh yo‘q. Birinchi bo‘lib fikr bildiring.</p>
+      ) : (
+        <>
+          <ul className="sd-rv-list">
+            {visible.map((r) => <ReviewItem key={r.id} review={r} />)}
+          </ul>
+          {others.length > REVIEWS_PREVIEW && (
+            <button type="button" className="sd-rv-more" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
+              {showAll ? "Kamroq ko‘rsatish" : `Yana ${others.length - REVIEWS_PREVIEW} ta sharh`}
+            </button>
+          )}
+        </>
       )}
     </section>
+  );
+}
+
+function ReviewItem({ review }: { review: BookReview }) {
+  return (
+    <li>
+      <span className="sd-rv-avatar" style={{ background: avatarTone(review.name) }} aria-hidden="true">{avatarLetter(review.name)}</span>
+      <div>
+        <div className="sd-rv-item-head">
+          <strong>{review.name}</strong>
+          <span className="sd-rv-chip"><Star size={11} fill="currentColor" aria-hidden="true" />{review.rating}<span className="sr-only"> / 5</span></span>
+          <ReviewDate value={review.updatedAt} />
+        </div>
+        {review.body && <p className="sd-rv-text">{review.body}</p>}
+      </div>
+    </li>
   );
 }

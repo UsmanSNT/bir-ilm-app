@@ -118,20 +118,8 @@
 .zb-ai-panel { background: linear-gradient(135deg, var(--tilla-och), var(--sahifa) 70%); box-shadow: inset 0 0 0 1px #e8d39f; }
 .zb-ai-panel h3 svg { color: var(--tilla); }
 .zb-ai-text { white-space: pre-wrap; line-height: 1.7; }
-.zb-review-avg { display: inline-flex; align-items: center; gap: 8px; }
-.zb-review-avg strong { font: 600 26px var(--f-display); }
-.zb-review-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 18px; border-radius: var(--r-md); background: var(--qogoz); }
-.zb-review-form textarea { resize: vertical; }
-.zb-review-form-foot { display: flex; align-items: center; gap: 10px; }
-.zb-review-form-foot .zb-muted { margin-right: auto; }
 .zb-star-input { display: flex; gap: 4px; color: var(--tilla); }
-.zb-star-input button { padding: 2px; border: 0; background: none; color: inherit !important; }
-.zb-reviews { display: grid; gap: 18px; margin-top: 20px; padding: 0; list-style: none; }
-.zb-reviews li { display: flex; gap: 12px; }
-.zb-reviews p { margin-top: 4px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-.zb-review-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.zb-review-head time { color: var(--siyoh-3); font-size: 12px; }
-.zb-avatar { display: grid; place-items: center; width: 40px; height: 46px; flex: none; border-radius: var(--r-arch); background: var(--firuza-och); color: var(--firuza); font-weight: 800; }
+.zb-star-input button { padding: 2px; border: 0; border-radius: 8px; background: none; color: inherit !important; }
 
 /* Savat va buyurtma */
 .zb-cart, .zb-checkout { display: grid; gap: 14px; max-width: 760px; }

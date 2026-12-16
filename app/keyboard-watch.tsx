@@ -10,6 +10,12 @@ const TEXT_FIELD =
 const KEYBOARD_MIN_PX = 140;
 /** Fokusdan keyin ekran qisqarmasa (tashqi klaviatura) — belgi olib tashlanadi. */
 const NO_KEYBOARD_MS = 1200;
+/**
+ * Maydondan chiqilgach menyu shuncha kutib qaytadi. Tugma bosilganda maydon bosish o'rtasida
+ * (mousedown'da) fokusni yo'qotadi; menyu darhol qaytsa, mouseup uning ustiga tushadi va «click»
+ * tugmaga yetmaydi (birinchi bosish yo'qoladi). Kutish bosish tugashiga ulgurishi uchun.
+ */
+const REVEAL_DELAY_MS = 250;
 
 function typingTarget(): boolean {
   const el = document.activeElement;
@@ -33,6 +39,8 @@ export default function KeyboardWatch() {
     let width = window.innerWidth;
     let shrank = false;
     let timer = 0;
+    let reveal = 0;
+    let pressed = false;
 
     const set = (open: boolean) => {
       if (open) root.dataset.keyboard = "open";
@@ -56,20 +64,36 @@ export default function KeyboardWatch() {
       timer = window.setTimeout(() => { if (!shrank) set(false); }, NO_KEYBOARD_MS);
     };
 
-    const onFocusOut = () => {
+    const revealIfDone = () => {
+      // Barmoq/sichqoncha hali bosib turgan bo'lsa — qo'yib yuborilgunicha kutamiz.
+      if (pressed) { reveal = window.setTimeout(revealIfDone, REVEAL_DELAY_MS); return; }
       // Bir maydondan boshqasiga o'tishda belgi o'chib-yonmasin.
-      queueMicrotask(() => { if (!typingTarget()) { window.clearTimeout(timer); set(false); } });
+      if (!typingTarget()) { window.clearTimeout(timer); set(false); }
     };
+
+    const onFocusOut = () => {
+      window.clearTimeout(reveal);
+      reveal = window.setTimeout(revealIfDone, REVEAL_DELAY_MS);
+    };
+    const onPointerDown = () => { pressed = true; };
+    const onPointerUp = () => { pressed = false; };
 
     const viewport = window.visualViewport;
     (viewport ?? window).addEventListener("resize", onResize);
     document.addEventListener("focusin", onFocusIn);
     document.addEventListener("focusout", onFocusOut);
+    document.addEventListener("pointerdown", onPointerDown, { capture: true, passive: true });
+    document.addEventListener("pointerup", onPointerUp, { capture: true, passive: true });
+    document.addEventListener("pointercancel", onPointerUp, { capture: true, passive: true });
     return () => {
       (viewport ?? window).removeEventListener("resize", onResize);
       document.removeEventListener("focusin", onFocusIn);
       document.removeEventListener("focusout", onFocusOut);
+      document.removeEventListener("pointerdown", onPointerDown, { capture: true });
+      document.removeEventListener("pointerup", onPointerUp, { capture: true });
+      document.removeEventListener("pointercancel", onPointerUp, { capture: true });
       window.clearTimeout(timer);
+      window.clearTimeout(reveal);
       set(false);
     };
   }, []);
