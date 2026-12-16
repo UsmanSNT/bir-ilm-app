@@ -105,7 +105,6 @@ export function ShopHome({ books, loading, error, onRetry, onOpen, onAdd, settin
 
   return (
     <>
-      <TopBar large title={<>Kitob <em>bozori</em></>} />
       <button type="button" className="sd-search is-button" onClick={() => onCatalog({ focus: true })}>
         <Search size={19} /><span>Kitob, muallif yoki teg…</span>
       </button>
@@ -203,7 +202,6 @@ export function Catalog({ books, onOpen, onAdd, preset }: Shop & { preset: Catal
 
   return (
     <>
-      <TopBar large title="Katalog" sub={`${books.length} ta kitob`} />
       <div className={`sd-searchrow${searching ? " is-searching" : ""}`} role="search">
         <label className="sd-search">
           <Search size={19} aria-hidden />

@@ -47,6 +47,8 @@ export default function StoreBookPage({ book, related, saved, notify, inCart, on
   const [aiBusy, setAiBusy] = useState(false);
   const [reading, setReading] = useState(false);
   const available = inStock(book);
+  /** Do‘kon kitobida faqat boshlang‘ich qism («parcha») ochiladi; bepul e-kitobda to‘liq matn («kitob»). */
+  const readLabel = book.ebook?.access === "free" ? "Kitob" : "Parcha";
   const similar = related.filter((b) => b.id !== book.id && (!book.category || b.category === book.category)).slice(0, 8);
   const saleEnds = book.salePrice > 0 && book.saleUntil ? new Date(book.saleUntil).toLocaleDateString("ru-RU") : "";
 
@@ -82,13 +84,19 @@ export default function StoreBookPage({ book, related, saved, notify, inCart, on
             <StockNote stock={book.stock} />
           </div>
           <div className="zb-book-actions">
+            {book.ebook && (
+              <button type="button" className="zb-btn zb-read-btn" onClick={() => setReading(true)} aria-label={readLabel === "Kitob" ? "Kitobni o‘qish" : "Parcha o‘qish"} title={readLabel === "Kitob" ? "Kitobni o‘qish" : "Parcha o‘qish"}>
+                <BookOpen size={18} />{readLabel}
+              </button>
+            )}
             {available ? (
-              <button type="button" className="zb-btn zb-btn-primary" onClick={() => (inCart ? onCart() : onAdd(book))}>
-                <ShoppingCart size={20} />{inCart ? `Savatda: ${inCart} ta` : "Savatga qo‘shish"}
+              <button type="button" className="zb-btn zb-btn-icon zb-cart-btn" onClick={() => (inCart ? onCart() : onAdd(book))} aria-label={inCart ? `Savatda: ${inCart} ta` : "Savatga qo‘shish"} title={inCart ? `Savatda: ${inCart} ta` : "Savatga qo‘shish"}>
+                <ShoppingCart size={20} />
+                {inCart > 0 && <b className="zb-cart-count">{inCart}</b>}
               </button>
             ) : (
-              <button type="button" className="zb-btn zb-btn-primary" aria-pressed={saved && notify} onClick={() => onToggleSave(true, !(saved && notify))}>
-                {saved && notify ? <><Bell size={19} />Kelganda xabar beramiz</> : <><BellOff size={19} />Kelganda xabar berish</>}
+              <button type="button" className={`zb-btn zb-btn-icon${saved && notify ? " is-on" : ""}`} aria-pressed={saved && notify} aria-label="Kelganda xabar berish" title="Kelganda xabar berish" onClick={() => onToggleSave(true, !(saved && notify))}>
+                {saved && notify ? <Bell size={20} /> : <BellOff size={20} />}
               </button>
             )}
             <button type="button" className={`zb-btn zb-btn-icon ${saved ? "is-on" : ""}`} aria-pressed={saved} aria-label={saved ? "Javonimdan olish" : "Javonimga saqlash"} title={saved ? "Javonimdan olish" : "Javonimga saqlash"} onClick={() => onToggleSave(!saved)}>
@@ -97,11 +105,6 @@ export default function StoreBookPage({ book, related, saved, notify, inCart, on
             <button type="button" className="zb-btn zb-btn-icon" onClick={onAsk} aria-label="Operatorga savol" title="Operatorga savol"><MessageCircle size={20} /></button>
           </div>
           {book.ebook?.source && <EbookSourceNote source={book.ebook.source} className="zb-source" />}
-          {book.ebook && (
-            <button type="button" className="zb-btn zb-read-btn" onClick={() => setReading(true)}>
-              <BookOpen size={18} /> Boshlang‘ich qismini o‘qish
-            </button>
-          )}
         </div>
       </section>
 

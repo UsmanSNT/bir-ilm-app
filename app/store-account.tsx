@@ -51,7 +51,6 @@ export function AccountHome({ viewer, me, attention, cartCount, shelfCount, orde
   const active = orders?.filter((o) => o.status !== "delivered" && o.status !== "cancelled").length ?? 0;
   return (
     <>
-      <TopBar large title="Hisobim" sub="Do‘kon hisobi" />
       <Card className="sd-profile">
         <span className="sd-avatar">
           {/* eslint-disable-next-line @next/next/no-img-element -- profil rasmi tashqi manzil bo'lishi mumkin */}
