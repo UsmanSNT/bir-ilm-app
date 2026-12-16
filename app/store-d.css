@@ -137,18 +137,57 @@ button.sd-row:hover { background: var(--qogoz); }
 .sd-terms span { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: 16px; background: var(--sahifa); border: 1px solid var(--chiziq); color: var(--siyoh-2); font-size: 12.5px; font-weight: 750; }
 .sd-terms span small { color: var(--siyoh-3); font-weight: 650; }
 .sd-section { margin-top: 6px; }
-/* Vitrina: javon karuseli (faqat muqovalar) */
-.sd-shelf { position: relative; isolation: isolate; overflow: hidden; margin-top: 16px; border-radius: 28px; background: linear-gradient(160deg, #ffe2c4, #fbd0d9 45%, #d9d4fb); touch-action: pan-y; user-select: none; }
+/* Vitrina — «javon qirralari»: tepada javondan chiqqan 3D kitob va ma'lumoti, pastda qirrasi bilan turgan kitoblar.
+   Faqat transform animatsiya qilinadi. 3D faqat .sd-book3d ichida (preserve-3d): ota elementlardagi overflow uni yassilamaydi.
+   Keng maket hero'ning o'z kengligiga qarab (container query) — chap menyu bor-yo'qligidan qat'i nazar. */
+.sd-shelf { position: relative; isolation: isolate; overflow: hidden; margin-top: 16px; border-radius: 28px; background: linear-gradient(160deg, #ffe2c4, #fbd0d9 45%, #d9d4fb); container-type: inline-size; touch-action: pan-y; user-select: none; }
 .sd-shelf::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--girih) center / 64px; opacity: .22; }
-.sd-shelf-stage { position: relative; height: clamp(206px, 56vw, 268px); }
-.sd-shelf-stage::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; z-index: 20; height: 10px; background: linear-gradient(#e9b98a, #c98f5c); box-shadow: 0 8px 14px -6px #a8703f88; pointer-events: none; }
-.sd-shelf-item { position: absolute; left: 50%; bottom: 10px; width: clamp(112px, 31vw, 150px); margin-left: calc(clamp(112px, 31vw, 150px) / -2); padding: 0; border: 0; background: none; transform-origin: 50% 100%; transition: transform .45s cubic-bezier(.2, .8, .2, 1), opacity .45s; }
-.sd-shelf-item .zb-cover { width: 100%; box-shadow: 0 18px 22px -14px #5a3b1ecc; }
-.sd-shelf-dots { display: flex; justify-content: center; gap: 2px; padding: 8px 0 10px; }
-.sd-shelf-dots button { display: grid; place-items: center; width: 22px; height: 24px; padding: 0; border: 0; background: none; }
-.sd-shelf-dots button::before { content: ""; width: 7px; height: 7px; border-radius: 4px; background: #1b1a2e33; transition: width .3s, background .3s; }
-.sd-shelf-dots button[aria-current="true"] { width: 34px; }
-.sd-shelf-dots button[aria-current="true"]::before { width: 22px; background: var(--siyoh); }
+.sd-shelf-in { --pad: clamp(14px, 4vw, 28px); --bw: clamp(112px, 31vw, 168px); --spine-h: clamp(112px, 30vw, 150px); --spine-scale: 1; padding: 20px var(--pad) 0; }
+.sd-show { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: clamp(16px, 4vw, 32px); padding-bottom: 14px; }
+.sd-show-slot { position: relative; display: block; width: var(--bw); aspect-ratio: 2 / 3; padding: 0; border: 0; background: none; perspective: 900px; }
+.sd-show-slot::after { content: ""; position: absolute; left: 4%; right: -8%; bottom: -12px; z-index: -1; height: 22px; border-radius: 50%; background: radial-gradient(closest-side, #5a3b1e59, transparent); }
+.sd-show-slot:focus-visible { outline: 3px solid var(--siyoh); outline-offset: 8px; border-radius: 6px; }
+.sd-book3d { position: absolute; inset: 0; transform-style: preserve-3d; transform: translate(0, 0) scale(1) rotateY(24deg); transition: transform .35s cubic-bezier(.2, .8, .2, 1); }
+.sd-book3d.is-pulled { animation: sd-pull .62s cubic-bezier(.2, .75, .2, 1) backwards; }
+/* Boshlanish: kitob javondagi qirrasi o'rnida, qirrasi bizga qaragan (rotateY 90°); oxiri — .sd-book3d dagi holat. */
+@keyframes sd-pull { from { transform: translate(var(--fx), var(--fy)) scale(var(--fs)) rotateY(90deg); } }
+.sd-book3d-front, .sd-book3d-spine { position: absolute; top: 0; bottom: 0; backface-visibility: hidden; }
+.sd-book3d-front { left: 0; right: 0; transform: translateZ(calc(var(--bw) * var(--d) / 2)); }
+.sd-book3d-front .zb-cover { width: 100%; box-shadow: 0 18px 26px -14px #5a3b1ecc; }
+.sd-book3d-spine { left: calc(var(--bw) * var(--d) / -2); width: calc(var(--bw) * var(--d)); transform: rotateY(-90deg); }
+.sd-book3d-spine .sd-spine-title { font-size: clamp(7px, calc(var(--bw) * var(--d) * .5), 12px); }
+.sd-show-infos { display: grid; min-width: 0; }
+/* Hammasi bir katakda (1/1): balandlik eng uzun ma'lumotga teng, almashganda javon sakramaydi. Ketayotgani so'nadi, kelayotgani paydo bo'ladi. */
+.sd-show-info { grid-area: 1 / 1; display: grid; align-content: center; justify-items: start; gap: 5px; min-width: 0; visibility: hidden; opacity: 0; transition: opacity .2s, visibility 0s .2s; }
+.sd-show-info.is-active { visibility: visible; opacity: 1; transition: opacity .3s .1s; }
+.sd-show-title { display: -webkit-box; overflow: hidden; color: var(--siyoh); font: 700 clamp(18px, 4.8vw, 26px)/1.15 var(--f-display); letter-spacing: -.01em; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.sd-show-author { max-width: 100%; overflow: hidden; color: var(--siyoh-2); font-size: 13.5px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
+.sd-show-info .sd-price { margin-top: 4px; }
+.sd-show-actions { display: flex; gap: 8px; margin-top: 8px; }
+.sd-show-actions .sd-btn { min-height: 44px; padding: 0 18px; }
+.sd-show-actions .sd-show-add { width: 44px; padding: 0; }
+/* Qirra ko'rinishi: javondagi tugma va 3D kitobning yon yuzi uchun bitta. Rang va yozuv rangi kitobdan (kontrast ≥ 4.5:1). */
+.sd-spine-skin { display: flex; align-items: center; justify-content: center; overflow: hidden; background: linear-gradient(90deg, #00000042, #0000 24%, #0000 76%, #00000042), var(--spine, #1e2f6e); color: var(--spine-ink, #fff); }
+.sd-spine-skin::before, .sd-spine-skin::after { content: ""; position: absolute; left: 0; right: 0; height: 2px; background: var(--tilla-2); opacity: .8; }
+.sd-spine-skin::before { top: 8px; }
+.sd-spine-skin::after { bottom: 8px; }
+.sd-spine-title { display: block; max-height: calc(100% - 30px); overflow: hidden; font: 700 12px/1.1 var(--f-display); letter-spacing: .02em; text-overflow: ellipsis; white-space: nowrap; writing-mode: vertical-rl; }
+.sd-spines { display: flex; align-items: flex-end; justify-content: center; gap: 3px; height: calc(var(--spine-h) + 16px); padding-top: 16px; }
+.sd-spine { position: relative; flex: 0 1 calc(var(--w) * var(--spine-scale)); min-width: 24px; height: calc(var(--spine-h) * var(--h)); padding: 0; border: 0; border-radius: 3px 3px 1px 1px; box-shadow: inset 0 1px 0 #ffffff33, 4px 0 6px -4px #00000059; transition: transform .25s cubic-bezier(.2, .8, .2, 1); }
+.sd-spine.is-active { transform: translateY(-12px); box-shadow: inset 0 1px 0 #ffffff33, 0 9px 0 -5px var(--tilla); }
+.sd-spine:focus-visible { outline: 3px solid var(--siyoh); outline-offset: 2px; }
+.sd-plank { height: 16px; margin: 0 calc(var(--pad) * -1); background: linear-gradient(#f4d3ad 0 5px, #e9b98a 5px, #c98f5c); }
+@media (hover: hover) and (pointer: fine) {
+  .sd-show-slot:hover .sd-book3d { transform: translate(0, -6px) scale(1) rotateY(14deg); }
+  .sd-spine:not(.is-active):hover { transform: translateY(-6px); }
+}
+/* Keng hero: chapda chiqqan kitob va ma'lumoti, o'ngda qirralar, ostida butun eni bo'ylab javon taxtasi. */
+@container (min-width: 820px) {
+  .sd-shelf-in { --bw: 168px; --spine-h: 190px; --spine-scale: 1.2; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "show spines" "plank plank"; align-items: end; column-gap: 48px; padding-top: 28px; }
+  .sd-show { grid-area: show; grid-template-columns: auto minmax(0, 340px); padding-bottom: 12px; }
+  .sd-spines { grid-area: spines; }
+  .sd-plank { grid-area: plank; }
+}
 /* Bo'lim sarlavhasi: nom, izoh va «hammasi» o'q tugmasi */
 .sd-rail-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin: 26px 2px 12px; }
 .sd-rail-head h2 { margin: 0; font: 700 22px/1.1 var(--f-display); letter-spacing: -.01em; }
@@ -560,7 +599,8 @@ button.sd-row:hover { background: var(--qogoz); }
   .sd-admin-book .sd-line-side { width: 100%; justify-content: flex-end; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .sd-tile-cover .zb-cover, .sd-switch, .sd-switch span, .sd-btn, .sd-shelf-item, .sd-shelf-dots button::before, .sd-fab, .sd-fab.is-shown, .sd-search { transition: none; }
+  .sd-tile-cover .zb-cover, .sd-switch, .sd-switch span, .sd-btn, .sd-spine, .sd-book3d, .sd-show-info, .sd-show-info.is-active, .sd-fab, .sd-fab.is-shown, .sd-search { transition: none; }
+  .sd-book3d.is-pulled { animation: none; }
   .sc-op-chev { transition: none; }
   .sc-sheet, .sc-sheet-backdrop { animation: none; }
 }

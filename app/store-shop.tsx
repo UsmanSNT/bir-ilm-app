@@ -4,8 +4,9 @@
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ArrowRight, Bell, BellOff, Bookmark, MessageCircle, Search, SlidersHorizontal, Sparkles, Store, Truck, X } from "lucide-react";
 import { formatPrice, inStock, priceOf, type StoreBook, type StorePublicSettings, type WishlistItem } from "@/shared/contract";
+import { pickShelfBooks } from "@/lib/store-shelf";
 import { BookCover } from "./store-ui";
-import { ShelfCarousel } from "./store-shelf";
+import { SpineShelf } from "./store-shelf";
 import { AddToCartIcon, Chip, Empty, Label, Loading, Price, Segmented, StockNote, TopBar } from "./store-kit";
 
 type Shop = {
@@ -92,6 +93,7 @@ export function ShopHome({ books, loading, error, onRetry, onOpen, onAdd, settin
     const picked = books.filter((b) => b.featured);
     return (picked.length ? picked : [...books].sort((a, b) => b.reviews - a.reviews || b.rating - a.rating)).slice(0, 6);
   }, [books]);
+  const shelf = useMemo(() => pickShelfBooks(books), [books]);
   const sale = useMemo(() => books.filter((b) => b.salePrice > 0).slice(0, 10), [books]);
   const fresh = useMemo(() => [...books].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 10), [books]);
   const categories = useMemo(() => {
@@ -115,7 +117,7 @@ export function ShopHome({ books, loading, error, onRetry, onOpen, onAdd, settin
         <Empty icon={Store} title="Do‘kon tez orada ochiladi" text="Kitoblar qo‘shilgach shu yerda chiqadi." />
       ) : (
         <>
-          <ShelfCarousel books={featured} onOpen={onOpen} />
+          <SpineShelf books={shelf} onOpen={onOpen} onAdd={onAdd} />
           <Rail title="Tanlov" sub="Biz tavsiya qiladigan kitoblar" books={featured} onOpen={onOpen} onAdd={onAdd} />
           <Rail title="Chegirmada" sub="Arzonlashgan kitoblar" books={sale} onOpen={onOpen} onAdd={onAdd} onMore={() => onCatalog({ sale: true })} />
           <Rail title="Yangi kelganlar" sub="Do‘konga yangi qo‘shildi" books={fresh} ribbon="new" onOpen={onOpen} onAdd={onAdd} onMore={() => onCatalog({ sort: "new" })} />
