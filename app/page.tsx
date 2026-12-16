@@ -587,6 +587,23 @@ export default function App() {
     }
   }, [data, ready]);
 
+  function updateProgress(page: number) {
+    const total = data.total;
+    if (!Number.isInteger(page) || page < 0 || page > total) {
+      throw Error("Sahifa noto'g'ri");
+    }
+    const advanced = page > data.page;
+    setData((value) => ({ ...value, page, total }));
+    if (advanced) touchActivity();
+    void syncState({ type: "progress", page, total });
+  }
+
+  // Tool bir marta ro'yxatga olinadi; `execute` esa har doim eng so'nggi render'dagi `updateProgress`ni chaqiradi.
+  const updateProgressRef = useRef(updateProgress);
+  useEffect(() => {
+    updateProgressRef.current = updateProgress;
+  });
+
   useEffect(() => {
     const ctx = (
       document as Document & {
@@ -609,10 +626,7 @@ export default function App() {
           },
           annotations: { readOnlyHint: false },
           execute: ({ page }: { page: number }) => {
-            if (!Number.isInteger(page) || page < 0 || page > data.total) {
-              throw Error("Sahifa noto'g'ri");
-            }
-            updateProgress(page, data.total);
+            updateProgressRef.current(page);
             return { page };
           },
         },
@@ -621,20 +635,8 @@ export default function App() {
     } catch {}
 
     return () => ctrl.abort();
-    // The registered tool should follow the current total, not re-register on every state write.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data.total]);
+  }, []);
 
-  function updateProgress(page: number, total = data.total) {
-    const next = {
-      ...data,
-      page: Math.max(0, Math.min(total, page)),
-      total,
-    };
-    setData(next);
-    if (page > data.page) touchActivity();
-    void syncState({ type: "progress", page: next.page, total: next.total });
-  }
 
 
 
