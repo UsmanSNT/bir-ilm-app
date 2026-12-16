@@ -21,6 +21,7 @@ import "./talks.css";
 import "./store.css";
 import "./store-d.css";
 import "./naqsh.css";
+import "./store-modern.css";
 import "./quiz.css";
 import "./quiz-game.css";
 import "./wisdom.css";
