@@ -95,6 +95,8 @@ export type Book = {
   tracks: BookTrack[];
   /** library — suhbat/kutubxona kitobi; store — sotuv uchun alohida mahsulot. */
   kind: BookKind;
+  /** Do'kon mahsulotining sotuvchi do'koni; kutubxona kitobida null. */
+  shopId: string | null;
   /** Do'kondagi narx (Koreya woni, ₩); 0 — sotuvda emas. Faqat store mahsulotida. */
   price: number;
   /** Do'kon janri. */

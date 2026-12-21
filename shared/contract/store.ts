@@ -110,6 +110,11 @@ export const placeOrderSchema = z.object({
   payment: z.enum(PAYMENT_METHODS).default("chat"),
   /** Pochta orqali (manzil kerak) yoki o'zi olib ketadi. */
   delivery: z.enum(["post", "pickup"]).default("post"),
+  /**
+   * Qaysi do'kon kitoblari rasmiylashtiriladi (bitta buyurtma — bitta do'kon). Yuborilmasa: savatda bitta do'kon
+   * bo'lsa — o'sha; bir nechta bo'lsa — xato. Boshqa do'kon kitoblari savatda qoladi.
+   */
+  shopId: z.string().trim().min(1).max(48).optional(),
 }).superRefine((value, ctx) => {
   if (value.delivery === "post" && value.address.length < 8) ctx.addIssue({ code: "custom", path: ["address"], message: "Manzilni to‘liqroq yozing." });
 });
@@ -195,6 +200,10 @@ export type StoreBook = {
   reviews: number;
   /** Elektron shakli: hamma boshlang'ich qismini o'qiy oladi; null — qo'yilmagan. */
   ebook: EbookInfo | null;
+  /** Sotuvchi do'kon. */
+  shopId: string;
+  shopSlug: string;
+  shopName: string;
 };
 
 /** Xaridor to'laydigan narx: chegirma bo'lsa — chegirma narxi. */
@@ -209,6 +218,9 @@ export type OrderLine = { bookId: string; title: string; qty: number; price: num
 
 export type StoreOrder = {
   id: string;
+  /** Sotuvchi do'kon. */
+  shopId: string;
+  shopName: string;
   /** Buyurtma egasi (xaridor). */
   userId: string;
   name: string;
@@ -253,9 +265,21 @@ export type BookReview = {
   body: string;
   updatedAt: string;
   mine: boolean;
+  /** «Foydali» ovozlari soni va ko'rayotgan kitobxon ovoz berganmi. */
+  helpful: number;
+  voted: boolean;
 };
 
-export type ReviewSummary = { average: number; count: number; items: BookReview[] };
+export type ReviewSummary = {
+  average: number;
+  count: number;
+  /** Baholar taqsimoti: [1★, 2★, 3★, 4★, 5★] soni. */
+  distribution: [number, number, number, number, number];
+  items: BookReview[];
+};
+
+export const reviewVoteSchema = z.object({ helpful: z.boolean() });
+export type ReviewVoteInput = z.infer<typeof reviewVoteSchema>;
 
 /** Narxlar Koreya wonida (₩), butun son: ₩59,000. */
 export const formatPrice = (value: number) => `₩${Math.round(value).toLocaleString("en-US")}`;
@@ -270,6 +294,8 @@ export const storeMessageSchema = z.object({
   bookId: bookId.optional(),
   /** Buyurtma yozishmasi (ixtiyoriy): bo'lsa, xabar shu buyurtmaning o'z chatiga tushadi. */
   orderId: z.string().trim().min(1).max(64).optional(),
+  /** Umumiy savol qaysi do'konga (yo'q bo'lsa — kitobning do'koni yoki asosiy do'kon). */
+  shopId: z.string().trim().min(1).max(48).optional(),
 });
 export type StoreMessageInput = z.infer<typeof storeMessageSchema>;
 
@@ -319,6 +345,9 @@ export type StoreChat = {
 export type StoreInboxItem = {
   key: string;
   kind: "general" | "order";
+  /** Yozishma qaysi do'kon bilan. */
+  shopId: string;
+  shopName: string;
   order: StoreOrder | null;
   preview: string;
   lastAt: string | null;

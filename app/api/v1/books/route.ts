@@ -12,7 +12,7 @@ import { defineRoute } from "@/server/http/handler";
 import { createBook, listCatalog } from "@/server/services/books";
 import { weekBookOnAir } from "@/server/services/journey";
 import { listBooks } from "@/server/services/library";
-import { requireBookEditor } from "@/server/services/store-staff";
+import { requireBookEditor, shopFrom } from "@/server/services/store-staff";
 import { createBookSchema, type Book, type CreateBookInput } from "@/shared/contract";
 
 export const runtime = "edge";
@@ -26,14 +26,18 @@ type BooksResponse = {
 const querySchema = z.object({ kind: z.enum(["library", "store"]).default("library") });
 type Query = z.infer<typeof querySchema>;
 
-/** `?kind=store` — do'kon mahsulotlari (narxsizlari ham): faqat do'kon egasi/menejeri. Odatda — kutubxona kitoblari. */
+/**
+ * `?kind=store&shop=<id>` — shu do'kon mahsulotlari (narxsizlari ham): faqat o'sha do'kon egasi/menejeri.
+ * Odatda — kutubxona kitoblari. POST: do'kon mahsuloti `?shop=` dagi do'konga qo'shiladi.
+ */
 export const GET = defineRoute<Query, BooksResponse>({
   schema: querySchema,
   source: "query",
-  handler: async ({ db, identity, input }) => {
+  handler: async ({ request, db, identity, input }) => {
     if (input.kind === "store") {
-      await requireBookEditor(db, identity.userId, "store");
-      return { items: await listCatalog(db, "store"), activeBookId: null };
+      const shopId = shopFrom(request);
+      await requireBookEditor(db, identity.userId, "store", "ko‘radi", shopId);
+      return { items: await listCatalog(db, "store", shopId), activeBookId: null };
     }
     const items = await listBooks(db);
     const active = items.find((book) => book.active) ?? null;
@@ -48,9 +52,10 @@ export const POST = defineRoute<CreateBookInput, Book>({
   schema: createBookSchema,
   source: "body",
   status: 201,
-  handler: async ({ db, identity, input }) => {
-    await requireBookEditor(db, identity.userId, input.kind, "qo‘shadi");
-    return createBook(db, identity.userId, input);
+  handler: async ({ request, db, identity, input }) => {
+    const shopId = shopFrom(request);
+    await requireBookEditor(db, identity.userId, input.kind, "qo‘shadi", shopId);
+    return createBook(db, identity.userId, input, shopId);
   },
 });
 

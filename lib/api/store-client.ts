@@ -14,6 +14,12 @@ import {
   type ConversationPatch,
   type DashboardPeriod,
   type MyReview,
+  type MyShop,
+  type ShopCreateInput,
+  type ShopDetail,
+  type ShopPatchInput,
+  type ShopStatus,
+  type ShopSummary,
   type OrderStatus,
   type PlaceOrderInput,
   type QuickReply,
@@ -40,6 +46,7 @@ import {
   type StoreStaffMember,
   type WishlistItem,
 } from "@/shared/contract";
+import { forShop, getAdminShop, useAdminShop } from "./admin-shop";
 import { API_PREFIX, absoluteUrl } from "./config";
 import { useStoreRefresh, type StoreChange } from "./store-live";
 
@@ -85,7 +92,7 @@ export const notifyStoreChanged = () => window.dispatchEvent(new Event(STORE_CHA
 
 // ── Vitrina ──────────────────────────────────────────────────────────
 
-/** Vitrina (sharh yozilganda yoki narx o'zgarganda qayta yuklanadi). */
+/** Vitrina (sharh yozilganda yoki narx o'zgarganda qayta yuklanadi). Kitob bozori: barcha faol do'konlar kitoblari. */
 export function useStoreBooks() {
   const [state, setState] = useState<{ items: StoreBook[]; loading: boolean; error: string }>({ items: [], loading: true, error: "" });
   const reload = useCallback(() => {
@@ -105,15 +112,58 @@ export function useStoreBooks() {
   return { ...state, reload };
 }
 
-/** Do'kon shartlari: yetkazish narxi, bepul chegara, olib ketish, ish vaqti. */
-export function useStorePublicSettings(): StorePublicSettings | null {
+/** Do'kon shartlari: yetkazish narxi, bepul chegara, olib ketish, ish vaqti. `shopId` — qaysi do'kon (yo'q — asosiy). */
+export function useStorePublicSettings(shopId?: string | null): StorePublicSettings | null {
   const [settings, setSettings] = useState<StorePublicSettings | null>(null);
   useEffect(() => {
     let alive = true;
-    call<StorePublicSettings>("/store/settings").then((s) => { if (alive) setSettings(s); }).catch(() => undefined);
+    call<StorePublicSettings>(`/store/settings${shopId ? `?shop=${enc(shopId)}` : ""}`).then((s) => { if (alive) setSettings(s); }).catch(() => undefined);
     return () => { alive = false; };
-  }, []);
+  }, [shopId]);
   return settings;
+}
+
+// ── Do'konlar (Kitob bozori) ─────────────────────────────────────────
+
+const withLogo = <T extends { logoUrl: string | null }>(shop: T): T => ({ ...shop, logoUrl: absoluteUrl(shop.logoUrl) });
+
+export const fetchShops = () => call<{ items: ShopSummary[] }>("/store/shops").then((d) => d.items.map(withLogo));
+export const fetchShop = (slug: string) => call<ShopDetail>(`/store/shops/${enc(slug)}`).then(withLogo);
+export const createShop = (input: ShopCreateInput) => call<MyShop>("/store/shops", json("POST", input));
+/** Xodim: joriy boshqarilayotgan do'kon ma'lumotini tahrirlash. */
+export const updateMyShop = (input: ShopPatchInput, shopId?: string) => call<ShopDetail>(forShop("/store/admin/shop", shopId), json("PATCH", input)).then(withLogo);
+/** Bir Ilm admini: barcha do'konlar va arizalar; holatni o'zgartirish. */
+export const fetchAllShops = () => call<{ items: ShopSummary[] }>("/admin/shops").then((d) => d.items.map(withLogo));
+export const setShopStatus = (id: string, status: ShopStatus) =>
+  call<{ items: ShopSummary[] }>(`/admin/shops/${enc(id)}`, json("PATCH", { status })).then((d) => d.items.map(withLogo));
+
+/** Faol do'konlar ro'yxati (vitrina). */
+export function useShops(): { shops: ShopSummary[]; loading: boolean; reload: () => void } {
+  const [state, setState] = useState<{ shops: ShopSummary[]; loading: boolean }>({ shops: [], loading: true });
+  const reload = useCallback(() => {
+    fetchShops().then((shops) => setState({ shops, loading: false })).catch(() => setState((s) => ({ ...s, loading: false })));
+  }, []);
+  useEffect(() => {
+    reload();
+    window.addEventListener(STORE_CHANGED, reload);
+    return () => window.removeEventListener(STORE_CHANGED, reload);
+  }, [reload]);
+  return { ...state, reload };
+}
+
+/** Bitta do'kon sahifasi. */
+export function useShop(slug: string | null): { shop: ShopDetail | null; error: string } {
+  // Javob qaysi do'kon uchun ekani saqlanadi: boshqa do'konga o'tilganda eskisi ko'rinmaydi.
+  const [state, setState] = useState<{ slug: string; shop: ShopDetail | null; error: string } | null>(null);
+  useEffect(() => {
+    if (!slug) return;
+    let alive = true;
+    fetchShop(slug)
+      .then((shop) => { if (alive) setState({ slug, shop, error: "" }); })
+      .catch((e: Error) => { if (alive) setState({ slug, shop: null, error: e.message }); });
+    return () => { alive = false; };
+  }, [slug]);
+  return state && state.slug === slug ? { shop: state.shop, error: state.error } : { shop: null, error: "" };
 }
 
 // ── Savat ────────────────────────────────────────────────────────────
@@ -272,6 +322,8 @@ export function useWishlist() {
 export const fetchReviews = (bookId: string) => call<ReviewSummary>(`/books/${enc(bookId)}/reviews`);
 export const saveReview = (bookId: string, input: ReviewInput) => call<ReviewSummary>(`/books/${enc(bookId)}/reviews`, json("PUT", input));
 export const deleteReview = (bookId: string) => call<ReviewSummary>(`/books/${enc(bookId)}/reviews`, { method: "DELETE" });
+/** Sharhga «Foydali» ovozi (qo'yish / olib tashlash); kitobning yangilangan sharhlari qaytadi. */
+export const voteReview = (reviewId: number, helpful: boolean) => call<ReviewSummary>(`/store/reviews/${reviewId}/vote`, json("PUT", { helpful }));
 export const askStoreAi = (input: StoreAiInput) => call<{ text: string }>("/store/ai", json("POST", input)).then((d) => d.text);
 
 /** Takroriy yuborishda bir xil bo'ladigan buyurtma raqami. */
@@ -283,18 +335,22 @@ const withChatUrl = (m: StoreMessage): StoreMessage => ({ ...m, imageUrl: absolu
 /** `orderId` berilsa — shu buyurtmaning yozishmasi, aks holda umumiy savollar. */
 const orderQuery = (orderId?: string | null) => (orderId ? `&order=${enc(orderId)}` : "");
 
-export const fetchChat = (after = 0, orderId?: string | null) =>
-  call<StoreChat>(`/store/chat?after=${after}${orderQuery(orderId)}`).then((c) => ({ ...c, messages: c.messages.map(withChatUrl) }));
+/** `shopId` — umumiy yozishma qaysi do'kon bilan (buyurtma yozishmasida e'tiborga olinmaydi). */
+const shopQuery = (shopId?: string | null) => (shopId ? `&shop=${enc(shopId)}` : "");
+
+export const fetchChat = (after = 0, orderId?: string | null, shopId?: string | null) =>
+  call<StoreChat>(`/store/chat?after=${after}${orderQuery(orderId)}${orderId ? "" : shopQuery(shopId)}`).then((c) => ({ ...c, messages: c.messages.map(withChatUrl) }));
 export const fetchInbox = () => call<StoreInbox>("/store/inbox");
-export const sendChatMessage = (body: string, options: { bookId?: string; orderId?: string | null; viaAi?: boolean } = {}) =>
+export const sendChatMessage = (body: string, options: { bookId?: string; orderId?: string | null; viaAi?: boolean; shopId?: string | null } = {}) =>
   call<StoreMessage>("/store/chat", json("POST", {
     body,
+    ...(options.shopId && !options.orderId ? { shopId: options.shopId } : {}),
     ...(options.bookId ? { bookId: options.bookId } : {}),
     ...(options.orderId ? { orderId: options.orderId } : {}),
     ...(options.viaAi ? { via: "ai" } : {}),
   })).then(withChatUrl);
-export const sendChatImage = (file: Blob, orderId?: string | null, receipt = false) =>
-  call<StoreMessage>(`/store/chat/image?${orderQuery(orderId).slice(1)}${receipt ? "&receipt=1" : ""}`, { method: "POST", body: file, headers: { "Content-Type": file.type } }).then(withChatUrl);
+export const sendChatImage = (file: Blob, orderId?: string | null, receipt = false, shopId?: string | null) =>
+  call<StoreMessage>(`/store/chat/image?${orderQuery(orderId).slice(1)}${receipt ? "&receipt=1" : ""}${orderId ? "" : shopQuery(shopId)}`, { method: "POST", body: file, headers: { "Content-Type": file.type } }).then(withChatUrl);
 
 /** Xaridorning barcha yozishmalari (umumiy + har buyurtma). Jonli yangilanadi. */
 export function useStoreInbox(enabled: boolean): { inbox: StoreInbox | null; reload: () => void } {
@@ -307,55 +363,56 @@ export function useStoreInbox(enabled: boolean): { inbox: StoreInbox | null; rel
 
 // ── Do'kon xodimlari ────────────────────────────────────────────────
 
-export const fetchStoreMe = () => call<StoreMe>("/store/me");
+/** Rol va huquqlar xodim hozir boshqarayotgan do'kon uchun (`?shop=`); `shops` — barcha do'konlari. */
+export const fetchStoreMe = () => call<StoreMe>(forShop("/store/me"));
 
-const NOT_STAFF: StoreMe = { role: null, can: { orders: false, chat: false, books: false, settings: false, staff: false } };
+const NOT_STAFF: StoreMe = { shopId: "main", role: null, can: { orders: false, chat: false, books: false, settings: false, staff: false }, shops: [] };
 
 /** Joriy foydalanuvchining do'kondagi roli (Bir Ilm rolidan mustaqil). Mehmon/xaridor — `role: null`. */
-export function useStoreMe(enabled: boolean): StoreMe | null {
+export function useStoreMe(enabled: boolean, shopId: string = getAdminShop(), nonce = 0): StoreMe | null {
   const [me, setMe] = useState<StoreMe | null>(null);
   useEffect(() => {
     if (!enabled) return;
     let alive = true;
     // Xatoda — oddiy xaridor: kutish holati cheksiz qolmasin.
-    fetchStoreMe().then((m) => { if (alive) setMe(m); }).catch(() => { if (alive) setMe(NOT_STAFF); });
+    call<StoreMe>(forShop("/store/me", shopId)).then((m) => { if (alive) setMe(m); }).catch(() => { if (alive) setMe(NOT_STAFF); });
     return () => { alive = false; };
-  }, [enabled]);
+  }, [enabled, shopId, nonce]);
   return enabled ? me : null;
 }
 
 export const fetchAdminOrders = (status?: OrderStatus) =>
-  call<{ items: StoreOrder[] }>(`/admin/orders${status ? `?status=${status}` : ""}`).then((d) => d.items);
-export const setAdminOrderStatus = (id: string, status: OrderStatus) => call<StoreOrder>(`/admin/orders/${enc(id)}`, json("PATCH", { status }));
+  call<{ items: StoreOrder[] }>(forShop(`/admin/orders${status ? `?status=${status}` : ""}`)).then((d) => d.items);
+export const setAdminOrderStatus = (id: string, status: OrderStatus) => call<StoreOrder>(forShop(`/admin/orders/${enc(id)}`), json("PATCH", { status }));
 
 export const fetchAdminThread = (userId: string, after = 0, orderId?: string | null) =>
-  call<AdminStoreChat>(`/admin/store-chat/${enc(userId)}?after=${after}${orderQuery(orderId)}`).then((c) => ({ ...c, messages: c.messages.map(withChatUrl) }));
+  call<AdminStoreChat>(forShop(`/admin/store-chat/${enc(userId)}?after=${after}${orderQuery(orderId)}`)).then((c) => ({ ...c, messages: c.messages.map(withChatUrl) }));
 export const sendAdminReply = (userId: string, body: string, orderId?: string | null) =>
-  call<StoreMessage>(`/admin/store-chat/${enc(userId)}`, json("POST", { body, ...(orderId ? { orderId } : {}) })).then(withChatUrl);
+  call<StoreMessage>(forShop(`/admin/store-chat/${enc(userId)}`), json("POST", { body, ...(orderId ? { orderId } : {}) })).then(withChatUrl);
 export const sendAdminImage = (userId: string, file: Blob, orderId?: string | null) =>
-  call<StoreMessage>(`/admin/store-chat/${enc(userId)}/image?${orderQuery(orderId).slice(1)}`, { method: "POST", body: file, headers: { "Content-Type": file.type } }).then(withChatUrl);
+  call<StoreMessage>(forShop(`/admin/store-chat/${enc(userId)}/image?${orderQuery(orderId).slice(1)}`), { method: "POST", body: file, headers: { "Content-Type": file.type } }).then(withChatUrl);
 
-export const fetchAdminInbox = (filter: AdminInboxFilter) => call<AdminInbox>(`/store/admin/inbox?filter=${filter}`);
-export const patchConversation = (input: ConversationPatch) => call<{ assigneeId: string | null; resolved: boolean }>("/store/admin/conversation", json("PATCH", input));
+export const fetchAdminInbox = (filter: AdminInboxFilter) => call<AdminInbox>(forShop(`/store/admin/inbox?filter=${filter}`));
+export const patchConversation = (input: ConversationPatch) => call<{ assigneeId: string | null; resolved: boolean }>(forShop("/store/admin/conversation"), json("PATCH", input));
 export const sendRequisites = (userId: string, orderId?: string | null) =>
-  call<StoreMessage>("/store/admin/requisites", json("POST", { userId, ...(orderId ? { orderId } : {}) })).then(withChatUrl);
+  call<StoreMessage>(forShop("/store/admin/requisites"), json("POST", { userId, ...(orderId ? { orderId } : {}) })).then(withChatUrl);
 export const reviewReceipt = (id: number, input: ReceiptDecision) =>
-  call<{ message: StoreMessage; order: StoreOrder | null }>(`/store/admin/receipts/${id}`, json("POST", input));
+  call<{ message: StoreMessage; order: StoreOrder | null }>(forShop(`/store/admin/receipts/${id}`), json("POST", input));
 
-export const fetchDashboard = (period: DashboardPeriod) => call<StoreDashboard>(`/store/admin/dashboard?period=${period}`).then((d) => ({
+export const fetchDashboard = (period: DashboardPeriod) => call<StoreDashboard>(forShop(`/store/admin/dashboard?period=${period}`)).then((d) => ({
   ...d,
   topBooks: d.topBooks.map((b) => ({ ...b, coverUrl: absoluteUrl(b.coverUrl) })),
 }));
-export const fetchStoreSettings = () => call<StoreSettings>("/store/admin/settings");
-export const saveStoreSettings = (input: StoreSettings) => call<StoreSettings>("/store/admin/settings", json("PUT", input));
-export const fetchQuickReplies = () => call<{ items: QuickReply[] }>("/store/admin/quick-replies").then((d) => d.items);
-export const addQuickReply = (input: QuickReplyInput) => call<{ items: QuickReply[] }>("/store/admin/quick-replies", json("POST", input)).then((d) => d.items);
-export const updateQuickReply = (id: number, input: QuickReplyInput) => call<{ items: QuickReply[] }>(`/store/admin/quick-replies/${id}`, json("PUT", input)).then((d) => d.items);
-export const deleteQuickReply = (id: number) => call<{ items: QuickReply[] }>(`/store/admin/quick-replies/${id}`, { method: "DELETE" }).then((d) => d.items);
-export const fetchStaff = () => call<{ items: StoreStaffMember[] }>("/store/admin/staff").then((d) => d.items);
-export const setStaff = (input: StaffInput) => call<{ items: StoreStaffMember[] }>("/store/admin/staff", json("PUT", input)).then((d) => d.items);
-export const removeStaff = (userId: string) => call<{ items: StoreStaffMember[] }>(`/store/admin/staff/${enc(userId)}`, { method: "DELETE" }).then((d) => d.items);
-export const findStaffCandidates = (q: string) => call<{ items: StoreStaffCandidate[] }>(`/store/admin/staff/candidates?q=${enc(q)}`).then((d) => d.items);
+export const fetchStoreSettings = () => call<StoreSettings>(forShop("/store/admin/settings"));
+export const saveStoreSettings = (input: StoreSettings) => call<StoreSettings>(forShop("/store/admin/settings"), json("PUT", input));
+export const fetchQuickReplies = () => call<{ items: QuickReply[] }>(forShop("/store/admin/quick-replies")).then((d) => d.items);
+export const addQuickReply = (input: QuickReplyInput) => call<{ items: QuickReply[] }>(forShop("/store/admin/quick-replies"), json("POST", input)).then((d) => d.items);
+export const updateQuickReply = (id: number, input: QuickReplyInput) => call<{ items: QuickReply[] }>(forShop(`/store/admin/quick-replies/${id}`), json("PUT", input)).then((d) => d.items);
+export const deleteQuickReply = (id: number) => call<{ items: QuickReply[] }>(forShop(`/store/admin/quick-replies/${id}`), { method: "DELETE" }).then((d) => d.items);
+export const fetchStaff = () => call<{ items: StoreStaffMember[] }>(forShop("/store/admin/staff")).then((d) => d.items);
+export const setStaff = (input: StaffInput) => call<{ items: StoreStaffMember[] }>(forShop("/store/admin/staff"), json("PUT", input)).then((d) => d.items);
+export const removeStaff = (userId: string) => call<{ items: StoreStaffMember[] }>(forShop(`/store/admin/staff/${enc(userId)}`), { method: "DELETE" }).then((d) => d.items);
+export const findStaffCandidates = (q: string) => call<{ items: StoreStaffCandidate[] }>(forShop(`/store/admin/staff/candidates?q=${enc(q)}`)).then((d) => d.items);
 
 const EMPTY_ATTENTION: StoreAttention = { orders: 0, chats: 0, receipts: 0, total: 0 };
 
@@ -368,8 +425,9 @@ export function useStoreAttention(enabled: boolean, onNew?: (grew: { orders: num
   const prev = useRef<StoreAttention | null>(null);
   const onNewRef = useRef(onNew);
   useEffect(() => { onNewRef.current = onNew; });
+  const shop = useAdminShop();
   const reload = useCallback(() => {
-    call<StoreAttention>("/store/admin/attention").then((next) => {
+    call<StoreAttention>(forShop("/store/admin/attention", shop)).then((next) => {
       const before = prev.current;
       prev.current = next;
       setState(next);
@@ -378,8 +436,9 @@ export function useStoreAttention(enabled: boolean, onNew?: (grew: { orders: num
         if (grew.orders || grew.chats || grew.receipts) onNewRef.current(grew);
       }
     }).catch(() => undefined);
-  }, []);
-  useEffect(() => { if (enabled) reload(); }, [enabled, reload]);
+  }, [shop]);
+  // Boshqa do'konga o'tilganda hisob boshidan (oshish deb bildirishnoma chiqmasin).
+  useEffect(() => { prev.current = null; if (enabled) reload(); }, [enabled, reload]);
   useStoreRefresh(reload, { enabled });
   return enabled ? state : EMPTY_ATTENTION;
 }

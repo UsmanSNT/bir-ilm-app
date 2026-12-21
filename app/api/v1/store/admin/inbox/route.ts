@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { defineRoute } from "@/server/http/handler";
 import { listAdminInbox } from "@/server/services/store-chat";
-import { requireStore } from "@/server/services/store-staff";
+import { requireStore, shopFrom } from "@/server/services/store-staff";
 import { ADMIN_INBOX_FILTERS, type AdminInbox } from "@/shared/contract";
 
 export const runtime = "edge";
@@ -13,9 +13,10 @@ type Query = z.infer<typeof querySchema>;
 export const GET = defineRoute<Query, AdminInbox>({
   schema: querySchema,
   source: "query",
-  handler: async ({ db, identity, input }) => {
-    await requireStore(db, identity.userId, "chat");
-    return listAdminInbox(db, identity.userId, input.filter);
+  handler: async ({ request, db, identity, input }) => {
+    const shopId = shopFrom(request);
+    await requireStore(db, shopId, identity.userId, "chat");
+    return listAdminInbox(db, shopId, identity.userId, input.filter);
   },
 });
 

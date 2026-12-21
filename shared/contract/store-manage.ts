@@ -3,6 +3,7 @@
  * Hammasi Bir Ilm'dan alohida: faqat login umumiy, rollar va sozlamalar bir-biriga bog'liq emas.
  */
 import { z } from "zod";
+import type { MyShop } from "./shops";
 import { normalizePhone, normalizeTelegram, PHONE_PATTERN, STORE_LIMITS, TELEGRAM_PATTERN } from "./store";
 
 // ── Xodimlar va rollar ──────────────────────────────────────────────
@@ -25,7 +26,14 @@ export const storeCan = (role: StoreRole | null | undefined, capability: StoreCa
   role != null && (STORE_CAPABILITIES[capability] as readonly StoreRole[]).includes(role);
 
 /** Joriy foydalanuvchining do'kondagi o'rni. `role: null` — oddiy xaridor. */
-export type StoreMe = { role: StoreRole | null; can: Record<StoreCapability, boolean> };
+export type StoreMe = {
+  /** `role` va `can` qaysi do'konga tegishli (so'rovdagi `?shop=`, yo'q bo'lsa — birinchi do'koni yoki asosiy). */
+  shopId: string;
+  role: StoreRole | null;
+  can: Record<StoreCapability, boolean>;
+  /** Foydalanuvchi xodimi bo'lgan barcha do'konlar («Do‘konim»). */
+  shops: MyShop[];
+};
 
 export type StoreStaffMember = { userId: string; name: string; username: string | null; role: StoreRole; createdAt: string };
 /** Xodim qo'shish uchun topilgan foydalanuvchi. */

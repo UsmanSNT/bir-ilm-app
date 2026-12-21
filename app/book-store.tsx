@@ -17,12 +17,14 @@ import {
   useStoreAttention,
   useStoreBooks,
   useStoreInbox,
+  useShops,
   useStoreMe,
   useStorePublicSettings,
   useWishlist,
 } from "@/lib/api/store-client";
+import { setAdminShop, useAdminShop } from "@/lib/api/admin-shop";
 import { resetStoreLive } from "@/lib/api/store-live";
-import { inStock, type StoreBook, type StoreInboxItem, type StoreOrder } from "@/shared/contract";
+import { inStock, MAIN_SHOP_ID, type MyShop, type ShopSummary, type StoreBook, type StoreMe, type StoreInboxItem, type StoreOrder } from "@/shared/contract";
 import BookEditor from "./book-editor";
 import Dock, { type DockItem } from "./dock";
 import { writeNav } from "./nav-memory";
@@ -37,6 +39,7 @@ import { CartScreen, CheckoutScreen, PlacedScreen } from "./store-checkout";
 import { Empty, Loading, TopBar } from "./store-kit";
 import StoreMessages from "./store-messages";
 import { Catalog, Shelf, ShopHome, type CatalogPreset } from "./store-shop";
+import { AdminShopsScreen, MyShopsScreen, ShopScreen, ShopsScreen, ShopSwitcher } from "./store-market";
 
 /** Bir Ilm'dan do'konning qaysi joyini ochish (bildirishnoma, profil havolasi). `nonce` — har safar qayta ochish uchun. */
 export type StoreEntry = "home" | "messages" | "orders" | "admin" | "admin-chat" | "admin-orders";
@@ -52,14 +55,18 @@ type BuyerTab = "home" | "catalog" | "shelf" | "account";
 type View =
   | { name: "book"; id: string }
   | { name: "cart" }
-  | { name: "checkout" }
+  | { name: "checkout"; shopId?: string }
+  | { name: "shops" }
+  | { name: "shop"; slug: string }
+  | { name: "my-shops" }
+  | { name: "admin-shops" }
   | { name: "placed"; order: StoreOrder }
   | { name: "orders" }
   | { name: "order"; id: string }
   | { name: "reviews" }
   | { name: "settings" }
   | { name: "inbox" }
-  | { name: "chat"; orderId: string | null; book?: { id: string; title: string } | null }
+  | { name: "chat"; orderId: string | null; shopId?: string; shopName?: string; book?: { id: string; title: string } | null }
   | { name: "ai" };
 
 const BUYER_TABS: readonly BuyerTab[] = ["home", "catalog", "shelf", "account"];
@@ -90,9 +97,14 @@ function keptView(v: unknown): v is View {
     case "settings":
     case "inbox":
     case "ai":
+    case "shops":
+    case "my-shops":
+    case "admin-shops":
       return true;
+    case "shop":
+      return id(v.slug);
     case "chat":
-      return (v.orderId === null || id(v.orderId)) && (v.book == null || (record(v.book) && id(v.book.id) && id(v.book.title)));
+      return (v.orderId === null || id(v.orderId)) && (v.shopId == null || id(v.shopId)) && (v.shopName == null || typeof v.shopName === "string") && (v.book == null || (record(v.book) && id(v.book.id) && id(v.book.title)));
     default:
       return false;
   }
@@ -121,8 +133,16 @@ const scrollTop = () => window.scrollTo({ top: 0 });
 export default function BookStore({ route, onBack }: { route?: StoreRoute; onBack: () => void }) {
   const viewer = useViewer();
   const signedIn = Boolean(viewer?.signedIn);
-  const me = useStoreMe(signedIn);
+  // Xodim bir nechta do'konda ishlashi mumkin: boshqaruv tanlangan do'kon uchun (`?shop=`).
+  const adminShop = useAdminShop();
+  const [meNonce, setMeNonce] = useState(0);
+  const me = useStoreMe(signedIn, adminShop, meNonce);
   const staff = Boolean(me?.role);
+  // Tanlangan do'konda roli yo'q, lekin boshqa do'koni bor (masalan, yangi ochgan) — o'shanga o'tiladi.
+  useEffect(() => {
+    if (me && !me.role && me.shops.length && !me.shops.some((s) => s.id === adminShop)) setAdminShop(me.shops[0].id);
+  }, [me, adminShop]);
+  const birIlmAdmin = viewer?.role === "admin";
 
   // ── Xaridor holati ──
   const [memory] = useState(() => readMemory(route?.restore));
@@ -146,7 +166,10 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
 
   const store = useStoreBooks();
   const cart = useCart(store.items);
-  const settings = useStorePublicSettings();
+  const { shops, loading: shopsLoading, reload: reloadShops } = useShops();
+  // Chat sarlavhasi uchun: ochiq yozishma qaysi do'kon bilan bo'lsa, o'sha do'kon shartlari.
+  const chatTop = stack[stack.length - 1];
+  const settings = useStorePublicSettings(chatTop?.name === "chat" ? chatTop.shopId ?? MAIN_SHOP_ID : MAIN_SHOP_ID);
   const wishlist = useWishlist();
   const { inbox, reload: reloadInbox } = useStoreInbox(signedIn);
   const { orders, reload: reloadOrders } = useMyOrders(signedIn);
@@ -200,8 +223,21 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
       .catch((e: Error) => toast.error(e.message));
   }
 
-  const ask = (book: StoreBook | null) => (signedIn ? push({ name: "chat", orderId: null, book: book ? { id: book.id, title: book.title } : null }) : needLogin());
-  const openInboxItem = (item: StoreInboxItem) => push({ name: "chat", orderId: item.kind === "order" && item.order ? item.order.id : null });
+  const ask = (book: StoreBook | null) => (signedIn
+    ? push({ name: "chat", orderId: null, shopId: book?.shopId, shopName: book?.shopName, book: book ? { id: book.id, title: book.title } : null })
+    : needLogin());
+  const openInboxItem = (item: StoreInboxItem) => push({ name: "chat", orderId: item.kind === "order" && item.order ? item.order.id : null, shopId: item.shopId, shopName: item.shopName });
+  const openShop = (shop: Pick<ShopSummary, "slug">) => push({ name: "shop", slug: shop.slug });
+  const openShopById = (shopId: string) => {
+    const shop = shops.find((s) => s.id === shopId);
+    if (shop) openShop(shop);
+  };
+  /** «Do‘konim → Boshqarish»: shu do'kon tanlanadi va xodim ko'rinishi ochiladi. */
+  const manageShop = (shop: MyShop) => {
+    setAdminShop(shop.id);
+    setMode("admin");
+    openAdminTab("panel");
+  };
 
   function accountView(view: AccountView) {
     if (view === "shelf") return goTab("shelf");
@@ -210,6 +246,8 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
     if (view === "orders") return push({ name: "orders" });
     if (view === "reviews") return push({ name: "reviews" });
     if (view === "settings") return push({ name: "settings" });
+    if (view === "my-shops") return push({ name: "my-shops" });
+    if (view === "admin-shops") return push({ name: "admin-shops" });
     push({ name: "ai" });
   }
 
@@ -237,17 +275,18 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
               onToggleSave={(saved, notify) => toggleSave(book.id, saved, notify)}
               onNeedLogin={needLogin}
               onAsk={() => ask(book)}
-              onEdit={me?.can.books ? () => setEditingBook(book.id) : undefined}
+              onEdit={me?.can.books && book.shopId === adminShop ? () => setEditingBook(book.id) : undefined}
+              onShop={() => openShopById(book.shopId)}
             />
           );
         }
         case "cart":
-          return <CartScreen cart={cart} settings={settings} onBack={pop} onCheckout={() => push({ name: "checkout" })} onOpen={openBook} onCatalog={() => openCatalog({})} />;
+          return <CartScreen cart={cart} onBack={pop} onCheckout={(shopId) => push({ name: "checkout", shopId })} onOpen={openBook} onCatalog={() => openCatalog({})} onShop={openShopById} />;
         case "checkout":
           return (
             <CheckoutScreen
               cart={cart}
-              settings={settings}
+              shopId={top.shopId ?? null}
               signedIn={signedIn}
               defaultName={viewer?.name ?? ""}
               onLogin={needLogin}
@@ -278,19 +317,48 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
             <div className="sd-thread">
               <TopBar
                 onBack={pop}
-                title={top.orderId ? "Buyurtma chati" : "Bir Ilm do‘koni"}
+                title={top.orderId ? "Buyurtma chati" : top.shopName || "Bir Ilm do‘koni"}
                 sub={[top.orderId ? `№ ${top.orderId}` : "", settings ? (settings.open ? "Operator onlayn" : `Operator ${settings.workStart}–${settings.workEnd} da`) : ""].filter(Boolean).join(" · ") || undefined}
               />
               <StoreChatThread
-                key={`${top.orderId ?? "general"}-${top.book?.id ?? ""}`}
+                key={`${top.orderId ?? `general:${top.shopId ?? MAIN_SHOP_ID}`}-${top.book?.id ?? ""}`}
                 side="user"
                 orderId={top.orderId}
+                shopId={top.orderId ? null : top.shopId ?? null}
                 book={top.book}
                 onNeedLogin={needLogin}
                 empty={top.orderId ? "Buyurtma bo‘yicha savolingizni yozing." : "Savolingizni yozing — operator javob beradi."}
               />
             </div>
           );
+        case "shops":
+          return <ShopsScreen shops={shops} loading={shopsLoading} onBack={pop} onShop={openShop} onMine={() => push({ name: "my-shops" })} />;
+        case "shop":
+          return (
+            <ShopScreen
+              key={top.slug}
+              slug={top.slug}
+              books={store.items}
+              onBack={pop}
+              onOpen={openBook}
+              onAdd={addToCart}
+              onChat={(shop) => (signedIn ? push({ name: "chat", orderId: null, shopId: shop.id, shopName: shop.name }) : needLogin())}
+            />
+          );
+        case "my-shops":
+          return (
+            <MyShopsScreen
+              me={me}
+              signedIn={signedIn}
+              onLogin={needLogin}
+              onBack={pop}
+              onManage={manageShop}
+              onOpenShop={(slug) => push({ name: "shop", slug })}
+              onChanged={() => { setMeNonce((n) => n + 1); reloadShops(); }}
+            />
+          );
+        case "admin-shops":
+          return birIlmAdmin ? <AdminShopsScreen onBack={pop} /> : <><TopBar onBack={pop} title="Do‘konlar arizalari" /><Empty icon={Store} title="Faqat Bir Ilm admini uchun" /></>;
         case "ai":
           return <StoreAi onNeedLogin={needLogin} onBack={pop} onHandoff={() => replace({ name: "chat", orderId: null })} />;
       }
@@ -300,12 +368,15 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
         return (
           <ShopHome
             books={store.items}
+            shops={shops}
             loading={store.loading}
             error={store.error}
             onRetry={store.reload}
             onOpen={openBook}
             onAdd={addToCart}
-            settings={settings}
+            onShops={() => push({ name: "shops" })}
+            onShop={openShop}
+            onShelf={() => goTab("shelf")}
             unread={unread}
             onMessages={() => push({ name: "inbox" })}
             onCatalog={openCatalog}
@@ -326,6 +397,7 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
             shelfCount={wishlist.items.length}
             orders={signedIn ? orders : []}
             unread={unread}
+            birIlmAdmin={birIlmAdmin}
             onView={accountView}
             onAdmin={() => { setMode("admin"); openAdminTab("panel"); }}
             onLogin={needLogin}
@@ -336,8 +408,17 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
 
   function adminScreen(): ReactNode {
     if (!me || !viewer) return <Loading />;
-    if (adminSettings) return <AdminSettings me={me} myId={viewer.userId} onBack={() => { setAdminSettings(false); scrollTop(); }} />;
-    if (adminThread) return <AdminThread key={`${adminThread.userId}-${adminThread.orderId ?? ""}`} thread={adminThread} myId={viewer.userId} onBack={() => { setAdminThread(null); scrollTop(); }} />;
+    return (
+      <div key={adminShop}>
+        <ShopSwitcher me={me} current={adminShop} onChange={(shopId) => { setAdminShop(shopId); setAdminThread(null); setAdminSettings(false); }} />
+        {adminContent(me, viewer.userId)}
+      </div>
+    );
+  }
+
+  function adminContent(me: StoreMe, myId: string): ReactNode {
+    if (adminSettings) return <AdminSettings me={me} myId={myId} onBack={() => { setAdminSettings(false); scrollTop(); }} />;
+    if (adminThread) return <AdminThread key={`${adminThread.userId}-${adminThread.orderId ?? ""}`} thread={adminThread} myId={myId} onBack={() => { setAdminThread(null); scrollTop(); }} />;
     const open = (thread: AdminThreadRef) => { setAdminThread(thread); scrollTop(); };
     switch (adminTab) {
       case "panel": return <AdminDashboard onTab={openAdminTab} onSettings={() => { setAdminSettings(true); scrollTop(); }} />;

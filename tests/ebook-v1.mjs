@@ -96,7 +96,7 @@ try {
   setRole(admin.userId, "admin");
   setRole(moderator.userId, "moderator");
   // Do'kon roli Bir Ilm rolidan mustaqil: admin do'kon egasi ham, moderator esa do'konda xodim emas.
-  sqlite.prepare("INSERT INTO store_staff (user_id, role) VALUES (?, 'owner') ON CONFLICT(user_id) DO UPDATE SET role = 'owner'").run(admin.userId);
+  sqlite.prepare("INSERT INTO shop_members (shop_id, user_id, role) VALUES ('main', ?, 'owner') ON CONFLICT(shop_id, user_id) DO UPDATE SET role = 'owner'").run(admin.userId);
 
   const library = (await admin.call(booksRoute.POST, "/api/v1/books", { method: "POST", body: { title: "E-kitob testi", author: "Muallif" }, expect: 201 })).data;
   const store = (await admin.call(booksRoute.POST, "/api/v1/books", { method: "POST", body: { kind: "store", title: "Do'kon e-kitobi", author: "Muallif", price: 30000 }, expect: 201 })).data;
@@ -200,7 +200,7 @@ try {
   if (unique.length) {
     const ph = unique.map(() => "?").join(",");
     sqlite.prepare(`DELETE FROM user_sessions WHERE user_id IN (${ph})`).run(...unique);
-    sqlite.prepare(`DELETE FROM store_staff WHERE user_id IN (${ph})`).run(...unique);
+    sqlite.prepare(`DELETE FROM shop_members WHERE user_id IN (${ph})`).run(...unique);
     sqlite.prepare(`DELETE FROM users WHERE id IN (${ph})`).run(...unique);
   }
   console.log(`Tozalandi: ${unique.length} ta foydalanuvchi, ${createdBooks.length} ta kitob.`);

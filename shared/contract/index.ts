@@ -8,6 +8,7 @@ export * from "./community";
 export * from "./notifications";
 export * from "./store";
 export * from "./store-manage";
+export * from "./shops";
 export * from "./store-chat";
 export * from "./store-live";
 export * from "./site";

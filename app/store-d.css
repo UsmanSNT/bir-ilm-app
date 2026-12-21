@@ -591,6 +591,18 @@ button.sd-row:hover { background: var(--qogoz); }
 .sd-rv-score { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding: 6px 12px; border-radius: 999px; background: var(--tilla-och); color: var(--tilla-ink); font-size: 14px; font-weight: 800; white-space: nowrap; }
 .sd-rv-score svg { color: var(--tilla); }
 .sd-rv-score > span:last-child { color: var(--siyoh-3); font-weight: 650; }
+.sd-rv-bars { display: grid; gap: 5px; margin: 0 0 16px; padding: 0; list-style: none; }
+.sd-rv-bars li { display: grid; grid-template-columns: 34px 1fr 30px; align-items: center; gap: 10px; font-size: 13px; font-weight: 700; color: var(--siyoh-2); }
+.sd-rv-bars li > span:first-child { display: inline-flex; align-items: center; gap: 3px; }
+.sd-rv-bars li > span:first-child svg { color: var(--tilla); }
+.sd-rv-bar { height: 8px; border-radius: 999px; background: var(--chiziq, rgba(0,0,0,.08)); overflow: hidden; }
+.sd-rv-bar i { display: block; height: 100%; border-radius: inherit; background: var(--tilla); }
+.sd-rv-bar-n { text-align: right; color: var(--siyoh-3); font-weight: 650; }
+.sd-rv-sort { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+.sd-rv-sort button { padding: 6px 12px; border: 1px solid var(--chiziq, rgba(0,0,0,.12)); border-radius: 999px; background: transparent; color: var(--siyoh-2); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.sd-rv-sort button.is-active { background: var(--firuza); border-color: transparent; color: #fff; }
+.sd-rv-vote { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; padding: 4px 10px; border: 1px solid var(--chiziq, rgba(0,0,0,.12)); border-radius: 999px; background: transparent; color: var(--siyoh-3); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; }
+.sd-rv-vote.is-on { border-color: var(--firuza); color: var(--firuza); background: var(--firuza-och); }
 .sd-rv-box { display: grid; gap: 10px; padding: 16px; border-radius: var(--r-md); background: var(--qogoz); }
 .sd-rv-form:not(.is-open) { justify-items: center; text-align: center; }
 .sd-rv-form:not(.is-open) .sd-rv-label { color: var(--siyoh); font-size: 15px; }

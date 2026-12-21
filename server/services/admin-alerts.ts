@@ -9,7 +9,7 @@
 import { eq, inArray } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
-import { formatPrice, type StoreOrder } from "@/shared/contract";
+import { formatPrice, MAIN_SHOP_ID, type StoreOrder } from "@/shared/contract";
 import { canSendEmail, canSendTelegram, sendEmail, sendTelegram } from "./notify";
 import { orderDetailsText } from "./store-order-view";
 import { staffIds } from "./store-staff";
@@ -35,25 +35,26 @@ export function cancelAlertText(order: StoreOrder, reason = ""): string {
   ].join("\n");
 }
 
-async function orderRecipients(db: Database): Promise<string[]> {
-  const staff = await staffIds(db, "orders");
-  if (staff.length) return staff;
+/** Buyurtma do'konining xodimlari. Asosiy do'konda hali xodim yo'q bo'lsa — Bir Ilm adminlari (boshlang'ich holat). */
+async function orderRecipients(db: Database, shopId: string): Promise<string[]> {
+  const staff = await staffIds(db, shopId, "orders");
+  if (staff.length || shopId !== MAIN_SHOP_ID) return staff;
   const admins = await db.select({ id: users.id }).from(users).where(eq(users.role, "admin"));
   return admins.map((a) => a.id);
 }
 
 /** Buyurtma xodimlariga yuboradi. Xato bo'lsa buyurtmaga ta'sir qilmaydi; nechta kanalga ketgani qaytadi. */
 export function alertAdminsOfOrder(db: Database, order: StoreOrder): Promise<number> {
-  return alertOrderStaff(db, orderAlertText(order), `Bir Ilm: ${order.name} — yangi buyurtma ${order.id}`);
+  return alertOrderStaff(db, order.shopId, orderAlertText(order), `${order.shopName || "Bir Ilm"}: ${order.name} — yangi buyurtma ${order.id}`);
 }
 
 export function alertAdminsOfCancel(db: Database, order: StoreOrder, reason = ""): Promise<number> {
-  return alertOrderStaff(db, cancelAlertText(order, reason), `Bir Ilm: ${order.name} buyurtmani bekor qildi (${order.id})`);
+  return alertOrderStaff(db, order.shopId, cancelAlertText(order, reason), `${order.shopName || "Bir Ilm"}: ${order.name} buyurtmani bekor qildi (${order.id})`);
 }
 
-async function alertOrderStaff(db: Database, text: string, subject: string): Promise<number> {
+async function alertOrderStaff(db: Database, shopId: string, text: string, subject: string): Promise<number> {
   if (!canSendEmail() && !canSendTelegram()) return 0;
-  const recipients = await orderRecipients(db);
+  const recipients = await orderRecipients(db, shopId);
   if (!recipients.length) return 0;
   const accounts = await db
     .select({ provider: authAccounts.provider, subject: authAccounts.subject, email: authAccounts.email })

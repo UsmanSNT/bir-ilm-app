@@ -126,7 +126,7 @@ try {
   const buyer = await user("Xaridor");
   const other = await user("Boshqa");
   const operator = await user("Operator");
-  sqlite.prepare("INSERT INTO store_staff (user_id, role) VALUES (?, 'operator')").run(operator.userId);
+  sqlite.prepare("INSERT INTO shop_members (shop_id, user_id, role) VALUES ('main', ?, 'operator')").run(operator.userId);
 
   const g = await watch(guest);
   assert.equal((await g.next((m) => m.type === "st:denied", "mehmon rad etiladi")).type, "st:denied");
@@ -159,7 +159,7 @@ try {
   console.log("PASS: O'qildi belgisi va xodim javobi xaridorga jonli yetib boradi.");
 
   // Xodim chiqarildi → endi boshqalarning yozishmasi haqida belgi olmaydi.
-  sqlite.prepare("DELETE FROM store_staff WHERE user_id = ?").run(operator.userId);
+  sqlite.prepare("DELETE FROM shop_members WHERE user_id = ?").run(operator.userId);
   s.inbox.length = 0;
   await call(chat.POST, "/api/v1/store/chat", { method: "POST", cookie: other.cookie, body: { body: "Yana savol" }, expect: 201 });
   await quiet(500);
@@ -171,7 +171,7 @@ try {
   resetStoreLive();
   if (created.length) {
     const ph = created.map(() => "?").join(",");
-    for (const table of ["store_messages", "store_threads", "store_staff", "user_sessions", "auth_accounts"]) sqlite.prepare(`DELETE FROM ${table} WHERE user_id IN (${ph})`).run(...created);
+    for (const table of ["store_messages", "store_threads", "shop_members", "user_sessions", "auth_accounts"]) sqlite.prepare(`DELETE FROM ${table} WHERE user_id IN (${ph})`).run(...created);
     sqlite.prepare(`DELETE FROM users WHERE id IN (${ph})`).run(...created);
   }
   console.log(`Tozalandi: ${created.length} ta foydalanuvchi.`);

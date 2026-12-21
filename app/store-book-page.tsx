@@ -1,9 +1,9 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
-import { Bell, BellOff, Bookmark, BookOpen, Headphones, MessageCircle, Pencil, ShoppingCart, Sparkles, Star, Trash2 } from "lucide-react";
+import { ArrowUpRight, Bell, BellOff, Bookmark, BookOpen, Headphones, MessageCircle, Pencil, ShoppingCart, Sparkles, Star, Store, ThumbsUp, Trash2 } from "lucide-react";
 import { toast } from "sonner";
-import { deleteReview, fetchReviews, notifyStoreChanged, saveReview, StoreError } from "@/lib/api/store-client";
+import { deleteReview, fetchReviews, notifyStoreChanged, saveReview, StoreError, voteReview } from "@/lib/api/store-client";
 import { inStock, STORE_LIMITS, type BookReview, type ReviewSummary, type StoreBook } from "@/shared/contract";
 import { avatarLetter, avatarTone } from "@/lib/avatar-tone";
 import { askAi } from "./store-ai";
@@ -25,7 +25,7 @@ function ReviewDate({ value }: { value: string }) {
 }
 
 /** Kitob sahifasi: narx (chegirma bilan), ombor, javonga saqlash, savat, savol, AI xulosa, sharhlar va o'xshashlari. */
-export default function StoreBookPage({ book, related, saved, notify, inCart, onBack, onOpen, onAdd, onCart, onToggleSave, onNeedLogin, onAsk, onEdit }: {
+export default function StoreBookPage({ book, related, saved, notify, inCart, onBack, onOpen, onAdd, onCart, onToggleSave, onNeedLogin, onAsk, onEdit, onShop }: {
   book: StoreBook;
   related: StoreBook[];
   saved: boolean;
@@ -42,6 +42,8 @@ export default function StoreBookPage({ book, related, saved, notify, inCart, on
   onAsk: () => void;
   /** Faqat kitob tahrirlash huquqi bor xodimga. */
   onEdit?: () => void;
+  /** Sotuvchi do'kon vitrinasini ochish. */
+  onShop?: () => void;
 }) {
   const [summaryText, setSummaryText] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
@@ -104,6 +106,11 @@ export default function StoreBookPage({ book, related, saved, notify, inCart, on
             </button>
             <button type="button" className="zb-btn zb-btn-icon" onClick={onAsk} aria-label="Operatorga savol" title="Operatorga savol"><MessageCircle size={20} /></button>
           </div>
+          {book.shopName && (
+            <button type="button" className="sd-seller" onClick={onShop} disabled={!onShop}>
+              <Store size={16} aria-hidden="true" /><small>Sotuvchi</small><strong>{book.shopName}</strong><ArrowUpRight size={15} aria-hidden="true" />
+            </button>
+          )}
           {book.ebook?.source && <EbookSourceNote source={book.ebook.source} className="zb-source" />}
         </div>
       </section>
@@ -143,6 +150,41 @@ export default function StoreBookPage({ book, related, saved, notify, inCart, on
 /** Boshqalarning sharhlaridan dastlab shunchasi ko'rinadi; qolgani «Yana N ta sharh» bilan ochiladi. */
 const REVIEWS_PREVIEW = 3;
 
+/** Sharhlar tartibi (UX audit: «Eng yangi / Eng foydali / Avval past baholar»). */
+const REVIEW_SORTS = [
+  { id: "new", label: "Eng yangi" },
+  { id: "helpful", label: "Eng foydali" },
+  { id: "low", label: "Avval past baholar" },
+] as const;
+type ReviewSort = (typeof REVIEW_SORTS)[number]["id"];
+
+function sortReviews(items: BookReview[], sort: ReviewSort): BookReview[] {
+  const time = (r: BookReview) => reviewTime(r.updatedAt)?.getTime() ?? 0;
+  return [...items].sort((a, b) =>
+    sort === "helpful" ? b.helpful - a.helpful || time(b) - time(a)
+      : sort === "low" ? a.rating - b.rating || time(b) - time(a)
+        : time(b) - time(a));
+}
+
+/** 5★ → 1★ taqsimoti: har yulduz uchun ulush chizig'i. */
+function RatingBars({ distribution, count }: { distribution: number[]; count: number }) {
+  return (
+    <ul className="sd-rv-bars" aria-label="Baholar taqsimoti">
+      {[5, 4, 3, 2, 1].map((star) => {
+        const n = distribution[star - 1] ?? 0;
+        const share = count ? Math.round((n / count) * 100) : 0;
+        return (
+          <li key={star}>
+            <span>{star}<Star size={11} fill="currentColor" aria-hidden="true" /></span>
+            <span className="sd-rv-bar" aria-hidden="true"><i style={{ width: `${share}%` }} /></span>
+            <span className="sd-rv-bar-n">{n}<span className="sr-only"> ta {star} yulduzli baho</span></span>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 type FocusTarget = "field" | "edit" | "delete" | "keep" | "rate";
 
 /**
@@ -158,6 +200,7 @@ function Reviews({ bookId, onNeedLogin }: { bookId: string; onNeedLogin: () => v
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [showAll, setShowAll] = useState(false);
+  const [sort, setSort] = useState<ReviewSort>("new");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const field = useRef<HTMLTextAreaElement>(null);
@@ -181,7 +224,7 @@ function Reviews({ bookId, onNeedLogin }: { bookId: string; onNeedLogin: () => v
     let alive = true;
     fetchReviews(bookId)
       .then((next) => { if (alive) apply(next); })
-      .catch((e: Error) => { if (alive) { setError(e.message); setSummary({ average: 0, count: 0, items: [] }); } });
+      .catch((e: Error) => { if (alive) { setError(e.message); setSummary({ average: 0, count: 0, items: [], distribution: [0, 0, 0, 0, 0] }); } });
     return () => { alive = false; };
   }, [bookId, apply]);
 
@@ -212,7 +255,17 @@ function Reviews({ bookId, onNeedLogin }: { bookId: string; onNeedLogin: () => v
   }
 
   const mine = summary?.items.find((r) => r.mine);
-  const others = summary?.items.filter((r) => !r.mine) ?? [];
+  const others = sortReviews(summary?.items.filter((r) => !r.mine) ?? [], sort);
+  // «Foydali» ovozi formani qayta ochmaydi: faqat sharhlar ro'yxati yangilanadi.
+  const vote = async (review: BookReview) => {
+    try {
+      const next = await voteReview(review.id, !review.voted);
+      setSummary(next);
+    } catch (e) {
+      if (e instanceof StoreError && e.status === 401) onNeedLogin();
+      else toast.error(e instanceof Error ? e.message : "Saqlanmadi.");
+    }
+  };
   const visible = showAll ? others : others.slice(0, REVIEWS_PREVIEW);
 
   const submit = async (e: FormEvent) => {
@@ -257,6 +310,7 @@ function Reviews({ bookId, onNeedLogin }: { bookId: string; onNeedLogin: () => v
           </span>
         ) : null}
       </div>
+      {summary && summary.count > 0 && <RatingBars distribution={summary.distribution} count={summary.count} />}
 
       {mine && !editing ? (
         <div className="sd-rv-box">
@@ -324,8 +378,17 @@ function Reviews({ bookId, onNeedLogin }: { bookId: string; onNeedLogin: () => v
         !mine && <p className="sd-rv-note">Hali sharh yo‘q. Birinchi bo‘lib fikr bildiring.</p>
       ) : (
         <>
+          {others.length > 1 && (
+            <div className="sd-rv-sort" role="group" aria-label="Sharhlar tartibi">
+              {REVIEW_SORTS.map((item) => (
+                <button key={item.id} type="button" className={sort === item.id ? "is-active" : ""} aria-pressed={sort === item.id} onClick={() => setSort(item.id)}>
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
           <ul className="sd-rv-list">
-            {visible.map((r) => <ReviewItem key={r.id} review={r} />)}
+            {visible.map((r) => <ReviewItem key={r.id} review={r} onVote={() => void vote(r)} />)}
           </ul>
           {others.length > REVIEWS_PREVIEW && (
             <button type="button" className="sd-rv-more" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
@@ -338,7 +401,7 @@ function Reviews({ bookId, onNeedLogin }: { bookId: string; onNeedLogin: () => v
   );
 }
 
-function ReviewItem({ review }: { review: BookReview }) {
+function ReviewItem({ review, onVote }: { review: BookReview; onVote: () => void }) {
   return (
     <li>
       <span className="sd-rv-avatar" style={{ background: avatarTone(review.name) }} aria-hidden="true">{avatarLetter(review.name)}</span>
@@ -349,6 +412,9 @@ function ReviewItem({ review }: { review: BookReview }) {
           <ReviewDate value={review.updatedAt} />
         </div>
         {review.body && <p className="sd-rv-text">{review.body}</p>}
+        <button type="button" className={`sd-rv-vote${review.voted ? " is-on" : ""}`} aria-pressed={review.voted} onClick={onVote}>
+          <ThumbsUp size={13} aria-hidden="true" /> Foydali{review.helpful > 0 && <span> · {review.helpful}</span>}
+        </button>
       </div>
     </li>
   );

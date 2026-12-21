@@ -379,6 +379,13 @@
       "when": 1796682917632,
       "tag": "0053_store_separation",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "6",
+      "when": 1797834692936,
+      "tag": "0054_marketplace",
+      "breakpoints": true
     }
   ]
 }

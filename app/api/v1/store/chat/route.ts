@@ -9,13 +9,15 @@ export const runtime = "edge";
 const querySchema = z.object({
   after: z.coerce.number().int().min(0).default(0),
   order: z.string().trim().min(1).max(64).optional(),
+  /** Umumiy yozishma qaysi do'kon bilan (yo'q — asosiy do'kon). */
+  shop: z.string().trim().min(1).max(48).optional(),
 });
 type Query = z.infer<typeof querySchema>;
 
 export const GET = defineRoute<Query, StoreChat>({
   schema: querySchema,
   source: "query",
-  handler: async ({ db, identity, input }) => getUserChat(db, identity.userId, input.after, input.order ?? null),
+  handler: async ({ db, identity, input }) => getUserChat(db, identity.userId, input.after, input.order ?? null, input.shop),
 });
 
 export const POST = defineRoute<StoreMessageInput, StoreMessage>({

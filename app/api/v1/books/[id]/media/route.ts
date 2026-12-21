@@ -63,7 +63,7 @@ async function authorize(request: Request, segment: Segment) {
   const raw = (await segment.params).id;
   const id = Array.isArray(raw) ? raw[0] : raw;
   const book = await getBookRow(db, id).catch(() => { throw new UploadError("Kitob topilmadi.", 404); });
-  if (!(await canEditBookKind(db, userId, book.kind))) throw new UploadError("Bu kitobga fayl yuklash huquqingiz yo‘q.", 403);
+  if (!(await canEditBookKind(db, userId, book.kind, book.shopId ?? undefined))) throw new UploadError("Bu kitobga fayl yuklash huquqingiz yo‘q.", 403);
 
   const kind = new URL(request.url).searchParams.get("kind");
   if (kind !== "cover" && kind !== "audio") throw new UploadError("kind=cover yoki kind=audio bo'lsin.");

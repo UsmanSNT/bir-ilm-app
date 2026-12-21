@@ -1,7 +1,7 @@
 /** Do'kon xodimi (Bir Ilm rolidan mustaqil): bitta xaridor yozishmasi (umumiy yoki buyurtma) — o'qish (GET ?after=&order=) va javob yozish (POST). */
 import { z } from "zod";
 import { defineRoute } from "@/server/http/handler";
-import { requireStore } from "@/server/services/store-staff";
+import { requireStore, shopFrom } from "@/server/services/store-staff";
 import { getThreadForAdmin, sendAdminMessage } from "@/server/services/store-chat";
 import { storeMessageSchema, type AdminStoreChat, type StoreMessage } from "@/shared/contract";
 
@@ -18,9 +18,10 @@ type Reply = z.infer<typeof replySchema>;
 export const GET = defineRoute<Query, AdminStoreChat>({
   schema: querySchema,
   source: "query",
-  handler: async ({ db, identity, input, params }) => {
-    await requireStore(db, identity.userId, "chat");
-    return getThreadForAdmin(db, params.userId, input.after, input.order ?? null);
+  handler: async ({ request, db, identity, input, params }) => {
+    const shopId = shopFrom(request);
+    await requireStore(db, shopId, identity.userId, "chat");
+    return getThreadForAdmin(db, shopId, params.userId, input.after, input.order ?? null);
   },
 });
 
@@ -28,9 +29,10 @@ export const POST = defineRoute<Reply, StoreMessage>({
   schema: replySchema,
   source: "body",
   status: 201,
-  handler: async ({ db, identity, input, params }) => {
-    await requireStore(db, identity.userId, "chat");
-    return sendAdminMessage(db, identity.userId, params.userId, input.body, input.orderId ?? null);
+  handler: async ({ request, db, identity, input, params }) => {
+    const shopId = shopFrom(request);
+    await requireStore(db, shopId, identity.userId, "chat");
+    return sendAdminMessage(db, shopId, identity.userId, params.userId, input.body, input.orderId ?? null);
   },
 });
 

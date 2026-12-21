@@ -17,9 +17,9 @@ import { getBook, getBookRow } from "./books";
 
 const { books, bookEbooks } = schema;
 
-async function canReadFull(db: Database, userId: string, access: EbookAccess, kind: Book["kind"]): Promise<boolean> {
+async function canReadFull(db: Database, userId: string, access: EbookAccess, kind: Book["kind"], shopId: string | null = null): Promise<boolean> {
   if (access === "free") return true;
-  return canEditBookKind(db, userId, kind);
+  return canEditBookKind(db, userId, kind, shopId ?? undefined);
 }
 
 export async function readEbook(db: Database, bookId: string, userId: string): Promise<Ebook> {
@@ -27,7 +27,7 @@ export async function readEbook(db: Database, bookId: string, userId: string): P
   const row = await db.query.bookEbooks.findFirst({ where: eq(bookEbooks.bookId, bookId) });
   if (!row) throw notFound("Bu kitobning elektron shakli hali qo‘yilmagan.");
   const access = ebookAccessFor(book.kind);
-  const full = await canReadFull(db, userId, access, book.kind);
+  const full = await canReadFull(db, userId, access, book.kind, book.shopId);
   return {
     bookId,
     title: book.title,
