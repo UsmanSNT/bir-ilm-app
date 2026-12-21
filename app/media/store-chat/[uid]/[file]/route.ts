@@ -2,7 +2,8 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { resolveIdentity } from "@/server/auth/identity";
-import { tryGetDb } from "@/server/db/client";
+import { and, eq } from "drizzle-orm";
+import { schema, tryGetDb } from "@/server/db/client";
 import { storeRoleOf } from "@/server/services/store-staff";
 import { storeCan } from "@/shared/contract";
 import { CHAT_FILE_PATTERN, CHAT_USER_PATTERN, chatDir } from "@/server/services/store-chat";
@@ -21,7 +22,15 @@ export async function GET(request: Request, segment: Segment) {
   const db = await tryGetDb();
   if (!db) return notFound();
   const { userId } = await resolveIdentity(request);
-  if (userId !== uid && !storeCan(await storeRoleOf(db, userId), "chat")) return notFound();
+  if (userId !== uid) {
+    // Xodim — faqat rasm yuborilgan yozishma do'konining chat huquqi bilan.
+    const { storeMessages } = schema;
+    const message = await db.query.storeMessages.findFirst({
+      where: and(eq(storeMessages.userId, uid), eq(storeMessages.imageFile, file)),
+      columns: { shopId: true },
+    });
+    if (!message || !storeCan(await storeRoleOf(db, message.shopId, userId), "chat")) return notFound();
+  }
 
   const bytes = await readFile(path.join(chatDir(uid), file)).catch(() => null);
   if (!bytes) return notFound();

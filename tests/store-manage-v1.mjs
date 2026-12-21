@@ -143,7 +143,7 @@ async function upload(who, route, path, params) {
 const seoulPlus = (minutes) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(new Date(Date.now() + minutes * 60_000));
 
 // Umumiy holat (do'kon sozlamalari, xodimlar, shablonlar, Bir Ilm donat) — oxirida tiklanadi.
-const savedStaff = sqlite.prepare("SELECT user_id, role, added_by, created_at FROM store_staff").all();
+const savedStaff = sqlite.prepare("SELECT user_id, role, added_by, created_at FROM shop_members WHERE shop_id = 'main'").all();
 const savedSettings = sqlite.prepare("SELECT * FROM store_settings WHERE id = 'main'").get();
 const savedQuick = sqlite.prepare("SELECT id FROM store_quick_replies").all().map((r) => r.id);
 const donationBefore = JSON.stringify(sqlite.prepare("SELECT * FROM site_donation").all());
@@ -154,7 +154,7 @@ const SETTINGS = {
 };
 
 try {
-  sqlite.prepare("DELETE FROM store_staff").run();
+  sqlite.prepare("DELETE FROM shop_members WHERE shop_id = 'main'").run();
 
   const biAdmin = await client();   // Bir Ilm admini (do'kon egasi bo'ladi — boshlang'ich sozlash)
   const biAdmin2 = await client();  // Bir Ilm admini, lekin do'konda roli yo'q
@@ -431,8 +431,8 @@ try {
   }
   for (const id of createdBooks) sqlite.prepare("DELETE FROM books WHERE id = ?").run(id);
   if (unique.length) sqlite.prepare(`DELETE FROM users WHERE id IN (${unique.map(() => "?").join(",")})`).run(...unique);
-  sqlite.prepare("DELETE FROM store_staff").run();
-  for (const row of savedStaff) sqlite.prepare("INSERT INTO store_staff (user_id, role, added_by, created_at) VALUES (?, ?, ?, ?)").run(row.user_id, row.role, row.added_by, row.created_at);
+  sqlite.prepare("DELETE FROM shop_members WHERE shop_id = 'main'").run();
+  for (const row of savedStaff) sqlite.prepare("INSERT INTO shop_members (shop_id, user_id, role, added_by, created_at) VALUES ('main', ?, ?, ?, ?)").run(row.user_id, row.role, row.added_by, row.created_at);
   sqlite.prepare("DELETE FROM store_settings").run();
   if (savedSettings) {
     const cols = Object.keys(savedSettings);

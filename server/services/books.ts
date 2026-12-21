@@ -11,7 +11,7 @@ import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
 import { notFound } from "@/server/http/errors";
 import { setBookJourneyNumber, weekBookOnAir } from "./journey";
-import { ebookAccessFor, ebookSourceOf, type Book, type BookTrack, type CreateBookInput, type ReorderTracksInput, type UpdateBookInput } from "@/shared/contract";
+import { ebookAccessFor, ebookSourceOf, MAIN_SHOP_ID, type Book, type BookTrack, type CreateBookInput, type ReorderTracksInput, type UpdateBookInput } from "@/shared/contract";
 
 const { books, bookTracks, bookEbooks, journeyBooks } = schema;
 
@@ -75,6 +75,7 @@ function buildBook(row: BookRow, trackRows: TrackRow[], ebook: EbookMeta | undef
     audioLink: row.audioLink,
     tracks,
     kind: row.kind,
+    shopId: row.shopId,
     price: row.price,
     category: row.category,
     salePrice: row.salePrice,
@@ -126,19 +127,21 @@ export function toBook(row: BookRow, trackRows: TrackRow[] = [], ebooks: EbookMe
 }
 
 /** `library` — suhbat/kutubxona kitoblari; `store` — do'kon mahsulotlari (alohida ro'yxat). */
-export async function listCatalog(db: Database, kind: "library" | "store" = "library"): Promise<Book[]> {
-  const rows = await db.select().from(books).where(eq(books.kind, kind)).orderBy(desc(books.active), desc(books.createdAt));
+export async function listCatalog(db: Database, kind: "library" | "store" = "library", shopId?: string): Promise<Book[]> {
+  // Do'kon mahsulotlari — faqat ko'rsatilgan do'konniki.
+  const scope = kind === "store" && shopId ? and(eq(books.kind, kind), eq(books.shopId, shopId)) : eq(books.kind, kind);
+  const rows = await db.select().from(books).where(scope).orderBy(desc(books.active), desc(books.createdAt));
   // Faqat shu turdagi kitoblarning qismlari va e-kitob yozuvlari (boshqa tur yuklanmaydi).
   const tracks = await db
     .select(getTableColumns(bookTracks))
     .from(bookTracks)
     .innerJoin(books, eq(bookTracks.bookId, books.id))
-    .where(eq(books.kind, kind));
+    .where(scope);
   const ebooks = await db
     .select(ebookMetaColumns)
     .from(bookEbooks)
     .innerJoin(books, eq(bookEbooks.bookId, books.id))
-    .where(eq(books.kind, kind));
+    .where(scope);
   // Javon tartibi: eng so'nggi suhbat raqami yuqorida (pastdan yuqoriga raqamlar o'sadi); raqamsizlar oxirida.
   const list = await withJourneyNumbers(db, toBooks(rows, tracks, ebooks));
   return list.sort((a, b) => (b.journeyNumber ?? -1) - (a.journeyNumber ?? -1));
@@ -211,13 +214,14 @@ function newBookId(): string {
 
 const now = () => new Date().toISOString();
 
-export async function createBook(db: Database, userId: string, input: CreateBookInput): Promise<Book> {
+/** `shopId` — do'kon mahsuloti qaysi do'konniki (kutubxona kitobida e'tiborga olinmaydi). */
+export async function createBook(db: Database, userId: string, input: CreateBookInput, shopId: string = MAIN_SHOP_ID): Promise<Book> {
   const id = newBookId();
   const stamp = now();
   const { journeyNumber, tags, ...rest } = input;
   // Ikki ro'yxat aralashmaydi: kutubxona kitobida narx/janr/chegirma/ombor yo'q, do'kon mahsuloti haftaning kitobi bo'lmaydi.
   const fields = rest.kind === "store"
-    ? { ...rest, audioLink: "", tags: tagsJson(tags) }
+    ? { ...rest, audioLink: "", tags: tagsJson(tags), shopId }
     : { ...rest, price: 0, category: "", salePrice: 0, saleUntil: null, stock: null, tags: "[]", featured: false };
   await db.insert(books).values({ id, ...fields, createdBy: userId, createdAt: stamp, updatedAt: stamp });
   // Suhbat raqami berilsa — kitob «Bir Ilm yo'li» dagi o'sha haftaga bog'lanadi (alohida kiritish shart emas).

@@ -6,7 +6,7 @@
  */
 import { FormEvent, useEffect, useState } from "react";
 import {
-  Bell, Bookmark, BookOpen, Crown, LogIn, MapPin, MessageCircle, Package, Plus, Settings, ShoppingBag, Sparkles, Star, Trash2, UserRound, X,
+  Bell, Bookmark, BookOpen, Crown, LogIn, MapPin, MessageCircle, Package, Plus, Settings, ShoppingBag, Sparkles, Star, Store, Trash2, UserRound, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -41,11 +41,11 @@ import { buyerCanCancel, CancelOrderSheet } from "./store-order-card";
 import { BookCover } from "./store-ui";
 import { Card, Chip, dateLabel, Empty, initialOf, Label, Loading, Row, Segmented, SwitchRow, TopBar } from "./store-kit";
 
-export type AccountView = "orders" | "inbox" | "cart" | "shelf" | "reviews" | "settings" | "ai";
+export type AccountView = "orders" | "inbox" | "cart" | "shelf" | "reviews" | "settings" | "ai" | "my-shops" | "admin-shops";
 
-export function AccountHome({ viewer, me, attention, cartCount, shelfCount, orders, unread, onView, onAdmin, onLogin }: {
+export function AccountHome({ viewer, me, attention, cartCount, shelfCount, orders, unread, birIlmAdmin = false, onView, onAdmin, onLogin }: {
   viewer: Viewer | null; me: StoreMe | null; attention: StoreAttention; cartCount: number; shelfCount: number;
-  orders: StoreOrder[] | null; unread: number; onView: (view: AccountView) => void; onAdmin: () => void; onLogin: () => void;
+  orders: StoreOrder[] | null; unread: number; birIlmAdmin?: boolean; onView: (view: AccountView) => void; onAdmin: () => void; onLogin: () => void;
 }) {
   const signedIn = Boolean(viewer?.signedIn);
   const active = orders?.filter((o) => o.status !== "delivered" && o.status !== "cancelled").length ?? 0;
@@ -76,10 +76,16 @@ export function AccountHome({ viewer, me, attention, cartCount, shelfCount, orde
         <>
           <Label>Boshqaruv</Label>
           <Card>
-            <Row icon={Crown} tone="tilla" title="Do‘kon boshqaruvi" sub="Panel, buyurtmalar, chat, kitoblar" badge={attention.total} onClick={onAdmin} />
+            <Row icon={Crown} tone="tilla" title="Do‘kon boshqaruvi" sub={`${me.shops.find((s) => s.id === me.shopId)?.name ?? "Do‘kon"} · panel, buyurtmalar, chat`} badge={attention.total} onClick={onAdmin} />
           </Card>
         </>
       )}
+
+      <Label>Kitob bozori</Label>
+      <Card>
+        <Row icon={Store} tone="firuza" title="Do‘konim" sub={me?.shops.length ? `${me.shops.length} ta do‘kon · ochish va boshqarish` : "O‘z do‘koningizni oching va kitob soting"} onClick={() => onView("my-shops")} />
+        {birIlmAdmin && <Row icon={Crown} tone="anor" title="Do‘konlar arizalari" sub="Yangi do‘konlarni tasdiqlash, to‘xtatish" onClick={() => onView("admin-shops")} />}
+      </Card>
 
       <Label>Xaridlar</Label>
       <Card>

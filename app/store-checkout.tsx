@@ -4,7 +4,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Check, MapPin, MessageCircle, Minus, Plus, ShoppingBag, Store, Trash2, Truck } from "lucide-react";
 import { toast } from "sonner";
-import { addAddress, fetchAddresses, fetchStoreProfile, newOrderId, placeOrder, StoreError, useCart } from "@/lib/api/store-client";
+import { addAddress, fetchAddresses, fetchStoreProfile, newOrderId, placeOrder, StoreError, useCart, useStorePublicSettings } from "@/lib/api/store-client";
 import {
   DELIVERY_LABELS,
   deliveryFeeFor,
@@ -26,8 +26,25 @@ import { Card, Empty, Label, Loading, Price, Segmented, StockNote, TopBar } from
 
 export type Cart = ReturnType<typeof useCart>;
 
+/** Savatning bitta do'konga tegishli qismi: har do'kon alohida buyurtma, alohida yetkazish shartlari. */
+export type CartPart = { shopId: string; shopName: string; items: Cart["items"]; count: number; total: number; saved: number };
+
+export function cartParts(cart: Cart): CartPart[] {
+  const parts = new Map<string, CartPart>();
+  for (const line of cart.items) {
+    const shopId = line.book.shopId;
+    const part = parts.get(shopId) ?? { shopId, shopName: line.book.shopName, items: [], count: 0, total: 0, saved: 0 };
+    part.items.push(line);
+    part.count += line.qty;
+    part.total += priceOf(line.book) * line.qty;
+    part.saved += (line.book.price - priceOf(line.book)) * line.qty;
+    parts.set(shopId, part);
+  }
+  return [...parts.values()];
+}
+
 /** Jami: kitoblar, chegirma, yetkazish (usulga qarab) va umumiy summa. */
-export function Totals({ cart, settings, delivery }: { cart: Cart; settings: StorePublicSettings | null; delivery: OrderDelivery }) {
+export function Totals({ cart, settings, delivery }: { cart: Pick<CartPart, "count" | "total" | "saved">; settings: StorePublicSettings | null; delivery: OrderDelivery }) {
   const fee = settings ? deliveryFeeFor(settings, cart.total, delivery) : null;
   const toFree = settings && delivery === "post" && settings.freeDeliveryFrom > 0 && fee ? settings.freeDeliveryFrom - cart.total : 0;
   return (
@@ -43,57 +60,79 @@ export function Totals({ cart, settings, delivery }: { cart: Cart; settings: Sto
   );
 }
 
-export function CartScreen({ cart, settings, onBack, onCheckout, onOpen, onCatalog }: {
-  cart: Cart; settings: StorePublicSettings | null; onBack: () => void; onCheckout: () => void; onOpen: (book: StoreBook) => void; onCatalog: () => void;
+export function CartScreen({ cart, onBack, onCheckout, onOpen, onCatalog, onShop }: {
+  cart: Cart; onBack: () => void; onCheckout: (shopId: string) => void; onOpen: (book: StoreBook) => void; onCatalog: () => void;
+  onShop: (shopId: string) => void;
 }) {
-  const blocked = cart.items.some(({ book, qty }) => book.stock !== null && qty > book.stock);
+  const parts = cartParts(cart);
   return (
     <>
-      <TopBar onBack={onBack} title="Savat" sub={cart.count ? `${cart.count} ta kitob` : undefined} />
+      <TopBar onBack={onBack} title="Savat" sub={cart.count ? `${cart.count} ta kitob${parts.length > 1 ? ` · ${parts.length} ta do‘kon` : ""}` : undefined} />
       {!cart.ready ? <Loading /> : !cart.items.length ? (
         <Empty icon={ShoppingBag} title="Savat bo‘sh" text="Yoqqan kitobni savatga qo‘shing — shu yerda yig‘iladi." action={<button type="button" className="sd-btn is-primary" onClick={onCatalog}>Katalogga o‘tish</button>} />
       ) : (
         <div className="sd-stack">
-          <ul className="sd-list">
-            {cart.items.map(({ book, qty }) => {
-              const limit = cart.limitOf(book.id);
-              return (
-                <li key={book.id} className="sd-line">
-                  <button type="button" className="sd-line-cover" onClick={() => onOpen(book)} aria-label={`${book.title} haqida`}><BookCover book={book} size="sm" /></button>
-                  <div className="sd-line-info">
-                    <button type="button" className="sd-line-title" onClick={() => onOpen(book)}>{book.title}</button>
-                    <span className="sd-muted">{book.author}</span>
-                    <Price book={book} size="sm" />
-                    <StockNote stock={book.stock} />
-                  </div>
-                  <div className="sd-line-side">
-                    <strong>{formatPrice(priceOf(book) * qty)}</strong>
-                    <div className="sd-qty">
-                      <button type="button" aria-label="Kamaytirish" onClick={() => cart.setQty(book.id, qty - 1)}>{qty === 1 ? <Trash2 size={15} /> : <Minus size={15} />}</button>
-                      <span aria-live="polite">{qty}</span>
-                      <button type="button" aria-label="Ko‘paytirish" disabled={qty >= limit} onClick={() => cart.setQty(book.id, qty + 1)}><Plus size={15} /></button>
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-          <Totals cart={cart} settings={settings} delivery="post" />
-          {blocked && <p className="sd-error" role="alert">Ba’zi kitoblar omborda kamaydi — sonini kamaytiring.</p>}
-          <button type="button" className="sd-btn is-primary is-block" disabled={blocked} onClick={onCheckout}>Rasmiylashtirish · {formatPrice(cart.total)}</button>
+          {parts.length > 1 && <p className="sd-hint"><Store size={15} />Har bir do‘kon buyurtmasi alohida rasmiylashtiriladi va alohida yetkaziladi.</p>}
+          {parts.map((part) => <CartGroup key={part.shopId} cart={cart} part={part} labelled={parts.length > 1} onCheckout={() => onCheckout(part.shopId)} onOpen={onOpen} onShop={() => onShop(part.shopId)} />)}
         </div>
       )}
     </>
   );
 }
 
+/** Savatdagi bitta do'kon guruhi: kitoblar, shu do'kon shartlari bo'yicha jami va rasmiylashtirish. */
+function CartGroup({ cart, part, labelled, onCheckout, onOpen, onShop }: {
+  cart: Cart; part: CartPart; labelled: boolean; onCheckout: () => void; onOpen: (book: StoreBook) => void; onShop: () => void;
+}) {
+  const settings = useStorePublicSettings(part.shopId);
+  const blocked = part.items.some(({ book, qty }) => book.stock !== null && qty > book.stock);
+  return (
+    <section className="sd-cart-group" aria-label={`${part.shopName} do‘koni`}>
+      <button type="button" className="sd-cart-shop" onClick={onShop}><Store size={16} aria-hidden="true" /><strong>{part.shopName}</strong><small>{part.count} ta kitob</small></button>
+      <ul className="sd-list">
+        {part.items.map(({ book, qty }) => {
+          const limit = cart.limitOf(book.id);
+          return (
+            <li key={book.id} className="sd-line">
+              <button type="button" className="sd-line-cover" onClick={() => onOpen(book)} aria-label={`${book.title} haqida`}><BookCover book={book} size="sm" /></button>
+              <div className="sd-line-info">
+                <button type="button" className="sd-line-title" onClick={() => onOpen(book)}>{book.title}</button>
+                <span className="sd-muted">{book.author}</span>
+                <Price book={book} size="sm" />
+                <StockNote stock={book.stock} />
+              </div>
+              <div className="sd-line-side">
+                <strong>{formatPrice(priceOf(book) * qty)}</strong>
+                <div className="sd-qty">
+                  <button type="button" aria-label="Kamaytirish" onClick={() => cart.setQty(book.id, qty - 1)}>{qty === 1 ? <Trash2 size={15} /> : <Minus size={15} />}</button>
+                  <span aria-live="polite">{qty}</span>
+                  <button type="button" aria-label="Ko‘paytirish" disabled={qty >= limit} onClick={() => cart.setQty(book.id, qty + 1)}><Plus size={15} /></button>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <Totals cart={part} settings={settings} delivery="post" />
+      {blocked && <p className="sd-error" role="alert">Ba’zi kitoblar omborda kamaydi — sonini kamaytiring.</p>}
+      <button type="button" className="sd-btn is-primary is-block" disabled={blocked} onClick={onCheckout}>
+        {labelled ? `${part.shopName}: rasmiylashtirish` : "Rasmiylashtirish"} · {formatPrice(part.total)}
+      </button>
+    </section>
+  );
+}
+
 type Form = { name: string; phone: string; telegram: string; address: string; note: string };
 const NEW_ADDRESS = -1;
 
-export function CheckoutScreen({ cart, settings, signedIn, defaultName, onLogin, onBack, onPlaced }: {
-  cart: Cart; settings: StorePublicSettings | null; signedIn: boolean; defaultName: string;
+export function CheckoutScreen({ cart: whole, shopId, signedIn, defaultName, onLogin, onBack, onPlaced }: {
+  cart: Cart; shopId: string | null; signedIn: boolean; defaultName: string;
   onLogin: () => void; onBack: () => void; onPlaced: (order: StoreOrder) => void;
 }) {
+  // Bir nechta do'kon bo'lsa — tanlangani; eski holat (shopId yo'q) — savatdagi birinchi do'kon.
+  const parts = cartParts(whole);
+  const cart = parts.find((p) => p.shopId === shopId) ?? parts[0] ?? { shopId: shopId ?? "", shopName: "", items: [], count: 0, total: 0, saved: 0 };
+  const settings = useStorePublicSettings(cart.shopId || null);
   const [form, setForm] = useState<Form>({ name: defaultName === "Kitobxon" ? "" : defaultName, phone: "", telegram: "", address: "", note: "" });
   const [delivery, setDelivery] = useState<OrderDelivery>("post");
   const [addresses, setAddresses] = useState<StoreAddress[] | null>(null);
@@ -149,10 +188,11 @@ export function CheckoutScreen({ cart, settings, signedIn, defaultName, onLogin,
     if (Object.keys(next).length) return;
     setBusy(true);
     try {
-      await cart.commit();
-      const order = await placeOrder({ id: orderId, name: form.name.trim(), phone, telegram, address, note: form.note.trim(), payment: "chat", delivery });
+      await whole.commit();
+      const order = await placeOrder({ id: orderId, shopId: cart.shopId, name: form.name.trim(), phone, telegram, address, note: form.note.trim(), payment: "chat", delivery });
       if (!pickup && !savedAddress && remember) await addAddress({ label: "", address, isDefault: !addresses?.length }).catch(() => undefined);
-      cart.clear();
+      // Server faqat shu do'kon kitoblarini savatdan oladi; qolganlari savatda qoladi.
+      if (parts.length > 1) whole.reload(); else whole.clear();
       onPlaced(order);
     } catch (error) {
       if (error instanceof StoreError && error.status === 401) onLogin();
@@ -172,7 +212,7 @@ export function CheckoutScreen({ cart, settings, signedIn, defaultName, onLogin,
 
   return (
     <>
-      <TopBar onBack={onBack} title="Rasmiylashtirish" />
+      <TopBar onBack={onBack} title="Rasmiylashtirish" sub={cart.shopName ? `Do‘kon: ${cart.shopName}` : undefined} />
       <form className="sd-stack" onSubmit={(e) => void submit(e)} noValidate>
         <Label>Yetkazish usuli</Label>
         {settings?.pickupEnabled ? (

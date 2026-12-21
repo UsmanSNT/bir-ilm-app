@@ -4,7 +4,7 @@ import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
 import { DELIVERY_LABELS, formatPrice, storeToday, type StoreOrder } from "@/shared/contract";
 
-const { storeMessages, storeOrderItems } = schema;
+const { shops, storeMessages, storeOrderItems } = schema;
 export type OrderRow = typeof schema.storeOrders.$inferSelect;
 type ItemRow = typeof storeOrderItems.$inferSelect;
 
@@ -15,9 +15,11 @@ export function activeSalePrice(book: { price: number; salePrice: number; saleUn
   return book.salePrice;
 }
 
-export function toOrders(rows: OrderRow[], items: ItemRow[], pendingReceipts: Set<string> = new Set()): StoreOrder[] {
+export function toOrders(rows: OrderRow[], items: ItemRow[], pendingReceipts: Set<string> = new Set(), shopNames: Map<string, string> = new Map()): StoreOrder[] {
   return rows.map((row) => ({
     id: row.id,
+    shopId: row.shopId,
+    shopName: shopNames.get(row.shopId) ?? "",
     userId: row.userId,
     name: row.name,
     phone: row.phone,
@@ -52,7 +54,9 @@ export async function withItems(db: Database, rows: OrderRow[]): Promise<StoreOr
     .select({ orderId: storeMessages.orderId })
     .from(storeMessages)
     .where(and(inArray(storeMessages.orderId, ids), eq(storeMessages.receiptStatus, "pending")));
-  return toOrders(rows, items, new Set(pending.map((row) => row.orderId!)));
+  const shopIds = [...new Set(rows.map((row) => row.shopId))];
+  const names = await db.select({ id: shops.id, name: shops.name }).from(shops).where(inArray(shops.id, shopIds));
+  return toOrders(rows, items, new Set(pending.map((row) => row.orderId!)), new Map(names.map((n) => [n.id, n.name])));
 }
 
 /** Buyurtma matni uchun kerakli maydonlar (yaratilayotgan buyurtma ham, bazadagisi ham). */

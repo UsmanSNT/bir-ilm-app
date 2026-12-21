@@ -118,7 +118,7 @@ const signIn = (userId, name = "Test") => {
 };
 const promote = (userId) => sqlite.prepare("INSERT INTO users (id, role) VALUES (?, 'admin') ON CONFLICT(id) DO UPDATE SET role = 'admin'").run(userId);
 /** Do'kon roli Bir Ilm rolidan mustaqil: test admini do'kon egasi ham bo'ladi. */
-const storeRole = (userId, role) => sqlite.prepare("INSERT INTO store_staff (user_id, role) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET role = excluded.role").run(userId, role);
+const storeRole = (userId, role) => sqlite.prepare("INSERT INTO shop_members (shop_id, user_id, role) VALUES ('main', ?, ?) ON CONFLICT(shop_id, user_id) DO UPDATE SET role = excluded.role").run(userId, role);
 const DEFAULT_PREFS = { notifyOrders: true, notifyReplies: true, notifyPromos: false, notifyRestock: true };
 const orderId = () => `BI-${crypto.randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`;
 
@@ -411,7 +411,7 @@ try {
     sqlite.prepare(`DELETE FROM store_addresses WHERE user_id IN (${ph})`).run(...unique);
     sqlite.prepare(`DELETE FROM store_wishlist WHERE user_id IN (${ph})`).run(...unique);
     sqlite.prepare(`DELETE FROM store_profiles WHERE user_id IN (${ph})`).run(...unique);
-    sqlite.prepare(`DELETE FROM store_staff WHERE user_id IN (${ph})`).run(...unique);
+    sqlite.prepare(`DELETE FROM shop_members WHERE user_id IN (${ph})`).run(...unique);
     sqlite.prepare(`DELETE FROM auth_accounts WHERE user_id IN (${ph})`).run(...unique);
   }
   for (const id of createdBooks) sqlite.prepare("DELETE FROM books WHERE id = ?").run(id);

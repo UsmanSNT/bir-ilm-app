@@ -132,6 +132,8 @@ type Props = {
   customerId?: string;
   /** Buyurtma yozishmasi (null — umumiy savollar). */
   orderId: string | null;
+  /** Xaridor oynasi, umumiy yozishma: qaysi do'kon bilan (yo'q — asosiy do'kon). */
+  shopId?: string | null;
   /** Kitob sahifasidan savol: birinchi xabar shu kitob haqida. */
   book?: { id: string; title: string } | null;
   /** Xodim uchun tezkor javoblar (sozlamalardan). */
@@ -148,7 +150,7 @@ export type ThreadMeta = { name: string; assigneeId: string | null; resolved: bo
 
 type Loaded = { messages: StoreMessage[]; order: StoreOrder | null; readId: number };
 
-export default function StoreChatThread({ side, customerId, orderId, book, quickReplies = [], onNeedLogin, onOrder, onMeta, empty }: Props) {
+export default function StoreChatThread({ side, customerId, orderId, shopId = null, book, quickReplies = [], onNeedLogin, onOrder, onMeta, empty }: Props) {
   const [data, setData] = useState<Loaded | null>(null);
   const [error, setError] = useState("");
   const [draft, setDraft] = useState("");
@@ -171,7 +173,7 @@ export default function StoreChatThread({ side, customerId, orderId, book, quick
           onMetaRef.current?.({ name: res.thread.name, assigneeId: res.assigneeId, resolved: res.resolved });
           return res;
         })
-      : fetchChat(0, orderId);
+      : fetchChat(0, orderId, shopId);
     request
       .then((next) => {
         setData({ messages: next.messages, order: next.order, readId: next.readId });
@@ -183,7 +185,7 @@ export default function StoreChatThread({ side, customerId, orderId, book, quick
         setError(e instanceof Error ? e.message : "Yuklanmadi.");
         setData((prev) => prev ?? { messages: [], order: null, readId: 0 });
       });
-  }, [side, customerId, orderId]);
+  }, [side, customerId, orderId, shopId]);
 
   useEffect(load, [load]);
   useStoreRefresh(load, { match: (c) => side === "user" || (customerId ? c.userIds.includes(customerId) : false) });
@@ -218,7 +220,7 @@ export default function StoreChatThread({ side, customerId, orderId, book, quick
     if (!body || busy) return;
     const ok = await run(() => (side === "admin"
       ? sendAdminReply(customerId!, body, orderId)
-      : sendChatMessage(body, { bookId: aboutBook?.id, orderId })));
+      : sendChatMessage(body, { bookId: aboutBook?.id, orderId, shopId })));
     if (ok) { setDraft(""); setAboutBook(null); }
   }
 
@@ -238,7 +240,7 @@ export default function StoreChatThread({ side, customerId, orderId, book, quick
     if (!(STORE_CHAT_IMAGE_TYPES as readonly string[]).includes(file.type)) return void toast.error("Faqat JPG, PNG yoki WebP rasm yuboring.");
     if (file.size > STORE_LIMITS.chatImageBytes) return void toast.error("Rasm 5 MB dan oshmasin.");
     const receipt = receiptRef.current;
-    const ok = await run(() => (side === "admin" ? sendAdminImage(customerId!, file, orderId) : sendChatImage(file, orderId, receipt)));
+    const ok = await run(() => (side === "admin" ? sendAdminImage(customerId!, file, orderId) : sendChatImage(file, orderId, receipt, shopId)));
     if (ok && receipt) toast.success("Chek yuborildi — tekshirilgach buyurtma tasdiqlanadi.");
   }
 

@@ -236,10 +236,12 @@ export const books = sqliteTable("books", {
   tags: text("tags").notNull().default("[]"),
   /** «Haftaning tanlovi» to'plamida. */
   featured: integer("featured", { mode: "boolean" }).notNull().default(false),
+  /** Sotuvchi do'kon (faqat kind=store). Kutubxona kitoblarida null. Do'kon o'chsa kitob ham o'chadi. */
+  shopId: text("shop_id").references(() => shops.id, { onDelete: "cascade" }),
   createdBy: text("created_by"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
-});
+}, (t) => [index("idx_books_shop").on(t.shopId, t.kind)]);
 
 /**
  * Elektron kitob matni (`shared/ebook-markup.ts` belgilashida). Katalog so'rovlari og'ir matnni
@@ -482,20 +484,48 @@ export const storeAddresses = sqliteTable("store_addresses", {
   updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 }, (t) => [index("idx_store_addresses_user").on(t.userId)]);
 
+// ── Kitob bozori: do'konlar ─────────────────────────────────────────
+
+/** Asosiy (platforma) do'koni: eski yagona do'kondan ko'chirilgan barcha ma'lumot shu do'konga tegishli. */
+export const MAIN_SHOP_ID = "main";
+
 /**
- * Do'kon xodimlari va rollari — Bir Ilm rollaridan (users.role) mustaqil.
+ * Bozordagi do'konlar (sotuvchilar). Har sotuvchining o'z vitrinasi, kitoblari, buyurtmalari, chati va sozlamalari bor.
+ * pending — ariza (Bir Ilm admini tasdiqlaydi), active — vitrinada ko'rinadi, suspended — vaqtincha yopilgan.
+ */
+export const shops = sqliteTable("shops", {
+  id: text("id").primaryKey(),
+  /** URL uchun qisqa nom (kichik lotin harf, raqam, chiziqcha); yagona. */
+  slug: text("slug").notNull(),
+  name: text("name").notNull(),
+  /** Bir qatorli shior (vitrina kartasida). */
+  tagline: text("tagline").notNull().default(""),
+  description: text("description").notNull().default(""),
+  color: text("color").notNull().default("#123e32"),
+  /** Logotip fayli (BIR_ILM_MEDIA_DIR/shops/<id>/); null — bosh harf ko'rsatiladi. */
+  logoFile: text("logo_file"),
+  status: text("status", { enum: ["pending", "active", "suspended"] }).notNull().default("pending"),
+  /** Do'konni ochgan foydalanuvchi (egasi ham shop_members da owner sifatida yoziladi). */
+  ownerId: text("owner_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+  updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (t) => [uniqueIndex("idx_shops_slug").on(t.slug), index("idx_shops_status").on(t.status)]);
+
+/**
+ * Do'kon xodimlari va rollari — har do'konda alohida, Bir Ilm rollaridan (users.role) mustaqil.
  * owner — hammasi, xodimlar ham; manager — buyurtma, chat, kitoblar, sozlamalar; operator — buyurtma va chat.
  */
-export const storeStaff = sqliteTable("store_staff", {
-  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+export const shopMembers = sqliteTable("shop_members", {
+  shopId: text("shop_id").notNull().references(() => shops.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   role: text("role", { enum: ["owner", "manager", "operator"] }).notNull(),
   addedBy: text("added_by"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
-});
+}, (t) => [primaryKey({ columns: [t.shopId, t.userId] }), index("idx_shop_members_user").on(t.userId)]);
 
-/** Do'kon sozlamalari: bitta qator (id = "main"). Bir Ilm sayt sozlamalari va donat rekvizitlaridan alohida. */
+/** Do'kon sozlamalari: har do'konga bitta qator (id = shops.id). Bir Ilm sayt sozlamalari va donat rekvizitlaridan alohida. */
 export const storeSettings = sqliteTable("store_settings", {
-  id: text("id").primaryKey(),
+  id: text("id").primaryKey().references(() => shops.id, { onDelete: "cascade" }),
   bankName: text("bank_name").notNull().default(""),
   accountNumber: text("account_number").notNull().default(""),
   accountHolder: text("account_holder").notNull().default(""),
@@ -519,6 +549,8 @@ export const storeSettings = sqliteTable("store_settings", {
 /** Admin chatidagi tezkor javob shablonlari. */
 export const storeQuickReplies = sqliteTable("store_quick_replies", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  /** shops.id (mantiqiy bog'lanish: ALTER bilan qo'shilgan, FK servisda tekshiriladi). */
+  shopId: text("shop_id").notNull().default(MAIN_SHOP_ID),
   title: text("title").notNull(),
   body: text("body").notNull(),
   sort: integer("sort").notNull().default(0),
@@ -549,6 +581,9 @@ export const storeCartItems = sqliteTable("store_cart_items", {
 export const storeOrders = sqliteTable("store_orders", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  /** Sotuvchi do'kon: bitta buyurtma — bitta do'kon (savat do'konlar bo'yicha alohida rasmiylashtiriladi). */
+  /** shops.id (mantiqiy bog'lanish: ALTER bilan qo'shilgan, FK servisda tekshiriladi). */
+  shopId: text("shop_id").notNull().default(MAIN_SHOP_ID),
   name: text("name").notNull(),
   phone: text("phone").notNull(),
   telegram: text("telegram").notNull().default(""),
@@ -580,6 +615,7 @@ export const storeOrders = sqliteTable("store_orders", {
 }, (t) => [
   index("idx_store_orders_user").on(t.userId, t.createdAt),
   index("idx_store_orders_status").on(t.status, t.createdAt),
+  index("idx_store_orders_shop").on(t.shopId, t.createdAt),
 ]);
 
 /** Buyurtma qatorlari: nom va narx buyurtma paytidagi holatda muzlatiladi (kitob o'chsa ham qoladi). */
@@ -605,6 +641,13 @@ export const bookReviews = sqliteTable("book_reviews", {
   uniqueIndex("idx_book_reviews_book_user").on(t.bookId, t.userId),
   index("idx_book_reviews_book").on(t.bookId, t.updatedAt),
 ]);
+
+/** «Foydali» ovozlari: har kitobxon har sharhga bitta. */
+export const bookReviewVotes = sqliteTable("book_review_votes", {
+  reviewId: integer("review_id").notNull().references(() => bookReviews.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (t) => [primaryKey({ columns: [t.reviewId, t.userId] })]);
 
 // ── Email va parol ──────────────────────────────────────────────────
 
@@ -645,7 +688,9 @@ export const passwordResets = sqliteTable("password_resets", {
  * To'lov ilovada emas: admin shu chatda hisob raqam yuboradi, xaridor chek rasmini shu yerga tashlaydi.
  */
 export const storeThreads = sqliteTable("store_threads", {
-  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  /** Har (do'kon, xaridor) juftligiga bitta umumiy yozishma. */
+  shopId: text("shop_id").notNull().references(() => shops.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   lastMessageAt: text("last_message_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   lastPreview: text("last_preview").notNull().default(""),
@@ -658,10 +703,12 @@ export const storeThreads = sqliteTable("store_threads", {
   userReadId: integer("user_read_id").notNull().default(0),
   adminReadId: integer("admin_read_id").notNull().default(0),
   autoRepliedAt: text("auto_replied_at"),
-}, (t) => [index("idx_store_threads_last").on(t.lastMessageAt)]);
+}, (t) => [primaryKey({ columns: [t.shopId, t.userId] }), index("idx_store_threads_last").on(t.shopId, t.lastMessageAt)]);
 
 export const storeMessages = sqliteTable("store_messages", {
   id: integer("id").primaryKey({ autoIncrement: true }),
+  /** Qaysi do'kon bilan yozishma (buyurtma xabarlarida — buyurtma do'koni); shops.id, mantiqiy bog'lanish. */
+  shopId: text("shop_id").notNull().default(MAIN_SHOP_ID),
   /** Yozishma egasi (xaridor). */
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   sender: text("sender", { enum: ["user", "admin"] }).notNull(),
@@ -683,7 +730,7 @@ export const storeMessages = sqliteTable("store_messages", {
   bookTitle: text("book_title"),
   imageFile: text("image_file"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
-}, (t) => [index("idx_store_messages_user").on(t.userId, t.id), index("idx_store_messages_order").on(t.orderId, t.id)]);
+}, (t) => [index("idx_store_messages_user").on(t.shopId, t.userId, t.id), index("idx_store_messages_order").on(t.orderId, t.id)]);
 
 /** Bir Ilm'ning ijtimoiy tarmoq havolalari (telegram, youtube, instagram, facebook) — admin kiritadi. */
 /** Donat rekvizitlari: bitta qator (id = "main"); faqat admin o'zgartiradi. */

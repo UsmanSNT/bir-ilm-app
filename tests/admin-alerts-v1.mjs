@@ -58,6 +58,8 @@ const db = await tryGetDb();
 assert.ok(db, "baza ulanishi");
 
 const order = {
+  shopId: "main",
+  shopName: "Bir Ilm do‘koni",
   id: "BI-TEST123456", name: "Sinov Xaridor", phone: "+821012345678", telegram: "sinov_user", address: "Seoul, Gangnam 12-3, 405",
   note: "", payment: "chat", delivery: "post", status: "new", total: 59000, createdAt: new Date().toISOString(),
   lines: [{ bookId: "b1", title: "Raqamli qala", qty: 2, price: 29500 }],
@@ -77,7 +79,7 @@ const adminId = `reader_alert_admin_${suffix}`;
 const userId = `reader_alert_user_${suffix}`;
 const operatorId = `reader_alert_operator_${suffix}`;
 // Do'kon xodimlari jadvali vaqtincha bo'shatiladi (boshlang'ich holat), oxirida tiklanadi.
-const savedStaff = sqlite.prepare("SELECT user_id, role, added_by, created_at FROM store_staff").all();
+const savedStaff = sqlite.prepare("SELECT user_id, role, added_by, created_at FROM shop_members WHERE shop_id = 'main'").all();
 const sent = [];
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
@@ -88,7 +90,7 @@ globalThis.fetch = async (url, init) => {
   return realFetch(url, init);
 };
 try {
-  sqlite.prepare("DELETE FROM store_staff").run();
+  sqlite.prepare("DELETE FROM shop_members WHERE shop_id = 'main'").run();
   sqlite.prepare("INSERT INTO users (id, name, role) VALUES (?, 'Alert Admin', 'admin'), (?, 'Alert User', 'user'), (?, 'Alert Operator', 'user')").run(adminId, userId, operatorId);
   sqlite.prepare("INSERT INTO auth_accounts (provider, subject, user_id, email, display_name) VALUES ('telegram', '555000111', ?, NULL, 'op')").run(operatorId);
   sqlite.prepare("INSERT INTO auth_accounts (provider, subject, user_id, email, display_name) VALUES ('telegram', '123456789', ?, NULL, 'tg'), ('email', ?, ?, ?, 'em'), ('telegram', '987654321', ?, NULL, 'tg2')")
@@ -115,7 +117,7 @@ try {
   console.log("PASS: Adminga buyurtma xabari: matn, kanal sozlanmasa jim, Telegram faqat adminga, email adminning manziliga.");
 
   // Do'konda xodim bor: xabar faqat do'kon xodimiga (Bir Ilm adminiga emas — rollar mustaqil).
-  sqlite.prepare("INSERT INTO store_staff (user_id, role) VALUES (?, 'operator')").run(operatorId);
+  sqlite.prepare("INSERT INTO shop_members (shop_id, user_id, role) VALUES ('main', ?, 'operator')").run(operatorId);
   sent.length = 0;
   assert.equal(await alertAdminsOfOrder(db, order), 1);
   assert.deepEqual(sent.map((s) => String(s.body.chat_id)), ["555000111"], "Faqat do'kon operatoriga");
@@ -126,8 +128,8 @@ try {
 } finally {
   globalThis.fetch = realFetch;
   delete process.env.TELEGRAM_BOT_TOKEN; delete process.env.RESEND_API_KEY; delete process.env.MAIL_FROM;
-  sqlite.prepare("DELETE FROM store_staff").run();
-  for (const row of savedStaff) sqlite.prepare("INSERT INTO store_staff (user_id, role, added_by, created_at) VALUES (?, ?, ?, ?)").run(row.user_id, row.role, row.added_by, row.created_at);
+  sqlite.prepare("DELETE FROM shop_members WHERE shop_id = 'main'").run();
+  for (const row of savedStaff) sqlite.prepare("INSERT INTO shop_members (shop_id, user_id, role, added_by, created_at) VALUES ('main', ?, ?, ?, ?)").run(row.user_id, row.role, row.added_by, row.created_at);
   sqlite.prepare("DELETE FROM auth_accounts WHERE user_id IN (?, ?, ?)").run(adminId, userId, operatorId);
   sqlite.prepare("DELETE FROM users WHERE id IN (?, ?, ?)").run(adminId, userId, operatorId);
 }

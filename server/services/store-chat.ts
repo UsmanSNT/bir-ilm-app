@@ -1,7 +1,8 @@
 /**
  * Do'kon chati: xaridor ↔ do'kon xodimlari yozishmasi.
  *
- * - Umumiy savollar: har xaridorga bitta yozishma (`store_threads`, xabarlar `store_messages` da, `order_id` NULL).
+ * - Kitob bozori: har do'kon o'z xaridorlari bilan alohida yozishadi (`shop_id`). Xodim faqat o'z do'konini ko'radi.
+ * - Umumiy savollar: har (do'kon, xaridor) juftligiga bitta yozishma (`store_threads`, xabarlar `store_messages` da, `order_id` NULL).
  * - Har bir buyurtma alohida yozishma: xabarlar `order_id` bilan bog'lanadi, hisoblagichlar `store_orders`da.
  * - To'lov ilovada emas: xodim rekvizitlar kartasini yuboradi, xaridor chek rasmini yuboradi; chek
  *   tasdiqlansa buyurtma holati o'zi «To'lov tasdiqlandi» ga o'tadi.
@@ -41,9 +42,9 @@ import type {
   StoreOrder,
   StoreThread,
 } from "@/shared/contract";
-import { ADMIN_INBOX_FILTERS, formatPrice, isWorkingTime, ORDER_STATUS_LABELS, STORE_CHAT_IMAGE_TYPES, STORE_LIMITS } from "@/shared/contract";
+import { ADMIN_INBOX_FILTERS, MAIN_SHOP_ID, formatPrice, isWorkingTime, ORDER_STATUS_LABELS, STORE_CHAT_IMAGE_TYPES, STORE_LIMITS } from "@/shared/contract";
 
-const { books, storeMessages, storeOrders, storeThreads, users } = schema;
+const { books, shops, storeMessages, storeOrders, storeThreads, users } = schema;
 type MessageRow = typeof storeMessages.$inferSelect;
 type Meta = { requisites?: Requisites; via?: "ai"; auto?: true };
 
@@ -96,6 +97,7 @@ export function preview(kind: MessageRow["kind"], body: string): string {
 }
 
 type NewMessage = {
+  shopId: string;
   userId: string;
   sender: "user" | "admin";
   senderId: string;
@@ -121,6 +123,7 @@ function messageStatements(db: Database, message: NewMessage) {
   const stamp = new Date().toISOString();
   const fromUser = message.sender === "user";
   const insert = db.insert(storeMessages).values({
+    shopId: message.shopId,
     userId: message.userId,
     sender: message.sender,
     senderId: message.senderId,
@@ -148,12 +151,13 @@ function messageStatements(db: Database, message: NewMessage) {
   }
 
   const lastPreview = preview(message.kind, message.body);
-  const lastId = sql`(select coalesce(max(id), 0) from store_messages where user_id = ${message.userId} and order_id is null)`;
+  const lastId = sql`(select coalesce(max(id), 0) from store_messages where shop_id = ${message.shopId} and user_id = ${message.userId} and order_id is null)`;
   return [
     insert,
     db
       .insert(storeThreads)
       .values({
+        shopId: message.shopId,
         userId: message.userId,
         createdAt: stamp,
         lastMessageAt: stamp,
@@ -163,7 +167,7 @@ function messageStatements(db: Database, message: NewMessage) {
         assigneeId: claims(message) ? message.senderId : null,
       })
       .onConflictDoUpdate({
-        target: storeThreads.userId,
+        target: [storeThreads.shopId, storeThreads.userId],
         set: fromUser
           ? { lastMessageAt: stamp, lastPreview, adminUnread: sql`${storeThreads.adminUnread} + 1`, userReadId: lastId, resolved: false }
           : {
@@ -178,9 +182,9 @@ function messageStatements(db: Database, message: NewMessage) {
 }
 
 /** Buyurtma yaratilganda uning yozishmasiga birinchi xabar (placeOrder batch'iga qo'shiladi). */
-export function orderMessageStatements(db: Database, userId: string, order: OrderTextSource) {
+export function orderMessageStatements(db: Database, userId: string, order: OrderTextSource & { shopId: string }) {
   // Ilova kartani buyurtma ma'lumotidan chizadi; matn — ro'yxatdagi ko'rinish va eski mijozlar uchun.
-  return messageStatements(db, { userId, sender: "user", senderId: userId, kind: "order", body: orderDetailsText(order), orderId: order.id });
+  return messageStatements(db, { shopId: order.shopId, userId, sender: "user", senderId: userId, kind: "order", body: orderDetailsText(order), orderId: order.id });
 }
 
 /**
@@ -190,13 +194,14 @@ export function orderMessageStatements(db: Database, userId: string, order: Orde
 export function orderStatusStatements(
   db: Database,
   actorId: string,
-  order: { id: string; userId: string },
+  order: { id: string; userId: string; shopId: string },
   status: OrderStatus,
   sender: "user" | "admin" = "admin",
   reason = "",
 ) {
   const byBuyer = sender === "user" && status === "cancelled";
   return messageStatements(db, {
+    shopId: order.shopId,
     userId: order.userId,
     sender,
     senderId: actorId,
@@ -221,6 +226,14 @@ function limitSend(userId: string, now = Date.now()): void {
 
 // ── Yordamchilar ────────────────────────────────────────────────────
 
+const threadOf = (shopId: string, userId: string) => and(eq(storeThreads.shopId, shopId), eq(storeThreads.userId, userId));
+
+/** Xaridor yozishi mumkin bo'lgan do'kon: mavjud va to'xtatilmagan. */
+async function openShop(db: Database, shopId: string): Promise<void> {
+  const row = await db.query.shops.findFirst({ where: eq(shops.id, shopId), columns: { status: true } });
+  if (!row || row.status === "suspended") throw notFound("Do‘kon topilmadi.");
+}
+
 /** Buyurtma shu xaridorniki bo'lsa qaytaradi; boshqasining buyurtmasi "topilmadi" deb ko'rinadi. */
 async function ownOrderRow(db: Database, userId: string, orderId: string): Promise<OrderRow> {
   const row = await db.query.storeOrders.findFirst({ where: and(eq(storeOrders.id, orderId), eq(storeOrders.userId, userId)) });
@@ -235,11 +248,12 @@ async function orderSnapshot(db: Database, orderId: string): Promise<StoreOrder 
   return order;
 }
 
-async function readMessages(db: Database, userId: string, after: number, orderId: string | null): Promise<StoreMessage[]> {
+async function readMessages(db: Database, shopId: string, userId: string, after: number, orderId: string | null): Promise<StoreMessage[]> {
   const rows = await db
     .select()
     .from(storeMessages)
     .where(and(
+      eq(storeMessages.shopId, shopId),
       eq(storeMessages.userId, userId),
       gt(storeMessages.id, after),
       orderId ? eq(storeMessages.orderId, orderId) : isNull(storeMessages.orderId),
@@ -263,17 +277,17 @@ async function insertMessage(db: Database, message: NewMessage): Promise<StoreMe
  * Ish vaqtidan tashqari avtojavob: sozlamada yoqilgan, matni bor va shu yozishmaga yaqinda yuborilmagan bo'lsa.
  * Javob do'kon nomidan (`senderId` — "store"), yozishmani hech kimga biriktirmaydi.
  */
-async function autoReply(db: Database, userId: string, orderId: string | null, now = new Date()): Promise<StoreMessage | null> {
-  const settings = await getStoreSettings(db);
+async function autoReply(db: Database, shopId: string, userId: string, orderId: string | null, now = new Date()): Promise<StoreMessage | null> {
+  const settings = await getStoreSettings(db, shopId);
   if (!settings.autoReply || !settings.autoReplyText || isWorkingTime(settings.workStart, settings.workEnd, now)) return null;
   const last = orderId
     ? (await db.query.storeOrders.findFirst({ where: eq(storeOrders.id, orderId), columns: { autoRepliedAt: true } }))?.autoRepliedAt
-    : (await db.query.storeThreads.findFirst({ where: eq(storeThreads.userId, userId), columns: { autoRepliedAt: true } }))?.autoRepliedAt;
+    : (await db.query.storeThreads.findFirst({ where: threadOf(shopId, userId), columns: { autoRepliedAt: true } }))?.autoRepliedAt;
   if (last && now.getTime() - new Date(last).getTime() < AUTO_REPLY_GAP_MS) return null;
   const stamp = now.toISOString();
   if (orderId) await db.update(storeOrders).set({ autoRepliedAt: stamp }).where(eq(storeOrders.id, orderId));
-  else await db.update(storeThreads).set({ autoRepliedAt: stamp }).where(eq(storeThreads.userId, userId));
-  return insertMessage(db, { userId, sender: "admin", senderId: "store", kind: "text", body: settings.autoReplyText, orderId, meta: { auto: true } });
+  else await db.update(storeThreads).set({ autoRepliedAt: stamp }).where(threadOf(shopId, userId));
+  return insertMessage(db, { shopId, userId, sender: "admin", senderId: "store", kind: "text", body: settings.autoReplyText, orderId, meta: { auto: true } });
 }
 
 // ── Xaridor ─────────────────────────────────────────────────────────
@@ -282,22 +296,22 @@ async function autoReply(db: Database, userId: string, orderId: string | null, n
  * Xaridorning yozishmasi: umumiy (`orderId` yo'q) yoki bitta buyurtmaniki.
  * Ochilganda admin javoblari o'qilgan bo'ladi. `readId` — xodimlar o'qigan oxirgi xabar.
  */
-export async function getUserChat(db: Database, userId: string, after = 0, orderId: string | null = null): Promise<StoreChat> {
+export async function getUserChat(db: Database, userId: string, after = 0, orderId: string | null = null, shopId: string = MAIN_SHOP_ID): Promise<StoreChat> {
   if (orderId) {
     const row = await ownOrderRow(db, userId, orderId);
-    const messages = await readMessages(db, userId, after, orderId);
+    const messages = await readMessages(db, row.shopId, userId, after, orderId);
     const order = await orderSnapshot(db, orderId);
     const unread = order?.userUnread ?? 0;
     const readTo = lastIdOf(messages, row.userReadId);
     if (unread > 0 || readTo > row.userReadId) await db.update(storeOrders).set({ userUnread: 0, userReadId: readTo }).where(eq(storeOrders.id, orderId));
     return { messages, unread, order: order && { ...order, userUnread: 0 }, readId: row.adminReadId };
   }
-  const messages = await readMessages(db, userId, after, null);
-  const thread = await db.query.storeThreads.findFirst({ where: eq(storeThreads.userId, userId), columns: { userUnread: true, userReadId: true, adminReadId: true } });
+  const messages = await readMessages(db, shopId, userId, after, null);
+  const thread = await db.query.storeThreads.findFirst({ where: threadOf(shopId, userId), columns: { userUnread: true, userReadId: true, adminReadId: true } });
   const unread = thread?.userUnread ?? 0;
   if (thread) {
     const readTo = lastIdOf(messages, thread.userReadId);
-    if (unread > 0 || readTo > thread.userReadId) await db.update(storeThreads).set({ userUnread: 0, userReadId: readTo }).where(eq(storeThreads.userId, userId));
+    if (unread > 0 || readTo > thread.userReadId) await db.update(storeThreads).set({ userUnread: 0, userReadId: readTo }).where(threadOf(shopId, userId));
   }
   return { messages, unread, order: null, readId: thread?.adminReadId ?? 0 };
 }
@@ -307,7 +321,22 @@ export async function getUserChat(db: Database, userId: string, after = 0, order
  * O'qilmaganlar (yuqorida) va so'nggi xabar bo'yicha tartiblanadi. Xabarlarni o'qilgan qilmaydi.
  */
 export async function getUserInbox(db: Database, userId: string): Promise<StoreInbox> {
-  const thread = await db.query.storeThreads.findFirst({ where: eq(storeThreads.userId, userId) });
+  const threads = await db
+    .select({
+      shopId: storeThreads.shopId,
+      shopName: shops.name,
+      lastPreview: storeThreads.lastPreview,
+      lastMessageAt: storeThreads.lastMessageAt,
+      userUnread: storeThreads.userUnread,
+    })
+    .from(storeThreads)
+    .innerJoin(shops, eq(shops.id, storeThreads.shopId))
+    .where(eq(storeThreads.userId, userId));
+  // Asosiy do'kon bilan «Umumiy savollar» har doim ko'rinadi (yozishma hali bo'lmasa ham).
+  if (!threads.some((t) => t.shopId === MAIN_SHOP_ID)) {
+    const main = await db.query.shops.findFirst({ where: eq(shops.id, MAIN_SHOP_ID), columns: { name: true } });
+    threads.unshift({ shopId: MAIN_SHOP_ID, shopName: main?.name ?? "Bir Ilm do‘koni", lastPreview: "", lastMessageAt: null as unknown as string, userUnread: 0 });
+  }
   const orderRows = await db
     .select()
     .from(storeOrders)
@@ -318,19 +347,24 @@ export async function getUserInbox(db: Database, userId: string): Promise<StoreI
   const lastByOrder = await lastOrderMessages(db, orders.map((o) => o.id));
 
   const items: StoreInboxItem[] = [
-    {
-      key: "general",
-      kind: "general",
+    // Asosiy do'kon kaliti eski mijozlar uchun "general" bo'lib qoladi.
+    ...threads.map((thread) => ({
+      key: thread.shopId === MAIN_SHOP_ID ? "general" : `general:${thread.shopId}`,
+      kind: "general" as const,
+      shopId: thread.shopId,
+      shopName: thread.shopName,
       order: null,
-      preview: thread?.lastPreview ?? "",
-      lastAt: thread?.lastMessageAt ?? null,
-      unread: thread?.userUnread ?? 0,
-    },
+      preview: thread.lastPreview,
+      lastAt: thread.lastMessageAt ?? null,
+      unread: thread.userUnread,
+    })),
     ...orders.map((order) => {
       const last = lastByOrder.get(order.id);
       return {
         key: order.id,
         kind: "order" as const,
+        shopId: order.shopId,
+        shopName: order.shopName,
         order,
         preview: last ? preview(last.kind, last.body) : "",
         lastAt: last?.createdAt ?? order.createdAt,
@@ -356,12 +390,12 @@ async function lastOrderMessages(db: Database, orderIds: string[]): Promise<Map<
 }
 
 /** Har xaridorning umumiy (buyurtmasiz) yozishmasidagi so'nggi xabar. */
-async function lastGeneralMessages(db: Database, userIds: string[]): Promise<Map<string, MessageRow>> {
+async function lastGeneralMessages(db: Database, shopId: string, userIds: string[]): Promise<Map<string, MessageRow>> {
   if (!userIds.length) return new Map();
   const lastIds = await db
     .select({ id: sql<number>`max(${storeMessages.id})` })
     .from(storeMessages)
-    .where(and(isNull(storeMessages.orderId), inArray(storeMessages.userId, userIds)))
+    .where(and(eq(storeMessages.shopId, shopId), isNull(storeMessages.orderId), inArray(storeMessages.userId, userIds)))
     .groupBy(storeMessages.userId);
   const rows = lastIds.length ? await db.select().from(storeMessages).where(inArray(storeMessages.id, lastIds.map((r) => Number(r.id)))) : [];
   return new Map(rows.map((row) => [row.userId, row]));
@@ -376,12 +410,15 @@ function lastByOf(row: MessageRow | undefined): AdminConversation["lastBy"] {
 
 /** Xaridorga belgi uchun: umumiy yozishma va barcha buyurtmalardagi o'qilmaganlar (xabarlarni o'qilgan qilmaydi). */
 export async function userUnreadCount(db: Database, userId: string): Promise<number> {
-  const thread = await db.query.storeThreads.findFirst({ where: eq(storeThreads.userId, userId), columns: { userUnread: true } });
+  const [thread] = await db
+    .select({ userUnread: sql<number>`coalesce(sum(${storeThreads.userUnread}), 0)` })
+    .from(storeThreads)
+    .where(eq(storeThreads.userId, userId));
   const [orders] = await db
     .select({ total: sql<number>`coalesce(sum(${storeOrders.userUnread}), 0)` })
     .from(storeOrders)
     .where(eq(storeOrders.userId, userId));
-  return (thread?.userUnread ?? 0) + Number(orders?.total ?? 0);
+  return Number(thread?.userUnread ?? 0) + Number(orders?.total ?? 0);
 }
 
 /** Xaridor xabari. Ish vaqtidan tashqarida avtojavob ham qaytadi (ikkalasi tartib bilan). */
@@ -390,19 +427,23 @@ export async function sendUserMessage(db: Database, userId: string, input: Store
   limitSend(userId);
   const meta: Meta | null = input.via === "ai" ? { via: "ai" } : null;
   let message: StoreMessage;
+  let shopId = input.shopId ?? MAIN_SHOP_ID;
   if (input.orderId) {
-    await ownOrderRow(db, userId, input.orderId);
-    message = await insertMessage(db, { userId, sender: "user", senderId: userId, kind: "text", body: input.body, orderId: input.orderId, meta });
+    shopId = (await ownOrderRow(db, userId, input.orderId)).shopId;
+    message = await insertMessage(db, { shopId, userId, sender: "user", senderId: userId, kind: "text", body: input.body, orderId: input.orderId, meta });
   } else {
     let bookTitle: string | null = null;
     if (input.bookId) {
-      const book = await db.query.books.findFirst({ where: eq(books.id, input.bookId), columns: { title: true } });
+      const book = await db.query.books.findFirst({ where: eq(books.id, input.bookId), columns: { title: true, shopId: true } });
       if (!book) throw notFound("Kitob topilmadi.");
       bookTitle = book.title;
+      // Kitob haqidagi savol — kitobni sotayotgan do'konga.
+      if (!input.shopId && book.shopId) shopId = book.shopId;
     }
-    message = await insertMessage(db, { userId, sender: "user", senderId: userId, kind: "text", body: input.body, bookId: input.bookId ?? null, bookTitle, meta });
+    await openShop(db, shopId);
+    message = await insertMessage(db, { shopId, userId, sender: "user", senderId: userId, kind: "text", body: input.body, bookId: input.bookId ?? null, bookTitle, meta });
   }
-  await autoReply(db, userId, input.orderId ?? null);
+  await autoReply(db, shopId, userId, input.orderId ?? null);
   return message;
 }
 
@@ -430,6 +471,7 @@ export async function sendImage(
   caption = "",
   orderId: string | null = null,
   receipt = false,
+  shopId: string = MAIN_SHOP_ID,
 ): Promise<StoreMessage> {
   if (sender === "user") await requireSignedIn(db, actorId, "Rasm yuborish");
   if (!(STORE_CHAT_IMAGE_TYPES as readonly string[]).includes(mime)) throw badRequest("Faqat JPG, PNG yoki WebP rasm yuboring.");
@@ -438,6 +480,11 @@ export async function sendImage(
   if (!hasImageSignature(mime, bytes.subarray(0, 16))) throw badRequest("Fayl rasm emas.");
   if (!(await db.query.users.findFirst({ where: eq(users.id, userId), columns: { id: true } }))) throw notFound("Xaridor topilmadi.");
   const order = orderId ? await ownOrderRow(db, userId, orderId) : null;
+  // Buyurtma yozishmasida — buyurtma do'koni. Xodim faqat o'z do'koni buyurtmasiga yozadi.
+  if (order && sender === "admin" && order.shopId !== shopId) throw notFound("Buyurtma topilmadi.");
+  if (order) shopId = order.shopId;
+  else if (sender === "user") await openShop(db, shopId);
+  else await existingThread(db, shopId, userId);
   const isReceipt = receipt && sender === "user" && order !== null;
   if (receipt && !isReceipt) throw badRequest("Chek faqat buyurtma yozishmasida yuboriladi.");
   // Bekor qilingan buyurtmaga chek qabul qilinmaydi (xaridor o'zi bekor qilgan bo'lishi mumkin).
@@ -449,6 +496,7 @@ export async function sendImage(
   await mkdir(dir, { recursive: true });
   await writeFile(path.join(dir, file), bytes);
   const message = await insertMessage(db, {
+    shopId,
     userId,
     sender,
     senderId: actorId,
@@ -458,7 +506,7 @@ export async function sendImage(
     orderId,
     receiptStatus: isReceipt ? "pending" : null,
   });
-  if (sender === "user") await autoReply(db, userId, orderId);
+  if (sender === "user") await autoReply(db, shopId, userId, orderId);
   return message;
 }
 
@@ -466,8 +514,8 @@ export async function sendImage(
  * Xodim chekni tekshiradi. Tasdiqlansa: chek «tasdiqlandi», yangi buyurtma «To'lov tasdiqlandi» holatiga o'tadi.
  * Rad etilsa: sabab bilan tizim xabari, buyurtma holati o'zgarmaydi (xaridor qayta yuborishi mumkin).
  */
-export async function reviewReceipt(db: Database, actorId: string, messageId: number, input: ReceiptDecision): Promise<{ message: StoreMessage; order: StoreOrder | null }> {
-  const row = await db.query.storeMessages.findFirst({ where: eq(storeMessages.id, messageId) });
+export async function reviewReceipt(db: Database, shopId: string, actorId: string, messageId: number, input: ReceiptDecision): Promise<{ message: StoreMessage; order: StoreOrder | null }> {
+  const row = await db.query.storeMessages.findFirst({ where: and(eq(storeMessages.id, messageId), eq(storeMessages.shopId, shopId)) });
   if (!row || row.kind !== "receipt" || !row.orderId) throw notFound("Chek topilmadi.");
   if (row.receiptStatus !== "pending") throw badRequest("Bu chek allaqachon ko‘rib chiqilgan.");
   const order = await db.query.storeOrders.findFirst({ where: eq(storeOrders.id, row.orderId) });
@@ -478,7 +526,7 @@ export async function reviewReceipt(db: Database, actorId: string, messageId: nu
   const confirm = approve && order.status === "new";
   await db.batch([
     db.update(storeMessages).set({ receiptStatus: approve ? "approved" : "rejected" }).where(eq(storeMessages.id, messageId)),
-    ...messageStatements(db, { userId: order.userId, sender: "admin", senderId: actorId, kind: "system", body, orderId: order.id }),
+    ...messageStatements(db, { shopId: order.shopId, userId: order.userId, sender: "admin", senderId: actorId, kind: "system", body, orderId: order.id }),
     ...(confirm
       ? [
           db.update(storeOrders).set({ status: "confirmed", updatedAt: new Date().toISOString() }).where(eq(storeOrders.id, order.id)),
@@ -491,16 +539,16 @@ export async function reviewReceipt(db: Database, actorId: string, messageId: nu
 }
 
 /** To'lov rekvizitlari kartasi: do'kon sozlamalaridan (Bir Ilm donat rekvizitlaridan emas), buyurtma summasi bilan. */
-export async function sendRequisites(db: Database, actorId: string, userId: string, orderId: string | null): Promise<StoreMessage> {
-  const settings = await getStoreSettings(db);
+export async function sendRequisites(db: Database, shopId: string, actorId: string, userId: string, orderId: string | null): Promise<StoreMessage> {
+  const settings = await getStoreSettings(db, shopId);
   if (!settings.accountNumber) throw badRequest("Avval do‘kon sozlamalarida to‘lov rekvizitlarini kiriting.");
   let amount: number | null = null;
   if (orderId) {
     const order = await orderSnapshot(db, orderId);
-    if (!order || order.userId !== userId) throw notFound("Buyurtma topilmadi.");
+    if (!order || order.userId !== userId || order.shopId !== shopId) throw notFound("Buyurtma topilmadi.");
     amount = order.total;
   } else {
-    await existingThread(db, userId);
+    await existingThread(db, shopId, userId);
   }
   limitSend(actorId);
   const requisites: Requisites = { bank: settings.bankName, account: settings.accountNumber, holder: settings.accountHolder, amount, note: settings.paymentNote };
@@ -512,19 +560,19 @@ export async function sendRequisites(db: Database, actorId: string, userId: stri
     amount !== null && `Summa: ${formatPrice(amount)}`,
     settings.paymentNote,
   ].filter(Boolean).join("\n");
-  return insertMessage(db, { userId, sender: "admin", senderId: actorId, kind: "requisites", body, orderId, meta: { requisites } });
+  return insertMessage(db, { shopId, userId, sender: "admin", senderId: actorId, kind: "requisites", body, orderId, meta: { requisites } });
 }
 
 // ── Xodimlar ────────────────────────────────────────────────────────
 
-async function existingThread(db: Database, userId: string) {
-  const thread = await db.query.storeThreads.findFirst({ where: eq(storeThreads.userId, userId) });
+async function existingThread(db: Database, shopId: string, userId: string) {
+  const thread = await db.query.storeThreads.findFirst({ where: threadOf(shopId, userId) });
   if (!thread) throw notFound("Yozishma topilmadi.");
   return thread;
 }
 
 /** Eski ro'yxat (umumiy savollar): eski mijozlar uchun. Yangi ekranlar `listAdminInbox` dan foydalanadi. */
-export async function listThreads(db: Database): Promise<StoreThread[]> {
+export async function listThreads(db: Database, shopId: string): Promise<StoreThread[]> {
   return db
     .select({
       userId: storeThreads.userId,
@@ -535,19 +583,20 @@ export async function listThreads(db: Database): Promise<StoreThread[]> {
     })
     .from(storeThreads)
     .innerJoin(users, eq(users.id, storeThreads.userId))
+    .where(eq(storeThreads.shopId, shopId))
     .orderBy(desc(storeThreads.lastMessageAt))
     .limit(200);
 }
 
 /** Xodim yozishmani ochadi (umumiy yoki buyurtma): xaridor xabarlari o'qilgan bo'ladi. */
-export async function getThreadForAdmin(db: Database, userId: string, after = 0, orderId: string | null = null): Promise<AdminStoreChat> {
+export async function getThreadForAdmin(db: Database, shopId: string, userId: string, after = 0, orderId: string | null = null): Promise<AdminStoreChat> {
   const customer = await db.query.users.findFirst({ where: eq(users.id, userId), columns: { name: true } });
   if (!customer) throw notFound("Yozishma topilmadi.");
 
   if (orderId) {
     const row = await db.query.storeOrders.findFirst({ where: eq(storeOrders.id, orderId) });
-    if (!row || row.userId !== userId) throw notFound("Buyurtma topilmadi.");
-    const messages = await readMessages(db, userId, after, orderId);
+    if (!row || row.userId !== userId || row.shopId !== shopId) throw notFound("Buyurtma topilmadi.");
+    const messages = await readMessages(db, shopId, userId, after, orderId);
     const readTo = lastIdOf(messages, row.adminReadId);
     if (row.adminUnread > 0 || readTo > row.adminReadId) await db.update(storeOrders).set({ adminUnread: 0, adminReadId: readTo }).where(eq(storeOrders.id, orderId));
     const order = await orderSnapshot(db, orderId);
@@ -556,11 +605,11 @@ export async function getThreadForAdmin(db: Database, userId: string, after = 0,
     return { thread, messages, order, readId: row.userReadId, assigneeId: row.assigneeId, resolved: row.resolved };
   }
 
-  const thread = await db.query.storeThreads.findFirst({ where: eq(storeThreads.userId, userId) });
-  const messages = await readMessages(db, userId, after, null);
+  const thread = await db.query.storeThreads.findFirst({ where: threadOf(shopId, userId) });
+  const messages = await readMessages(db, shopId, userId, after, null);
   if (thread) {
     const readTo = lastIdOf(messages, thread.adminReadId);
-    if (thread.adminUnread > 0 || readTo > thread.adminReadId) await db.update(storeThreads).set({ adminUnread: 0, adminReadId: readTo }).where(eq(storeThreads.userId, userId));
+    if (thread.adminUnread > 0 || readTo > thread.adminReadId) await db.update(storeThreads).set({ adminUnread: 0, adminReadId: readTo }).where(threadOf(shopId, userId));
   }
   return {
     thread: {
@@ -579,45 +628,49 @@ export async function getThreadForAdmin(db: Database, userId: string, after = 0,
 }
 
 /** Belgilar uchun: yangi buyurtmalar, o'qilmagan xabarlar va tekshirilmagan cheklar. */
-export async function storeAttention(db: Database, actorId: string | null = null): Promise<StoreAttention> {
+export async function storeAttention(db: Database, shopId: string, actorId: string | null = null): Promise<StoreAttention> {
   // Xodimning o'zi xaridor sifatida yozgan xabarlari unga «yangi xabar» bo'lib ko'rinmaydi.
   const [thread] = await db
     .select({ total: sql<number>`coalesce(sum(${storeThreads.adminUnread}), 0)` })
     .from(storeThreads)
-    .where(actorId ? ne(storeThreads.userId, actorId) : undefined);
+    .where(actorId ? and(eq(storeThreads.shopId, shopId), ne(storeThreads.userId, actorId)) : eq(storeThreads.shopId, shopId));
   const [orders] = await db
     .select({
       unread: sql<number>`coalesce(sum(case when ${actorId ? sql`${storeOrders.userId} <> ${actorId}` : sql`1 = 1`} then ${storeOrders.adminUnread} else 0 end), 0)`,
       fresh: sql<number>`coalesce(sum(case when ${storeOrders.status} = 'new' then 1 else 0 end), 0)`,
     })
-    .from(storeOrders);
-  const [receipts] = await db.select({ n: sql<number>`count(*)` }).from(storeMessages).where(eq(storeMessages.receiptStatus, "pending"));
+    .from(storeOrders)
+    .where(eq(storeOrders.shopId, shopId));
+  const [receipts] = await db
+    .select({ n: sql<number>`count(*)` })
+    .from(storeMessages)
+    .where(and(eq(storeMessages.shopId, shopId), eq(storeMessages.receiptStatus, "pending")));
   const chats = Number(thread?.total ?? 0) + Number(orders?.unread ?? 0);
   const result = { orders: Number(orders?.fresh ?? 0), chats, receipts: Number(receipts?.n ?? 0) };
   return { ...result, total: result.orders + result.chats };
 }
 
 /** Eski hisob (umumiy o'qilmaganlar): eski mijozlar uchun. */
-export async function adminUnreadTotal(db: Database): Promise<number> {
-  return (await storeAttention(db)).chats;
+export async function adminUnreadTotal(db: Database, shopId: string): Promise<number> {
+  return (await storeAttention(db, shopId)).chats;
 }
 
-export async function sendAdminMessage(db: Database, adminId: string, userId: string, body: string, orderId: string | null = null): Promise<StoreMessage> {
+export async function sendAdminMessage(db: Database, shopId: string, adminId: string, userId: string, body: string, orderId: string | null = null): Promise<StoreMessage> {
   if (orderId) {
     const order = await orderSnapshot(db, orderId);
-    if (!order || order.userId !== userId) throw notFound("Buyurtma topilmadi.");
+    if (!order || order.userId !== userId || order.shopId !== shopId) throw notFound("Buyurtma topilmadi.");
   } else {
-    await existingThread(db, userId);
+    await existingThread(db, shopId, userId);
   }
   limitSend(adminId);
-  return insertMessage(db, { userId, sender: "admin", senderId: adminId, kind: "text", body, orderId });
+  return insertMessage(db, { shopId, userId, sender: "admin", senderId: adminId, kind: "text", body, orderId });
 }
 
 /**
  * Xodimlar uchun umumiy quti: umumiy savollar va xabari bor buyurtmalar bitta ro'yxatda.
  * Filtrlar: yangi (o'qilmagan), to'lov tekshiruvi (chek kutmoqda), mening (menga biriktirilgan), ochiq, hal qilingan.
  */
-export async function listAdminInbox(db: Database, actorId: string, filter: AdminInboxFilter = "open"): Promise<AdminInbox> {
+export async function listAdminInbox(db: Database, shopId: string, actorId: string, filter: AdminInboxFilter = "open"): Promise<AdminInbox> {
   const threads = await db
     .select({
       userId: storeThreads.userId,
@@ -630,6 +683,7 @@ export async function listAdminInbox(db: Database, actorId: string, filter: Admi
     })
     .from(storeThreads)
     .innerJoin(users, eq(users.id, storeThreads.userId))
+    .where(eq(storeThreads.shopId, shopId))
     .orderBy(desc(storeThreads.lastMessageAt))
     .limit(300);
   const orderRows = await db
@@ -648,12 +702,13 @@ export async function listAdminInbox(db: Database, actorId: string, filter: Admi
     })
     .from(storeOrders)
     .innerJoin(users, eq(users.id, storeOrders.userId))
+    .where(eq(storeOrders.shopId, shopId))
     .orderBy(desc(storeOrders.createdAt))
     .limit(300);
 
   const lastByOrder = await lastOrderMessages(db, orderRows.map((o) => o.id));
   const userIds = threads.map((t) => t.userId);
-  const lastByUser = await lastGeneralMessages(db, userIds);
+  const lastByUser = await lastGeneralMessages(db, shopId, userIds);
   const orderIds = orderRows.map((o) => o.id);
   const pending = orderIds.length
     ? new Set((await db.select({ orderId: storeMessages.orderId }).from(storeMessages).where(and(inArray(storeMessages.orderId, orderIds), eq(storeMessages.receiptStatus, "pending")))).map((r) => r.orderId!))
@@ -663,13 +718,13 @@ export async function listAdminInbox(db: Database, actorId: string, filter: Admi
     ? await db
         .select({ userId: storeMessages.userId, meta: storeMessages.meta, bookTitle: storeMessages.bookTitle })
         .from(storeMessages)
-        .where(and(inArray(storeMessages.userId, userIds), isNull(storeMessages.orderId), sql`(${storeMessages.meta} like '%"via":"ai"%' or ${storeMessages.bookTitle} is not null)`))
+        .where(and(eq(storeMessages.shopId, shopId), inArray(storeMessages.userId, userIds), isNull(storeMessages.orderId), sql`(${storeMessages.meta} like '%"via":"ai"%' or ${storeMessages.bookTitle} is not null)`))
         .orderBy(asc(storeMessages.id))
     : [];
   const fromAi = new Set(flagged.filter((r) => readMeta(r.meta).via === "ai").map((r) => r.userId));
   const bookOf = new Map(flagged.filter((r) => r.bookTitle).map((r) => [r.userId, r.bookTitle!]));
 
-  const staff = await staffNames(db);
+  const staff = await staffNames(db, shopId);
   const waitingOf = (lastBy: AdminConversation["lastBy"], resolved: boolean) => !resolved && (lastBy === "buyer" || lastBy === "auto");
   const all: AdminConversation[] = [
     ...threads.map((t) => ({
@@ -736,17 +791,17 @@ export async function listAdminInbox(db: Database, actorId: string, filter: Admi
   return { items: all.filter(matches[filter]).slice(0, 200), counts };
 }
 
-async function staffNames(db: Database): Promise<Map<string, string>> {
-  const ids = await staffIds(db, "chat");
+async function staffNames(db: Database, shopId: string): Promise<Map<string, string>> {
+  const ids = await staffIds(db, shopId, "chat");
   if (!ids.length) return new Map();
   const rows = await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, ids));
   return new Map(rows.map((r) => [r.id, r.name]));
 }
 
 /** Biriktirish va «hal qilingan» belgisi. Biriktiriladigan kishi chat huquqi bor xodim bo'lishi kerak. */
-export async function patchConversation(db: Database, input: ConversationPatch): Promise<{ assigneeId: string | null; resolved: boolean }> {
+export async function patchConversation(db: Database, shopId: string, input: ConversationPatch): Promise<{ assigneeId: string | null; resolved: boolean }> {
   if (input.assigneeId) {
-    const staff = await staffIds(db, "chat");
+    const staff = await staffIds(db, shopId, "chat");
     if (!staff.includes(input.assigneeId)) throw badRequest("Faqat do‘kon xodimiga biriktirish mumkin.");
   }
   const set = {
@@ -755,13 +810,13 @@ export async function patchConversation(db: Database, input: ConversationPatch):
   };
   if (input.orderId) {
     const order = await db.query.storeOrders.findFirst({ where: eq(storeOrders.id, input.orderId) });
-    if (!order || order.userId !== input.userId) throw notFound("Buyurtma topilmadi.");
+    if (!order || order.userId !== input.userId || order.shopId !== shopId) throw notFound("Buyurtma topilmadi.");
     if (Object.keys(set).length) await db.update(storeOrders).set(set).where(eq(storeOrders.id, input.orderId));
     const fresh = await db.query.storeOrders.findFirst({ where: eq(storeOrders.id, input.orderId), columns: { assigneeId: true, resolved: true } });
     return { assigneeId: fresh!.assigneeId, resolved: fresh!.resolved };
   }
-  await existingThread(db, input.userId);
-  if (Object.keys(set).length) await db.update(storeThreads).set(set).where(eq(storeThreads.userId, input.userId));
-  const fresh = await existingThread(db, input.userId);
+  await existingThread(db, shopId, input.userId);
+  if (Object.keys(set).length) await db.update(storeThreads).set(set).where(threadOf(shopId, input.userId));
+  const fresh = await existingThread(db, shopId, input.userId);
   return { assigneeId: fresh.assigneeId, resolved: fresh.resolved };
 }

@@ -33,8 +33,8 @@ export default function StoreMessages({ inbox, settings, onBack, onOpen, onAi }:
               <button type="button" className={`sd-inbox-row${item.unread ? " has-unread" : ""}`} onClick={() => onOpen(item)}>
                 <span className={`sd-inbox-icon${general ? " is-brand" : ""}`}>{general ? <MessageCircle size={19} /> : <ShoppingBag size={19} />}</span>
                 <span className="sd-inbox-body">
-                  <strong>{general ? "Umumiy savollar" : `Buyurtma № ${item.order!.id}`}</strong>
-                  <small>{general ? "Do‘kon operatori bilan" : `${ORDER_STATUS_BUYER_LABELS[item.order!.status]} · ${formatPrice(item.order!.total)}`}</small>
+                  <strong>{general ? item.shopName : `Buyurtma № ${item.order!.id}`}</strong>
+                  <small>{general ? "Do‘kon operatori bilan umumiy savollar" : `${item.shopName} · ${ORDER_STATUS_BUYER_LABELS[item.order!.status]} · ${formatPrice(item.order!.total)}`}</small>
                   <em>{item.preview || "Hali xabar yo‘q"}</em>
                 </span>
                 <span className="sd-inbox-meta">

@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { defineRoute } from "@/server/http/handler";
 import { storeDashboard } from "@/server/services/store-dashboard";
-import { requireStore } from "@/server/services/store-staff";
+import { requireStore, shopFrom } from "@/server/services/store-staff";
 import { DASHBOARD_PERIODS, type StoreDashboard } from "@/shared/contract";
 
 export const runtime = "edge";
@@ -13,9 +13,10 @@ type Query = z.infer<typeof querySchema>;
 export const GET = defineRoute<Query, StoreDashboard>({
   schema: querySchema,
   source: "query",
-  handler: async ({ db, identity, input }) => {
-    await requireStore(db, identity.userId, "orders");
-    return storeDashboard(db, input.period);
+  handler: async ({ request, db, identity, input }) => {
+    const shopId = shopFrom(request);
+    await requireStore(db, shopId, identity.userId, "orders");
+    return storeDashboard(db, shopId, input.period);
   },
 });
 

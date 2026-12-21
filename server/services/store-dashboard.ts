@@ -8,32 +8,32 @@ const { books, storeMessages, storeOrderItems, storeOrders, storeThreads } = sch
 const DAY = 24 * 60 * 60 * 1000;
 const PERIOD_DAYS: Record<DashboardPeriod, number> = { today: 1, week: 7, month: 30 };
 
-export async function storeDashboard(db: Database, period: DashboardPeriod, now = new Date()): Promise<StoreDashboard> {
+export async function storeDashboard(db: Database, shopId: string, period: DashboardPeriod, now = new Date()): Promise<StoreDashboard> {
   const since = new Date(now.getTime() - PERIOD_DAYS[period] * DAY).toISOString();
   const hourAgo = new Date(now.getTime() - 60 * 60 * 1000).toISOString();
-  const inPeriod = and(gte(storeOrders.createdAt, since), ne(storeOrders.status, "cancelled"));
+  const inPeriod = and(eq(storeOrders.shopId, shopId), gte(storeOrders.createdAt, since), ne(storeOrders.status, "cancelled"));
 
   const [orders] = await db
     .select({ count: sql<number>`count(*)`, revenue: sql<number>`coalesce(sum(${storeOrders.total}), 0)` })
     .from(storeOrders)
     .where(inPeriod);
-  const [receipts] = await db.select({ n: sql<number>`count(*)` }).from(storeMessages).where(eq(storeMessages.receiptStatus, "pending"));
+  const [receipts] = await db.select({ n: sql<number>`count(*)` }).from(storeMessages).where(and(eq(storeMessages.shopId, shopId), eq(storeMessages.receiptStatus, "pending")));
 
   // Javobsiz: xaridor yozgan, xodim hali o'qimagan yozishmalar. 1 soatdan beri — oxirgi xabari bir soatdan eski.
   const waitingThreads = await db
     .select({ lastAt: storeThreads.lastMessageAt })
     .from(storeThreads)
-    .where(sql`${storeThreads.adminUnread} > 0`);
+    .where(and(eq(storeThreads.shopId, shopId), sql`${storeThreads.adminUnread} > 0`));
   const waitingOrders = await db
     .select({ lastAt: sql<string>`(select max(created_at) from store_messages m where m.order_id = ${storeOrders.id})` })
     .from(storeOrders)
-    .where(sql`${storeOrders.adminUnread} > 0`);
+    .where(and(eq(storeOrders.shopId, shopId), sql`${storeOrders.adminUnread} > 0`));
   const waiting = [...waitingThreads, ...waitingOrders];
 
   const [low] = await db
     .select({ n: sql<number>`count(*)` })
     .from(books)
-    .where(and(eq(books.kind, "store"), isNotNull(books.stock), lte(books.stock, 2), sql`${books.price} > 0`));
+    .where(and(eq(books.kind, "store"), eq(books.shopId, shopId), isNotNull(books.stock), lte(books.stock, 2), sql`${books.price} > 0`));
 
   const top = await db
     .select({

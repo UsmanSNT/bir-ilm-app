@@ -3,6 +3,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { z } from "zod";
+import { forShop } from "./admin-shop";
 import { BOOK_LIMITS, createBookSchema, type Book, type BookComment, type BookCommentPage, type CreateEbookMarkInput, type Ebook, type EbookMark, type EbookSourceInput, type UpdateBookInput } from "@/shared/contract";
 import { API_PREFIX, absoluteUrl } from "./config";
 
@@ -28,7 +29,7 @@ export type Catalog = { items: Book[]; active: Book | null; loading: boolean; er
 export function useStoreCatalog(): { items: Book[]; loading: boolean; error: string; reload: () => void } {
   const [state, setState] = useState<{ items: Book[]; loading: boolean; error: string }>({ items: [], loading: true, error: "" });
   const reload = useCallback(() => {
-    call<{ items: Book[] }>("/books?kind=store")
+    call<{ items: Book[] }>(forShop("/books?kind=store"))
       .then((data) => setState({ items: data.items.map((b) => ({ ...b, coverUrl: absoluteUrl(b.coverUrl) })), loading: false, error: "" }))
       .catch((e: Error) => setState((s) => ({ ...s, loading: false, error: e.message })));
   }, []);
@@ -65,7 +66,9 @@ export function useCatalog(): Catalog & { reload: () => void } {
   return { ...state, reload };
 }
 
-export const createBook = (input: z.input<typeof createBookSchema>) => call<Book>("/books", { method: "POST", body: JSON.stringify(input) });
+/** Do'kon mahsuloti xodim boshqarayotgan do'konga qo'shiladi (`?shop=`). */
+export const createBook = (input: z.input<typeof createBookSchema>) =>
+  call<Book>(input.kind === "store" ? forShop("/books") : "/books", { method: "POST", body: JSON.stringify(input) });
 export const updateBook = (id: string, input: UpdateBookInput) =>
   call<Book>(`/books/${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(input) });
 export const deleteBook = (id: string) => call(`/books/${encodeURIComponent(id)}`, { method: "DELETE" });
