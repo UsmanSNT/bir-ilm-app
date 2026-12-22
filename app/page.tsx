@@ -16,7 +16,6 @@ import {
   Store,
   Users,
   UserRound,
-  Wifi,
 } from "lucide-react";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
 import Dock from "./dock";
@@ -58,7 +57,6 @@ import { absoluteUrl } from "@/lib/api/config";
 import { ExitGuard } from "./exit-guard";
 import { readNav, writeNav } from "./nav-memory";
 
-type BackendMode = "local" | "server" | "seed";
 
 type State = {
   name: string;
@@ -298,7 +296,6 @@ export default function App() {
   }, [store]);
   const [selected, setSelected] = useState<Book | null>(null);
   const [reading, setReading] = useState<Book | null>(null);
-  const [backendMode, setBackendMode] = useState<BackendMode>("local");
   const [serverLeaders, setServerLeaders] = useState<LeaderboardMember[]>([]);
   const [serverMe, setServerMe] = useState<LeaderboardMember | null>(null);
   const announcements = useAnnouncements();
@@ -318,12 +315,6 @@ export default function App() {
   );
   const myRank = Math.max(1, leaders.findIndex((leader) => leader.current) + 1);
   const streak = currentStreak(data);
-  const backendLabel =
-    backendMode === "server"
-      ? "Backend faol"
-      : backendMode === "seed"
-        ? "Seed holat"
-        : "Qurilma xotirasi";
 
   const update = (patch: Partial<State>) =>
     setData((value) => ({ ...value, ...patch }));
@@ -354,13 +345,8 @@ export default function App() {
         // Ism yuborilmaydi: server uni sessiyadagi akkauntdan oladi (qurilmadagi ism mehmon yozuviga tushmasin).
         body: JSON.stringify(payload),
       });
-      if (response.ok) {
-        setBackendMode("server");
-        return true;
-      }
-      return false;
+      return response.ok;
     } catch {
-      setBackendMode("local");
       return false;
     }
   };
@@ -547,13 +533,11 @@ export default function App() {
       .then((response) => response.json())
       .then((payload) => {
         const appState = payload as {
-          mode?: BackendMode;
           comments?: CommunityComment[];
           leaderboard?: LeaderboardMember[];
           me?: LeaderboardMember | null;
           note?: string;
         };
-        if (appState.mode) setBackendMode(appState.mode);
         if (Array.isArray(appState.comments) && appState.comments.length) {
           setData((value) => ({ ...value, comments: appState.comments! }));
         }
@@ -569,7 +553,7 @@ export default function App() {
           setNoteReady(true);
         }
       })
-      .catch(() => setBackendMode("local"));
+      .catch(() => {});
 
     // Soat har 30 soniyada yangilanadi: ekranda faqat kun/soat/daqiqa ko'rsatiladi.
     const tick = setInterval(() => {
@@ -677,7 +661,6 @@ export default function App() {
             {innerHeader && <InnerBar header={innerHeader} />}
             <Brand onHome={() => go("home")} />
             <div className="header-actions">
-              <span className="topbar-status" title="Ma'lumotlar qayerda saqlanmoqda"><Wifi size={15} />{backendLabel}</span>
               <button type="button" className="streak-chip" data-active={streak > 0} title="Kunlik streak" aria-label={`Kunlik streak: ${streak} kun. Faollar reytingini ochish`} onClick={() => go("leaders")}>
                 <span className="streak-flame" aria-hidden="true"><Flame size={17} strokeWidth={2.2} /></span>
                 <b>{streak}</b><small>kun</small>
@@ -865,12 +848,14 @@ export default function App() {
                   notifications: "Bildirishnomalar",
                 } as Record<string, string>)[dialogKind]}
           </DialogTitle>
-          <DialogDescription className={data.onboarded && dialogKind === "notifications" ? "sr-only" : undefined}>
+          <DialogDescription className={data.onboarded && dialogKind !== "note" ? "sr-only" : undefined}>
             {!data.onboarded
               ? "Har kuni o'qing. Hafta oxirida kitobni birga tahlil qiling."
               : dialogKind === "notifications"
                 ? "O‘qilmagan reaksiya va izohlar, do‘kon xabarlari va e‘lonlar."
-              : "O'zgarishlar backend mavjud bo'lsa serverga, aks holda qurilmaga saqlanadi."}
+                : dialogKind === "book"
+                  ? "Kitob haqida ma’lumot."
+                  : "Yozganingiz o‘zi saqlanadi."}
           </DialogDescription>
 
           {!data.onboarded ? (

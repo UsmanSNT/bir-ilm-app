@@ -1,0 +1,115 @@
+/*
+ * Kompyuter ko'rinishi (981px dan): Javon, kitob sahifasi, Bosh sahifa va Gurung ekran kengligini to'ldiradi.
+ * Telefon ko'rinishiga tegmaydi. Faqat shu yerda ko'rinadigan bo'laklar — `.lib-wide` va `.feed-aside`.
+ */
+.lib-wide, .feed-aside { display: none !important; }
+
+@media (min-width: 981px) {
+  [data-ui="zamonaviy"] body .app-shell:is(.show-mobile-shelf, .show-mobile-home, .show-community) .workspace {
+    max-width: 1760px;
+    padding: 28px clamp(24px, 3vw, 48px) 64px;
+  }
+
+  /* ── Javon ── */
+  [data-ui="zamonaviy"] .mobile-library .lib-screen { width: 100%; padding: 0; }
+  [data-ui="zamonaviy"] .lib-catalog { display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 380px); column-gap: 24px; align-items: center; }
+  [data-ui="zamonaviy"] .lib-catalog > * { grid-column: 1 / -1; }
+  [data-ui="zamonaviy"] .lib-head-catalog h1 { font-size: 34px !important; }
+  [data-ui="zamonaviy"] .lib-head-catalog .lib-add { display: inline-flex; align-items: center; gap: 8px; width: auto; height: 44px; padding: 0 18px; border-radius: 999px; font-size: 14px; font-weight: 700; }
+  .lib-add .lib-wide { display: inline !important; }
+
+  /* Hafta kitobi: muqova · nomi va o'qilgani · ko'rsatkichlar */
+  [data-ui="zamonaviy"] .lib-stats {
+    position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: 1fr auto auto auto 1fr;
+    column-gap: 36px; margin: 16px 0 28px; padding: 32px 40px; overflow: hidden; border-radius: 28px;
+    background: radial-gradient(90% 160% at 100% 0%, #8f83ff 0%, transparent 60%), var(--z-iris);
+  }
+  .lib-stats-cover.lib-wide { display: block !important; grid-column: 1; grid-row: 1 / -1; align-self: center; padding: 0; border: 0; background: none; cursor: pointer; }
+  [data-ui="zamonaviy"] .lib-stats-cover .lib-cover { width: 148px; border-radius: 12px; box-shadow: 0 24px 40px -16px #0b0b1299; transition: transform .2s ease; }
+  .lib-stats-cover:hover .lib-cover { transform: translateY(-4px); }
+  .lib-stats-top { grid-column: 2; grid-row: 2; }
+  .lib-stats:not(:has(.lib-stats-cover)) { grid-template-columns: 0 minmax(0, 1fr) auto; column-gap: 0; }
+  .lib-stats p.lib-stats-label { font-size: 13px; }
+  .lib-stats:has(.lib-stats-title) p.lib-stats-label { font-size: 0; }
+  .lib-stats:has(.lib-stats-title) p.lib-stats-label::before { content: "Haftaning kitobi"; font-size: 13px; }
+  .lib-stats p.lib-stats-title.lib-wide { display: -webkit-box !important; margin-top: 6px; overflow: hidden; font: 800 32px/1.15 var(--f-display); letter-spacing: -.035em; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
+  .lib-stats p.lib-stats-author.lib-wide { display: block !important; margin-top: 6px; font-size: 15px; opacity: .85; }
+  [data-ui="zamonaviy"] .lib-stats p.lib-stats-big { margin-top: 16px; font-size: 22px; }
+  .lib-stats-bar { grid-column: 2; grid-row: 3; height: 8px; margin-top: 10px; }
+  .lib-stats-open.lib-wide { display: inline-flex !important; grid-column: 2; grid-row: 4; justify-self: start; align-items: center; gap: 8px; min-height: 44px; margin-top: 20px; padding: 0 20px; border: 0; border-radius: 999px; background: #fff; color: var(--z-ink); font: inherit; font-size: 14px; font-weight: 800; cursor: pointer; }
+  .lib-stats-open:hover { background: #f1efff; }
+  .lib-stats-open:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
+  .lib-stats-row { grid-column: 3; grid-row: 1 / -1; align-self: center; grid-template-columns: repeat(3, 116px); gap: 12px; margin: 0; }
+  .lib-stats-row div { justify-content: center; min-height: 104px; padding: 16px; border-radius: 20px; background: #ffffff24; }
+  .lib-stats-row dd { font-size: 26px; letter-spacing: -.03em; }
+  .lib-stats-row dt { font-size: 13px; }
+
+  [data-ui="zamonaviy"] .lib-catalog .lib-filters { grid-column: 1; grid-row: 3; margin: 0; padding: 3px; }
+  [data-ui="zamonaviy"] .lib-catalog .lib-filters button { min-height: 42px; padding: 0 18px; font-size: 14px; cursor: pointer; }
+  [data-ui="zamonaviy"] .lib-catalog .lib-search { grid-column: 2; grid-row: 3; height: 48px; margin: 0; }
+  [data-ui="zamonaviy"] .lib-catalog .lib-section { margin: 28px 0 16px; }
+  [data-ui="zamonaviy"] .lib-catalog .lib-section h2 { font-size: 20px; }
+  .lib-catalog .lib-continue article { max-width: 640px; }
+  .lib-catalog .lib-grid { grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: 30px 22px; }
+  .lib-catalog .lib-tile strong { font-size: 15px; }
+  .lib-catalog .lib-tile small { font-size: 13px; }
+  .lib-catalog .lib-tile .lib-cover { margin-bottom: 10px; }
+  .lib-catalog .lib-list { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); }
+
+  /* ── Kitob sahifasi: chapda kitob, o'ngda pleyer, qismlar va izohlar ── */
+  [data-ui="zamonaviy"] .mobile-library .lib-player { display: grid; grid-template-columns: minmax(320px, 420px) minmax(0, 1fr); column-gap: 36px; align-items: start; max-width: 1360px; margin-inline: auto; }
+  .lib-player > .lib-head { grid-column: 1 / -1; margin-bottom: 16px; text-align: left; }
+  .lib-player > .lib-head button { background: #fff; border-radius: 50%; }
+  .lib-player-side { position: sticky; top: 96px; }
+  .lib-player-side .lib-book-card { margin-top: 0; padding: 28px; }
+  .lib-player-side .lib-book-top { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 22px; }
+  .lib-player-side .lib-cover-hero { width: 210px; }
+  :is(.lib-player-side, .lib-stats-cover) .lib-cover-hero span { font-size: 19px; }
+  .lib-player-side .lib-book-info { width: 100%; }
+  [data-ui="zamonaviy"] .lib-player .lib-book-info h2 { font-size: 26px; }
+  .lib-player-side .lib-read { width: 100%; justify-content: center; }
+  .lib-player-main > .lib-comments:first-child { margin-top: 0; }
+  .lib-player-main > .lib-empty:first-child { padding-block: 20px; }
+
+  /* ── Bosh sahifa ── */
+  [data-ui="zamonaviy"] .m-home-screen { width: 100%; grid-template-columns: minmax(0, 1.7fr) minmax(320px, 1fr); grid-template-rows: auto 1fr auto auto; gap: 24px; padding: 0; }
+  [data-ui="zamonaviy"] .m-home-screen .h-stories { gap: 26px; }
+  [data-ui="zamonaviy"] .m-home-screen .m-week { padding: 32px; border-radius: 28px; }
+  /* Yashirin salomlashuv qatorlari bo'sh joy qoldirmasin: doiralar birinchi qatorda. */
+  .m-home-screen :is(.m-top, .m-greeting-row) { display: none; }
+  .m-home-screen .h-stories { grid-row: 1; }
+  .m-home-screen .m-week { grid-row: 2 / span 2; }
+  .m-home-screen .m-wisdom-wrap { grid-row: 2; align-self: stretch; }
+  .m-home-screen .m-shortcuts { grid-row: 3; align-self: end; }
+  .m-home-screen .h-feed { grid-row: 4; }
+  [data-ui="zamonaviy"] .m-home-screen :is(.m-week, .m-wisdom-wrap, .m-wisdom) { margin: 0; }
+  [data-ui="zamonaviy"] .m-home-screen .m-wisdom { height: 100%; padding: 32px 28px; border-radius: 28px; }
+  [data-ui="zamonaviy"] .m-home-screen .m-week-row { grid-template-columns: auto minmax(0, 1fr); gap: 28px; align-items: center; }
+  .m-home-screen .m-week-row .m-cover { width: 148px; height: 218px; }
+  [data-ui="zamonaviy"] .m-home-screen .m-week-row h2 { font-size: 30px; line-height: 1.15; }
+  [data-ui="zamonaviy"] .m-home-screen .m-week-row :is(.m-author, .m-blurb) { margin-top: 8px; font-size: 15px; line-height: 1.55; }
+}
+
+/* ── Gurung: lenta yonida hafta kitobi va kitobxonlar ── */
+@media (min-width: 1180px) {
+  [data-ui="zamonaviy"] .dashboard-feed .social-layout:has(.feed-aside) { display: grid; grid-template-columns: minmax(0, 680px) minmax(320px, 380px); justify-content: center; gap: 56px; max-width: none; }
+  [data-ui="zamonaviy"] .show-community .social-layout:has(.feed-aside) .social-main { width: 100%; max-width: none; margin: 0; }
+  .feed-aside { position: sticky; top: 96px; display: grid !important; gap: 20px; }
+  .feed-aside .week-prompt { margin: 0; padding: 24px; border-radius: 28px; }
+  .feed-aside .book-thumb.week-prompt-cover { width: 76px; border-radius: 9px; }
+  .feed-aside .week-prompt h3 { white-space: normal; }
+  .feed-readers { padding: 22px 24px 12px; border: 1px solid var(--z-line); border-radius: 28px; }
+  .feed-readers h3 { margin: 0 0 8px; color: var(--z-ink); font: 800 16px/1.2 var(--f-display); letter-spacing: -.02em; }
+  .feed-reader { display: flex; align-items: center; gap: 12px; padding: 10px 0; }
+  .feed-reader .author-link { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+  .feed-reader small { display: block; color: var(--z-muted); font-size: 12.5px; font-weight: 600; }
+  .dashboard-feed .social-layout:has(.feed-aside) :is(.feed-inline, .z-suggest) { display: none; }
+}
+
+@media (min-width: 981px) and (max-width: 1240px) {
+  [data-ui="zamonaviy"] .lib-stats { column-gap: 26px; padding: 26px 28px; }
+  .lib-stats-row { grid-template-columns: 104px; gap: 8px; }
+  .lib-stats-row div { min-height: 60px; padding: 8px 14px; }
+  .lib-stats-row dd { font-size: 19px; }
+}
+@media (prefers-reduced-motion: reduce) { .lib-stats-cover .lib-cover { transition: none; } }

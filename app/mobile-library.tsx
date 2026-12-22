@@ -2,7 +2,7 @@
 
 import ListenLink, { audioLinkOf } from "./listen-link";
 import { useEffect, useId, useRef, useState, type CSSProperties } from "react";
-import { BookOpen, BookPlus, Bookmark, ChevronLeft, Flame, Headphones, Moon, Pause, Pencil, Play, Plus, Search, SkipBack, SkipForward } from "lucide-react";
+import { ArrowRight, BookOpen, BookPlus, Bookmark, ChevronLeft, Flame, Headphones, Moon, Pause, Pencil, Play, Plus, Search, SkipBack, SkipForward } from "lucide-react";
 import { toast } from "sonner";
 import { useCatalog } from "@/lib/api/books-client";
 import { useViewer } from "@/lib/api/roles-client";
@@ -346,7 +346,7 @@ export default function MobileLibrary({ shelf, page, total, streak, onToggleSave
   return (
     <div className="mobile-library">
       {screen === "catalog" && (
-        <div className="lib-screen">
+        <div className="lib-screen lib-catalog">
           <header className="lib-head lib-head-catalog">
             <div className="lib-title-row">
               <h1><button type="button" className="lib-home" onClick={showLibraryHome} title="Javon boshiga">Javonim</button></h1>
@@ -354,7 +354,7 @@ export default function MobileLibrary({ shelf, page, total, streak, onToggleSave
             {editor && (
               <div className="lib-head-actions">
                 <button type="button" className="lib-add" onClick={() => setEditing({ book: null })} aria-label="Kitob qo‘shish" title="Kitob qo‘shish">
-                  <BookPlus size={19} />
+                  <BookPlus size={19} /><span className="lib-wide">Kitob qo‘shish</span>
                 </button>
               </div>
             )}
@@ -367,6 +367,7 @@ export default function MobileLibrary({ shelf, page, total, streak, onToggleSave
             listened={Object.values(save.listenedBooks).reduce((sum, seconds) => sum + seconds, 0)}
             finished={finishedCount}
             saved={savedCount}
+            onOpen={openBook}
           />
           <label className="lib-search">
             <Search size={18} />
@@ -460,6 +461,7 @@ export default function MobileLibrary({ shelf, page, total, streak, onToggleSave
               <Bookmark size={18} fill={shelf.includes(active.id) ? "currentColor" : "none"} />
             </button>
           </header>
+          <div className="lib-player-side">
           <article className="lib-book-card">
             <div className="lib-book-top">
               <Cover book={active} size="hero" />
@@ -477,6 +479,8 @@ export default function MobileLibrary({ shelf, page, total, streak, onToggleSave
               <BookOpen size={18} /> Kitobni o‘qish
             </button>
           )}
+          </div>
+          <div className="lib-player-main">
           {active.audioUrl ? (
             <>
               <label className="lib-scrub">
@@ -540,6 +544,7 @@ export default function MobileLibrary({ shelf, page, total, streak, onToggleSave
             </section>
           )}
           <BookComments key={active.id} bookId={active.id} viewer={viewer} />
+          </div>
         </div>
       )}
 
@@ -559,13 +564,17 @@ function compactListened(seconds: number) {
  * Javon tepasidagi ko'rsatkichlar: haftaning kitobi bo'yicha o'qilgan sahifalar, ketma-ket kunlar,
  * tinglangan vaqt, tugatilgan va saqlangan kitoblar. Faqat mavjud ma'lumotlar ko'rsatiladi.
  */
-function ShelfStats({ book, page, total, streak, listened, finished, saved }: { book: Book | null; page: number; total: number; streak: number; listened: number; finished: number; saved: number }) {
+function ShelfStats({ book, page, total, streak, listened, finished, saved, onOpen }: { book: Book | null; page: number; total: number; streak: number; listened: number; finished: number; saved: number; onOpen: (id: string) => void }) {
   const read = Math.max(0, Math.min(page, total));
   return (
     <section className="lib-stats" aria-label="Mutolaa ko‘rsatkichlari">
+      {/* Muqova va tugma faqat kompyuterda: telefonda karta ixcham qoladi (desktop.css). */}
+      {book && <button type="button" className="lib-stats-cover lib-wide" tabIndex={-1} aria-hidden="true" onClick={() => onOpen(book.id)}><Cover book={book} size="hero" /></button>}
       <div className="lib-stats-top">
         <div className="lib-stats-goal">
           <p className="lib-stats-label">{total > 0 ? (book ? `Haftaning kitobi · ${book.title}` : "Haftaning kitobi") : "Mening javonim"}</p>
+          {book && <p className="lib-stats-title lib-wide" aria-hidden="true">{book.title}</p>}
+          {book?.author && <p className="lib-stats-author lib-wide">{book.author}</p>}
           {total > 0 && <p className="lib-stats-big">{read} <small>/ {total} bet</small></p>}
         </div>
         <span className="lib-stats-streak"><Flame size={14} aria-hidden="true" /> {streak} kun</span>
@@ -580,6 +589,7 @@ function ShelfStats({ book, page, total, streak, listened, finished, saved }: { 
         <div><dt>tugatilgan</dt><dd>{finished}</dd></div>
         <div><dt>saqlangan</dt><dd>{saved}</dd></div>
       </dl>
+      {book && <button type="button" className="lib-stats-open lib-wide" onClick={() => onOpen(book.id)}>Kitobni ochish <ArrowRight size={17} aria-hidden="true" /></button>}
     </section>
   );
 }

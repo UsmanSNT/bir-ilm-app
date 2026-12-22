@@ -163,7 +163,6 @@ body .app-shell .app-header::after {
 .app-header .pomo-btn.is-running { border-color: var(--firuza-2); background: #17a2a033; color: #fff; }
 .app-header .pomo-badge, .app-header .bell-badge { border-color: var(--lojuvard-3); }
 .app-header .avatar-badge { box-shadow: 0 0 0 2px var(--lojuvard-3); }
-.app-header .topbar-status { background: #17a2a02e; color: #bff0ea; box-shadow: inset 0 0 0 1px #17a2a073; }
 
 /* Kunlik streak — navbarda doim ko'rinadi; bosilganda Faollar reytingi ochiladi. */
 .streak-chip {
@@ -179,7 +178,6 @@ body .app-shell .app-header::after {
 .streak-chip[data-active="true"] .streak-flame { background: radial-gradient(circle at 50% 70%, #f6c453, #e8743b 55%, var(--anor)); color: #fff7e0; box-shadow: 0 0 0 2px #e2b65c59, 0 4px 12px -2px #e8743b99; }
 @media (min-width: 981px) { .app-shell .app-header { display: flex; } }
 .header-actions { display: flex; align-items: center; gap: 10px; }
-.topbar-status { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border-radius: 999px; background: var(--firuza-och); color: var(--firuza); font-size: 12px; font-weight: 800; white-space: nowrap; }
 .topbar-avatar {
   width: 44px; height: 44px; padding: 2px; border: 0; border-radius: 50%; flex: none; cursor: pointer;
   background: linear-gradient(160deg, var(--tilla-2), var(--tilla));
@@ -240,7 +238,6 @@ input:focus, textarea:focus, select:focus { border-color: var(--firuza-2); }
 @media (max-width: 980px) {
   body .app-shell { margin-left: 0; }
   body .app-shell .app-header { padding: 10px 16px; }
-  .topbar-status { display: none; }
   .brand-mark { width: 44px; height: 44px; }
   .brand .wordmark { font-size: 21px; }
   body .app-shell .app-header { height: auto; padding: 13px 16px 11px; }
@@ -587,7 +584,6 @@ body .app-shell[hidden] { display: none; }
 .show-mobile-shelf .desktop-shelf, .show-mobile-shelf .page-heading { display: none; }
 .show-mobile-shelf .mobile-library { display: block; }
 @media (min-width: 981px) {
-  .show-mobile-shelf .mobile-library .lib-screen, .show-mobile-shelf .mobile-library .lib-player-screen { width: min(600px, 100%); }
   .show-mobile-shelf .workspace { padding-top: 12px; }
 }
 

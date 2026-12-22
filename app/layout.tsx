@@ -37,6 +37,7 @@ import "./quiz-leaderboard.css";
 import "./install-app.css";
 import "./intro-splash.css";
 import "./zamonaviy.css";
+import "./desktop.css";
 
 export const metadata: Metadata = {
   title: "Bir Ilm — kitobxonlik ilovasi",

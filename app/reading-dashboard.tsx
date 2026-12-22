@@ -294,6 +294,8 @@ export default function ReadingDashboard({ name, pages, total = 0, shelf = NO_SH
 
   const authorName = useMemo(() => data.authorProfile?.name || data.readers.find(r => r.id === author)?.name || "Kitobxon", [data.authorProfile, data.readers, author]);
 
+  const weekPrompt = week && <WeekPrompt book={week} pages={pages} total={total} disabled={!data.userId} onQuote={() => startWriting({ format: "card", book: week.title })} onWrite={() => startWriting({ format: "post", book: week.title })} />;
+
   return <div className={`reading-dashboard dashboard-${mode}`}>
     {mode === "profile" && <section className="social-profile" aria-label="Mening profilim">
       <div className="profile-identity"><span className="reader-avatar profile-avatar">{name.slice(0,1).toUpperCase()}</span><div><span className="profile-kicker">MENING DASHBOARDIM</span><h2>{name}</h2><p>{data.profile?.bio || "O'zingiz haqingizda qisqacha yozing."}</p></div></div>
@@ -315,7 +317,7 @@ export default function ReadingDashboard({ name, pages, total = 0, shelf = NO_SH
           <button type="button" className="z-feed-create" aria-label="Yaratish" title="Yaratish" aria-haspopup="dialog" aria-expanded={createOpen} disabled={!data.userId} onClick={openCreate}><SquarePlus size={23} strokeWidth={2} aria-hidden="true"/></button>
         </div>}
         <div className={`section-row${mode === "feed" ? " feed-head" : ""}`}>{mode === "profile" && <h2>{scope === "mine" ? "Mening postlarim" : scope === "following" ? "Obunalarim postlari" : "Barcha postlar"}</h2>}<div className="section-tools"><FeedFilter value={scope} onChange={v => { setScope(v); setAuthor(""); }} options={feedOptions} /><button className="icon-btn" aria-label="Lentani yangilash" title="Yangilash" disabled={loading || busy} onClick={() => { window.scrollTo({ top: 0 }); void refresh(); }}><RefreshCw size={19}/></button></div></div>
-        {week && <WeekPrompt book={week} pages={pages} total={total} disabled={!data.userId} onQuote={() => startWriting({ format: "card", book: week.title })} onWrite={() => startWriting({ format: "post", book: week.title })} />}
+        {week && <div className="feed-inline">{weekPrompt}</div>}
         {mode === "profile" && <button type="button" className="compose-launch" disabled={!data.userId} onClick={() => startWriting()}>
           {/* eslint-disable-next-line @next/next/no-img-element -- foydalanuvchi avatari, tashqi manzil bo'lishi mumkin */}
           <span className="reader-avatar compose-me" aria-hidden="true">{me ? <img src={absoluteUrl(me)} alt="" referrerPolicy="no-referrer" /> : name.slice(0, 1).toUpperCase()}</span>
@@ -334,6 +336,18 @@ export default function ReadingDashboard({ name, pages, total = 0, shelf = NO_SH
         {more && loading && data.posts.length > 0 && <p className="feed-empty" role="status">Yuklanmoqda…</p>}
         {more && !loading && <button className="text-btn load-more" onClick={loadMore}>Yana ko&apos;rsatish</button>}
       </div>
+      {/* Keng ekranda lenta yonidagi ustun; telefonda hafta kitobi va tanishtiruv lenta ichida turadi. */}
+      {mode === "feed" && (weekPrompt || suggestions.length > 1) && <aside className="feed-aside" aria-label="Haftaning kitobi va kitobxonlar">
+        {weekPrompt}
+        {suggestions.length > 1 && <section className="feed-readers">
+          <h3>Kitobxonlar bilan tanishing</h3>
+          {suggestions.slice(0, 6).map(reader => <div className="feed-reader" key={reader.id}>
+            <span className="reader-avatar" aria-hidden="true">{reader.name.slice(0, 1).toUpperCase()}</span>
+            <button type="button" className="author-link" onClick={() => { setAuthor(reader.id); setScope("all"); window.scrollTo({ top: 0 }); }}>{reader.name}<small>{reader.posts} post</small></button>
+            {followButton(reader.id)}
+          </div>)}
+        </section>}
+      </aside>}
       {mode === "profile" && <aside className="social-aside">
         <section className="readers-section"><div className="section-row tight"><h3>Fikirdoshlar</h3><Users size={19}/></div>
           {!data.readers.some(r => r.id !== data.userId) && <p className="readers-empty">Davraga qo&apos;shilgan kitobxonlar shu yerda ko&apos;rinadi.</p>}
