@@ -2,7 +2,7 @@
 
 import { DonationDialog, useDonationAvailable } from "./donation";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { ArrowRight, ArrowUpRight, ChevronRight, EyeOff, Globe, HeartHandshake, Play } from "lucide-react";
+import { ArrowRight, ChevronRight, Globe, HeartHandshake, Play } from "lucide-react";
 import { absoluteUrl } from "@/lib/api/config";
 import { useViewer } from "@/lib/api/roles-client";
 import { useAbout, useTeam } from "@/lib/api/site-client";
@@ -155,15 +155,16 @@ function Growth({ journey }: { journey: Journey }) {
 const initials = (name: string) =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]?.toLocaleUpperCase()).join("") || "B";
 
-/** Ijtimoiy tarmoqlar (belgi) va shaxsiy veb-sayt (domen nomi bilan). Havolalar serverda tekshirilgan, faqat https. */
+/** Ijtimoiy tarmoqlar va shaxsiy veb-sayt — bir xil dumaloq belgilar. Havolalar serverda tekshirilgan, faqat https. */
 function MemberLinks({ member }: { member: TeamMember }) {
   const socials = [
     member.telegram && { key: "telegram", label: "Telegram", href: teamProfileUrl("telegram", member.telegram), Icon: Telegram },
     member.instagram && { key: "instagram", label: "Instagram", href: teamProfileUrl("instagram", member.instagram), Icon: Instagram },
     member.youtube && { key: "youtube", label: "YouTube", href: member.youtube, Icon: YouTube },
     member.facebook && { key: "facebook", label: "Facebook", href: member.facebook, Icon: Facebook },
+    member.website && { key: "website", label: `Veb-sayt: ${websiteLabel(member.website)}`, href: member.website, Icon: Globe },
   ].filter((item) => !!item);
-  if (!socials.length && !member.website) return null;
+  if (!socials.length) return null;
   return (
     <div className="ab-member-links">
       {socials.map(({ key, label, href, Icon }) => (
@@ -171,11 +172,6 @@ function MemberLinks({ member }: { member: TeamMember }) {
           <Icon size={17} />
         </a>
       ))}
-      {member.website && (
-        <a className="is-website" href={member.website} target="_blank" rel="noopener noreferrer" aria-label={`${member.name} — veb-sayt: ${websiteLabel(member.website)}`}>
-          <Globe size={15} /> <span>{websiteLabel(member.website)}</span> <ArrowUpRight size={14} />
-        </a>
-      )}
     </div>
   );
 }
@@ -183,9 +179,8 @@ function MemberLinks({ member }: { member: TeamMember }) {
 function TeamCard({ member }: { member: TeamMember }) {
   const [broken, setBroken] = useState(false);
   return (
-    <li className={`ab-member${member.visible ? "" : " is-hidden"}`}>
+    <li className="ab-member">
       <div className="ab-member-media">
-        {!member.visible && <span className="ab-member-hidden" title="Saytda ko‘rinmaydi — faqat admin ko‘radi"><EyeOff size={13} /> Yashirin</span>}
         {member.photoUrl && !broken ? (
           <img src={absoluteUrl(member.photoUrl)} alt={member.name} loading="lazy" onError={() => setBroken(true)} />
         ) : member.avatar ? (
@@ -216,10 +211,10 @@ function MemberFace({ member, alt }: { member: TeamMember; alt: string }) {
 function AlumniCard({ member }: { member: TeamMember }) {
   const meta = [member.role, member.period].filter(Boolean);
   return (
-    <li className={`ab-alumnus${member.visible ? "" : " is-hidden"}`}>
+    <li className="ab-alumnus">
       <span className="ab-alumnus-photo"><MemberFace member={member} alt={member.name} /></span>
       <div className="ab-alumnus-body">
-        <h4>{member.name}{!member.visible && <span className="ab-alumnus-hidden" title="Saytda ko‘rinmaydi — faqat admin ko‘radi"><EyeOff size={12} /> Yashirin</span>}</h4>
+        <h4>{member.name}</h4>
         {meta.length > 0 && <p className="ab-alumnus-meta">{meta.join(" · ")}</p>}
         {member.bio && <p className="ab-alumnus-bio">{member.bio}</p>}
         <MemberLinks member={member} />
@@ -345,8 +340,8 @@ export default function About({ onBack, onOpenTalks, settingsOpen, onOpenSetting
   const isAdmin = useViewer()?.role === "admin";
   const [view, setView] = useState<"page" | "shelf" | "team">("page");
   const openView = (next: "shelf" | "team") => { setView(next); window.scrollTo({ top: 0 }); };
-  // Admin yashirin a'zolarni ham ko'radi (kartada «Yashirin» belgisi bilan).
-  const { value: everyone } = useTeam(isAdmin);
+  // Yashirin a'zolar bu yerda hech kimga (adminga ham) ko'rinmaydi; ular faqat sozlamalarda boshqariladi.
+  const { value: everyone } = useTeam();
   const team = useMemo(() => everyone.filter((member) => !member.former), [everyone]);
   const alumni = useMemo(() => everyone.filter((member) => member.former), [everyone]);
   const { completed, elapsed } = journey;

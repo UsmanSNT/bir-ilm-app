@@ -811,7 +811,7 @@ html[data-ui="zamonaviy"] {
 .ab-face + .ab-face { margin-left: -12px; }
 .ab-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
 .ab-team-page .ab-team:not(.ab-alumni) { padding: 0; background: none; }
-[data-ui="zamonaviy"] .ab-member-caption h3,
+[data-ui="zamonaviy"] .ab-member .ab-member-caption h3 { color: #fff; font-weight: 800; letter-spacing: -.03em; }
 [data-ui="zamonaviy"] .ab-alumnus-body h4 { font-weight: 800; letter-spacing: -.03em; }
 [data-ui="zamonaviy"] .ab-alumnus { background: var(--qogoz); box-shadow: none; }
 

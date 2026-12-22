@@ -69,8 +69,8 @@ const loadTeamAll = () => call<TeamList>("/site/team?all=1").then(items);
 const NO_TEAM: TeamMember[] = [];
 const loadAbout = () => call<AboutSettings>("/site/about");
 
-/** Saytdagi jamoa. `includeHidden` — admin uchun yashirinlari bilan (server ham faqat adminga beradi). */
-export const useTeam = (includeHidden = false) => useRemote(includeHidden ? loadTeamAll : loadTeam, NO_TEAM);
+/** Saytdagi jamoa: faqat ko'rinadigan a'zolar. Yashirinlari — sozlamalarda, `fetchTeamAdmin` orqali. */
+export const useTeam = () => useRemote(loadTeam, NO_TEAM);
 /** Yuklanguncha standart qiymat: hisoblar darhol chiqadi, keyin kerak bo'lsa yangilanadi. */
 export const useAbout = () => useRemote(loadAbout, DEFAULT_ABOUT);
 
