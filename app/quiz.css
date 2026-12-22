@@ -235,7 +235,7 @@
 }
 .qz-add:hover { border-color: var(--tilla); background: var(--tilla-och); }
 .qz-add-icon { display: grid; place-items: center; width: 26px; height: 26px; background: var(--lojuvard); color: var(--tilla-2); clip-path: var(--star); }
-.qz-screen > .qz-empty { margin-bottom: 12px; }
+.qz-main > .qz-empty { margin-bottom: 12px; }
 
 /* Viktorina kartalari. */
 .qz-list { display: grid; gap: 12px; }

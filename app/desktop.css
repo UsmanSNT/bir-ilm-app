@@ -1,8 +1,10 @@
 /*
- * Kompyuter ko'rinishi (981px dan): Javon, kitob sahifasi, Bosh sahifa va Gurung ekran kengligini to'ldiradi.
+ * Kompyuter ko'rinishi (981px dan): Javon, kitob sahifasi, Bosh sahifa, Viktorina, Gurung va Profil ekran kengligini to'ldiradi.
  * Telefon ko'rinishiga tegmaydi. Faqat shu yerda ko'rinadigan bo'laklar — `.lib-wide` va `.feed-aside`.
  */
 .lib-wide, .feed-aside { display: none !important; }
+
+@media (max-width: 980px) { .qz-list.is-short > :nth-child(n + 3) { display: none; } }
 
 @media (min-width: 981px) {
   [data-ui="zamonaviy"] body .app-shell:is(.show-mobile-shelf, .show-mobile-home, .show-community) .workspace {
@@ -89,6 +91,69 @@
   [data-ui="zamonaviy"] .m-home-screen .m-week-row h2 { font-size: 30px; line-height: 1.15; }
   [data-ui="zamonaviy"] .m-home-screen .m-week-row :is(.m-author, .m-blurb) { margin-top: 8px; font-size: 15px; line-height: 1.55; }
 }
+
+@media (min-width: 981px) {
+  /* ── Viktorinalar: chapda ro'yxat, o'ngda xona kodi va reyting ── */
+  .mobile-home .qz-screen { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 400px); grid-template-rows: auto auto 1fr; gap: 24px 28px; align-items: start; width: 100%; padding: 0 0 32px; }
+  .qz-screen > .qz-hero { grid-column: 1 / -1; grid-template-columns: minmax(0, 1fr) minmax(380px, 460px); column-gap: 40px; align-items: center; margin: 0; padding: 32px 36px; border-radius: 28px; }
+  .qz-screen > .qz-hero::after { inset: 9px; border-radius: 21px; }
+  .qz-hero > :is(.qz-hero-top, h1, .qz-hero-sub) { grid-column: 1; }
+  .qz-hero > .qz-hero-top { grid-row: 1; }
+  .mobile-home .qz-hero h1 { grid-row: 2; font-size: 42px; }
+  .mobile-home .qz-hero .qz-hero-sub { grid-row: 3; max-width: 52ch; font-size: 16px; }
+  .qz-hero > .qz-stats { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
+  .qz-hero > .qz-stats dd { font-size: 26px; }
+  .qz-hero > .qz-tabs { grid-column: 2; grid-row: 3; margin: 0; }
+  .qz-screen > .qz-main { grid-column: 1; grid-row: 2 / span 2; min-width: 0; }
+  .qz-screen > .qz-panel { grid-column: 2; grid-row: 2; }
+  .qz-screen > .qb { grid-column: 2; grid-row: 3; margin: 0; }
+  .qz-screen .qz-main .m-section-head { margin: 0 2px 14px; }
+  .mobile-home .qz-screen .m-section-head h2 { font-size: 22px; }
+  .qz-main .qz-more-narrow { display: none; }
+  .qz-main .qz-list { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+
+  /* Bitta viktorina, jonli xona va tahrirlash: o'qishga qulay kenglikda, o'rtada */
+  .mobile-home .qz-play-screen { width: min(860px, 100%); }
+  .qz-play-screen .qz-play { padding: 32px; border-radius: 28px; }
+  .qz-play-screen .qz-intro { grid-template-columns: 260px minmax(0, 1fr); column-gap: 36px; padding: 40px; border-radius: 28px; }
+  .qz-intro > * { grid-column: 2; }
+  .qz-intro > .qz-niche { grid-column: 1; grid-row: 1 / span 6; align-self: center; justify-self: center; }
+  .qz-intro > .qz-niche { width: auto; height: auto; padding: 22px; }
+  .qz-niche .m-cover { width: 176px; height: 250px; }
+  .qz-editor-screen > * { width: min(860px, 100%); margin-inline: auto; }
+
+  /* ── Profil: chapda shaxsiy karta, o'ngda bo'limlar ── */
+  [data-ui="zamonaviy"] body .app-shell.show-profile .workspace { max-width: 1520px; padding: 28px clamp(24px, 3vw, 48px) 64px; }
+  [data-ui="zamonaviy"] .profile-space.p-view-profile { display: grid; grid-template-columns: minmax(330px, 400px) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 20px 32px; align-items: start; max-width: none; padding: 0; border: 0; overflow: visible; background: none; box-shadow: none; }
+  .p-view-profile > * { grid-column: 2; min-width: 0; }
+  [data-ui="zamonaviy"] .p-view-profile > .pv { grid-column: 1; grid-row: 1 / span 2; position: sticky; top: 90px; margin: 0; padding-bottom: 28px; overflow: hidden; border-radius: 28px; background: #fff; }
+  .p-view-profile .pv-cover { height: 160px; }
+  .p-view-profile > .p-main-tabs { position: static; grid-row: 1; width: 100%; margin: 0; }
+  .p-view-profile > .p-tab-panel { grid-row: 2; margin: 0; padding: 24px 28px 28px; border-radius: 28px; background: #fff; }
+  .p-view-profile .p-tab-panel > .p-section-title:first-child { margin-top: 0; }
+  .p-view-profile .reading-dashboard { margin: 0; padding: 0; border: 0; }
+  .p-view-profile .social-layout { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .p-view-profile .social-aside { grid-row: auto; grid-template-columns: minmax(0, 1fr); }
+  .p-view-profile .p-section-title h2 { font-size: 17px; }
+  .p-view-profile .p-reading-stats { padding: 22px 12px; border: 0; border-radius: 20px; }
+  .p-view-profile .p-reading-stats b { font-size: 22px; }
+  .p-view-profile .p-reading-stats small { font-size: 13px; }
+
+  /* Menyu va hisob sozlamalari: kartalar ikki ustunda */
+  .profile-space.p-view-settings { max-width: 1120px; }
+  .profile-space.p-view-account { max-width: 1040px; }
+  .p-view-settings .pm { display: block; max-width: none; columns: 2; column-gap: 20px; }
+  .p-view-settings .pm > * { break-inside: avoid; margin-bottom: 20px; }
+  .p-view-settings .pm-search { column-span: all; }
+  .p-view-account .acc2 { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto auto 1fr; gap: 20px; align-items: start; max-width: none; }
+  .p-view-account .acc2-cover { grid-column: 1 / -1; height: 220px; }
+  .p-view-account .acc2-avatar-row { grid-column: 1 / -1; }
+  .p-view-account .acc2-card { grid-column: 1; }
+  .p-view-account .acc2-avatar-row + .acc2-card + .acc2-card { grid-column: 2; grid-row: 3 / span 2; }
+  .p-view-account .acc2-avatar-row + .acc2-card + .acc2-card + .acc2-card { grid-column: 1; grid-row: 4; }
+}
+
+@media (min-width: 1400px) { .p-view-profile .social-layout { grid-template-columns: minmax(0, 1fr) 260px; } }
 
 /* ── Gurung: lenta yonida hafta kitobi va kitobxonlar ── */
 @media (min-width: 1180px) {

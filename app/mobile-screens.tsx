@@ -348,7 +348,8 @@ export default function MobileScreens({
   // Ochilgan viktorina (id bo'yicha server javobi): ro'yxatda bo'lmagan yopiq viktorina ham shu yerdan olinadi.
   const active = useMemo<Quiz | null>(() => (activeServer.quiz ? clientQuiz(activeServer.quiz, catalog.items) : null), [activeServer.quiz, catalog.items]);
   // Hamma viktorinalar ro'yxatda: sahifasida jamoaviy (xona) va — «Jamoaviy va yakka» bo'lsa — mustaqil boshlash.
-  const visibleQuizzes = showQuizzes ? quizzes : quizzes.slice(0, 2);
+  // Yig'ilgan holatda telefonda 2 ta, kompyuterda 6 ta ko'rinadi (ortig'ini desktop.css yashiradi).
+  const visibleQuizzes = showQuizzes ? quizzes : quizzes.slice(0, 6);
   // Eng muhim ochiq xona: jonli o'yin avval, so'ng kutish xonasi (faqat ro'yxatdagi — ommaga ochiq — viktorinalar).
   const nextLive = useMemo(() => {
     const rows = serverQuizzes.items.flatMap((q) => q.sessions.filter((s) => s.state !== "ended").map((session) => ({ q, session })));
@@ -673,7 +674,7 @@ export default function MobileScreens({
       )}
 
       {screen === "quizzes" && quizEditing && (
-        <div className="m-contents m-solid-head">
+        <div className="m-contents m-solid-head qz-editor-screen">
           <QuizEditor key={quizEditing.quiz?.id ?? "new"} quiz={quizEditing.quiz} onClose={() => setQuizEditing(null)} />
         </div>
       )}
@@ -694,10 +695,11 @@ export default function MobileScreens({
             )}
           </div>
 
+          <div className="qz-main">
           <div className="m-section-head">
             <h2>O‘zingizni sinang</h2>
             {quizzes.length > 2 && (
-              <button type="button" onClick={() => setShowQuizzes((value) => !value)}>
+              <button type="button" className={quizzes.length <= 6 ? "qz-more-narrow" : undefined} onClick={() => setShowQuizzes((value) => !value)}>
                 {showQuizzes ? "Yig‘ish" : "Barchasi"} <ChevronRight size={16} />
               </button>
             )}
@@ -710,7 +712,7 @@ export default function MobileScreens({
               text={editor ? "«Viktorina qo‘shish» tugmasi bilan kitob bo‘yicha savollar qo‘shing." : "Yangi viktorinalar tez orada qo‘shiladi."}
             />
           )}
-          <div className="qz-list">
+          <div className={`qz-list${showQuizzes ? "" : " is-short"}`}>
             {serverQuizzes.loading && quizzes.length === 0 && (
               <>
                 <QuizCardSkeleton />
@@ -733,6 +735,7 @@ export default function MobileScreens({
             ))}
           </div>
 
+          </div>
           <QuizLeaderboardPanel />
         </div>
       )}
