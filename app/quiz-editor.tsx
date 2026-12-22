@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { useCatalog } from "@/lib/api/books-client";
 import { addQuizSession, createQuiz, deleteQuiz, endQuizSession, notifyQuizzesChanged, removeQuizSession, setQuizPublic, updateQuiz, uploadQuizImage } from "@/lib/api/quiz-client";
 import { clearQuizDraft, readQuizDraft, writeQuizDraft, type QuizDraft } from "@/lib/api/quiz-draft";
-import { QUIZ_IMAGE_MAX_BYTES, QUIZ_LIMITS, QUIZ_TIME_OPTIONS, type Quiz, type QuizSessionState } from "@/shared/contract";
+import { QUIZ_LIMITS, QUIZ_TIME_OPTIONS, type Quiz, type QuizSessionState } from "@/shared/contract";
 
 type Question = { key: string; prompt: string; choices: string[]; answer: number };
 type Form = { title: string; bookId: string; image: string | null; timeSeconds: number; questions: Question[] };
@@ -130,7 +130,6 @@ export default function QuizEditor({ quiz, bookId, onClose }: { quiz: Quiz | nul
 
   async function pickImage(file: File) {
     if (!IMAGE_TYPES.includes(file.type)) return setError("Faqat JPG, PNG yoki WebP rasm yuklang.");
-    if (file.size > QUIZ_IMAGE_MAX_BYTES) return setError(`Rasm ${QUIZ_IMAGE_MAX_BYTES / 1024 / 1024} MB dan oshmasin.`);
     setUploading(true);
     setError("");
     try {

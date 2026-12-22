@@ -46,5 +46,6 @@ Brauzerda bosh sahifa, do'konlar ro'yxati (`/store`) va bitta do'kon sahifasi oc
 ## 5. Muammo bo'lsa
 
 - Server sekin bo'lsa (faqat o'qiydi): `sudo bash scripts/vps-status.sh`
+- Eski katta rasmlarni kichraytirish: avval `scripts/shrink-media.mjs` ni parametrsiz (faqat ko'rsatadi), keyin `--apply` bilan ishga tushiring. Asl nusxalar `media-originals-<sana>` papkasida qoladi.
 - Oldingi zaxira nusxasidan DB ni qaytarish: `scripts/` papkasidagi tegishli skriptga qarang yoki zaxirani qo'lda qaytaring.
 - Xizmat loglari: `journalctl -u bir-ilm -n 200 --no-pager`

@@ -11,6 +11,7 @@ import {
   type UploadProgress,
   type UploadTicket,
 } from "@/shared/contract/community";
+import { decodeImage, drawJpeg } from "@/lib/shrink-image";
 
 export class LoginRequiredError extends Error {}
 
@@ -33,48 +34,18 @@ export async function apiCall<T>(path: string, init: RequestInit = {}): Promise<
 const MAX_SIDE = 2560;
 const KEEP_BYTES = 2.5 * 1024 * 1024;
 
-async function decode(file: Blob): Promise<{ source: CanvasImageSource; width: number; height: number; close: () => void }> {
-  if ("createImageBitmap" in window) {
-    try {
-      const bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
-      return { source: bitmap, width: bitmap.width, height: bitmap.height, close: () => bitmap.close() };
-    } catch {
-      // Eski Safari — pastdagi <img> usuliga o'tamiz.
-    }
-  }
-  const url = URL.createObjectURL(file);
-  try {
-    const img = new Image();
-    img.src = url;
-    await img.decode();
-    return { source: img, width: img.naturalWidth, height: img.naturalHeight, close: () => URL.revokeObjectURL(url) };
-  } catch {
-    URL.revokeObjectURL(url);
-    throw new Error("Bu rasmni o'qib bo'lmadi. JPG yoki PNG formatida yuboring.");
-  }
-}
-
 /** Katta yoki qo'llab-quvvatlanmaydigan (HEIC) rasmni JPEG ga aylantiradi. GIF o'zgarmaydi (animatsiya). */
 async function prepareImage(file: File): Promise<{ blob: Blob; type: string; width: number; height: number }> {
   const supported = (IMAGE_TYPES as readonly string[]).includes(file.type);
-  const image = await decode(file);
+  const image = await decodeImage(file);
   try {
     const { width, height } = image;
     const scale = Math.min(1, MAX_SIDE / Math.max(width, height));
     if (file.type === "image/gif" || (supported && scale === 1 && file.size <= KEEP_BYTES)) {
       return { blob: file, type: file.type, width, height };
     }
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(width * scale);
-    canvas.height = Math.round(height * scale);
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Rasmni tayyorlab bo'lmadi.");
-    ctx.fillStyle = "#fff"; // shaffof PNG qora bo'lib qolmasin
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(image.source, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.86));
-    if (!blob) throw new Error("Rasmni tayyorlab bo'lmadi.");
-    return { blob, type: "image/jpeg", width: canvas.width, height: canvas.height };
+    const jpeg = await drawJpeg(image, scale);
+    return { ...jpeg, type: "image/jpeg" };
   } finally {
     image.close();
   }

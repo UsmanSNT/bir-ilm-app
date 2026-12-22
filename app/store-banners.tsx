@@ -5,7 +5,7 @@ import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { ImagePlus, Pencil, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteBanner, fetchMyBanners, notifyStoreChanged, saveBanner, uploadBannerImage, useStoreBooks } from "@/lib/api/store-client";
-import { shrinkImage } from "@/lib/api/profile-client";
+import { IMAGE_SIDES, shrinkImage } from "@/lib/shrink-image";
 import { useAdminShop } from "@/lib/api/admin-shop";
 import { BANNER_LAYOUT_LABELS, BANNER_LAYOUTS, BANNER_LIMITS, type BannerInput, type BannerLayout, type ShopBanner, type StoreBook } from "@/shared/contract";
 import { SlideView } from "./store-carousel";
@@ -102,7 +102,7 @@ function BannerForm({ banner, books, onCancel, onSaved }: { banner: ShopBanner |
     try {
       const saved = await saveBanner(savedId.current, { ...form, bookIds: form.layout === "image" ? [] : form.bookIds.slice(0, max) });
       savedId.current = saved.id;
-      onSaved(picked ? await uploadBannerImage(saved.id, await shrinkImage(picked.file, 2000)) : saved.items);
+      onSaved(picked ? await uploadBannerImage(saved.id, await shrinkImage(picked.file, IMAGE_SIDES.banner)) : saved.items);
       toast.success("Banner saqlandi");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Saqlanmadi.");

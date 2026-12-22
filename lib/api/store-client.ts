@@ -51,6 +51,7 @@ import {
 import { forShop, getAdminShop, useAdminShop } from "./admin-shop";
 import { API_PREFIX, absoluteUrl } from "./config";
 import { useStoreRefresh, type StoreChange } from "./store-live";
+import { IMAGE_SIDES, shrinkImage } from "../shrink-image";
 
 type Envelope<T> = { data?: T; error?: { code?: string; message?: string; fields?: Record<string, string[]> } };
 
@@ -381,8 +382,10 @@ export const sendChatMessage = (body: string, options: { bookId?: string; orderI
     ...(options.orderId ? { orderId: options.orderId } : {}),
     ...(options.viaAi ? { via: "ai" } : {}),
   })).then(withChatUrl);
-export const sendChatImage = (file: Blob, orderId?: string | null, receipt = false, shopId?: string | null) =>
-  call<StoreMessage>(`/store/chat/image?${orderQuery(orderId).slice(1)}${receipt ? "&receipt=1" : ""}${orderId ? "" : shopQuery(shopId)}`, { method: "POST", body: file, headers: { "Content-Type": file.type } }).then(withChatUrl);
+export const sendChatImage = async (original: File, orderId?: string | null, receipt = false, shopId?: string | null) => {
+  const file = await shrinkImage(original, IMAGE_SIDES.chat);
+  return call<StoreMessage>(`/store/chat/image?${orderQuery(orderId).slice(1)}${receipt ? "&receipt=1" : ""}${orderId ? "" : shopQuery(shopId)}`, { method: "POST", body: file, headers: { "Content-Type": file.type } }).then(withChatUrl);
+};
 
 /** Xaridorning barcha yozishmalari (umumiy + har buyurtma). Jonli yangilanadi. */
 export function useStoreInbox(enabled: boolean): { inbox: StoreInbox | null; reload: () => void } {
@@ -421,8 +424,10 @@ export const fetchAdminThread = (userId: string, after = 0, orderId?: string | n
   call<AdminStoreChat>(forShop(`/admin/store-chat/${enc(userId)}?after=${after}${orderQuery(orderId)}`)).then((c) => ({ ...c, messages: c.messages.map(withChatUrl) }));
 export const sendAdminReply = (userId: string, body: string, orderId?: string | null) =>
   call<StoreMessage>(forShop(`/admin/store-chat/${enc(userId)}`), json("POST", { body, ...(orderId ? { orderId } : {}) })).then(withChatUrl);
-export const sendAdminImage = (userId: string, file: Blob, orderId?: string | null) =>
-  call<StoreMessage>(forShop(`/admin/store-chat/${enc(userId)}/image?${orderQuery(orderId).slice(1)}`), { method: "POST", body: file, headers: { "Content-Type": file.type } }).then(withChatUrl);
+export const sendAdminImage = async (userId: string, original: File, orderId?: string | null) => {
+  const file = await shrinkImage(original, IMAGE_SIDES.chat);
+  return call<StoreMessage>(forShop(`/admin/store-chat/${enc(userId)}/image?${orderQuery(orderId).slice(1)}`), { method: "POST", body: file, headers: { "Content-Type": file.type } }).then(withChatUrl);
+};
 
 export const fetchAdminInbox = (filter: AdminInboxFilter) => call<AdminInbox>(forShop(`/store/admin/inbox?filter=${filter}`));
 export const patchConversation = (input: ConversationPatch) => call<{ assigneeId: string | null; resolved: boolean }>(forShop("/store/admin/conversation"), json("PATCH", input));

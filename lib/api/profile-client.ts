@@ -29,20 +29,3 @@ export const uploadProfileImage = (kind: ProfileImageKind, file: Blob) =>
   send<{ url: string }>(`/profile/image?kind=${kind}`, { method: "POST", headers: { "Content-Type": file.type }, body: file }).then((d) => d.url);
 
 export const removeProfileImage = (kind: ProfileImageKind) => send<{ removed: true }>(`/profile/image?kind=${kind}`, { method: "DELETE" });
-
-/** Katta telefon suratlari serverga o'tmasligi uchun: eng uzun tomon `maxSide` gacha kichraytirilib JPEG qilinadi. */
-export async function shrinkImage(file: File, maxSide: number): Promise<Blob> {
-  try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    canvas.getContext("2d")!.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close();
-    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.86));
-    return blob ?? file;
-  } catch {
-    return file;
-  }
-}

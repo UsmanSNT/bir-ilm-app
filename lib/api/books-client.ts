@@ -7,6 +7,7 @@ import { forShop } from "./admin-shop";
 import { BOOK_LIMITS, createBookSchema, type Book, type BookComment, type BookCommentPage, type CreateEbookMarkInput, type Ebook, type EbookMark, type EbookSourceInput, type UpdateBookInput } from "@/shared/contract";
 import { API_PREFIX, absoluteUrl } from "./config";
 import { shareRequest } from "./share-request";
+import { IMAGE_SIDES, shrinkImage } from "../shrink-image";
 
 type Envelope<T> = { ok?: boolean; data?: T; error?: { message?: string; received?: number } };
 
@@ -278,7 +279,7 @@ export async function uploadChunked<T>(
   }
 }
 
-/** Muqova yoki yangi audio qism. Audio har safar oxiriga yangi qism bo'lib qo'shiladi. */
+/** Muqova (avval kichraytiriladi) yoki yangi audio qism. Audio har safar oxiriga yangi qism bo'lib qo'shiladi. */
 export async function uploadBookMedia(
   bookId: string,
   kind: "cover" | "audio",
@@ -288,7 +289,9 @@ export async function uploadBookMedia(
   trackTitle = "",
 ): Promise<Book> {
   const url = `${API_PREFIX}/books/${encodeURIComponent(bookId)}/media?kind=${kind}`;
-  const data = await uploadChunked<{ book: Book }>(url, file, onProgress, {
+  const upload = kind === "cover" ? await shrinkImage(file, IMAGE_SIDES.bookCover) : file;
+  if (kind === "cover" && upload.size > BOOK_LIMITS.coverBytes) throw new Error("Muqova 5 MB dan oshmasin.");
+  const data = await uploadChunked<{ book: Book }>(url, upload, onProgress, {
     signal,
     headers: trackTitle ? { "X-Track-Title": encodeURIComponent(trackTitle) } : {},
   });

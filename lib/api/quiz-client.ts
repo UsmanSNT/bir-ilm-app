@@ -4,6 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Quiz, QuizInput, QuizJoin, QuizLeaderboard, QuizLeaderboardPeriod, QuizResultMode, QuizResultsHistory } from "@/shared/contract";
 import { API_PREFIX } from "./config";
+import { IMAGE_SIDES, shrinkImage } from "../shrink-image";
 
 type Envelope<T> = { data?: T; error?: { message?: string; fields?: Record<string, string[]> } };
 
@@ -91,8 +92,10 @@ export const saveQuizResult = (input: { quizId: string; correct: number; total: 
   call<{ score: number }>("/quizzes/results", { method: "POST", body: JSON.stringify(input) });
 
 /** Viktorina muqovasini yuklaydi; qaytgan yo'l viktorina saqlanganda yuboriladi. */
-export const uploadQuizImage = (file: Blob) =>
-  call<{ url: string }>("/quiz-media", { method: "POST", headers: { "Content-Type": file.type }, body: file }).then((d) => d.url);
+export const uploadQuizImage = async (file: File) => {
+  const image = await shrinkImage(file, IMAGE_SIDES.quiz);
+  return (await call<{ url: string }>("/quiz-media", { method: "POST", headers: { "Content-Type": image.type }, body: image })).url;
+};
 
 /** Reyting: har viktorinadagi birinchi natija; jamoaviy va yakka alohida. */
 export const fetchQuizLeaderboard = (period: QuizLeaderboardPeriod, mode: QuizResultMode) =>

@@ -4,7 +4,7 @@ import { FormEvent, useEffect, useRef, useState, type CSSProperties, type Keyboa
 import { ChevronRight, Eye, EyeOff, GripVertical, ImagePlus, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { absoluteUrl } from "@/lib/api/config";
-import { shrinkImage } from "@/lib/api/profile-client";
+import { IMAGE_SIDES, shrinkImage } from "@/lib/shrink-image";
 import {
   createTeamMember,
   deleteTeamMember,
@@ -110,7 +110,7 @@ export default function AdminTeam() {
       return;
     }
     const file = pending.file;
-    if (await run(async () => uploadTeamPhoto(added.id, await shrinkImage(file, 900)), "Qo‘shildi")) {
+    if (await run(async () => uploadTeamPhoto(added.id, await shrinkImage(file, IMAGE_SIDES.team)), "Qo‘shildi")) {
       openDraft(null);
       return;
     }
@@ -132,7 +132,7 @@ export default function AdminTeam() {
       return;
     }
     const id = draft.id;
-    await run(async () => uploadTeamPhoto(id, await shrinkImage(file, 900)), "Rasm yangilandi");
+    await run(async () => uploadTeamPhoto(id, await shrinkImage(file, IMAGE_SIDES.team)), "Rasm yangilandi");
   }
 
   function remove(member: TeamMember) {

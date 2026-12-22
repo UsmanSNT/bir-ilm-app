@@ -177,7 +177,6 @@ function EditorDialog({ book, onClose, asWeekBook, kind }: { book: Book | null; 
   function pickCover(file?: File) {
     if (!file) return;
     if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return toast.error("Muqova JPG, PNG yoki WEBP bo‘lsin.");
-    if (file.size > BOOK_LIMITS.coverBytes) return toast.error("Muqova 5 MB dan oshmasin.");
     setCover(file);
   }
 

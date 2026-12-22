@@ -238,7 +238,6 @@ export default function StoreChatThread({ side, customerId, orderId, shopId = nu
     if (fileRef.current) fileRef.current.value = "";
     if (!file || busy) return;
     if (!(STORE_CHAT_IMAGE_TYPES as readonly string[]).includes(file.type)) return void toast.error("Faqat JPG, PNG yoki WebP rasm yuboring.");
-    if (file.size > STORE_LIMITS.chatImageBytes) return void toast.error("Rasm 5 MB dan oshmasin.");
     const receipt = receiptRef.current;
     const ok = await run(() => (side === "admin" ? sendAdminImage(customerId!, file, orderId) : sendChatImage(file, orderId, receipt, shopId)));
     if (ok && receipt) toast.success("Chek yuborildi — tekshirilgach buyurtma tasdiqlanadi.");

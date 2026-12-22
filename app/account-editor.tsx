@@ -5,7 +5,8 @@ import { AtSign, Briefcase, CalendarDays, Camera, ChevronRight, ImagePlus, Mail,
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { notifyViewerChanged } from "@/lib/api/roles-client";
-import { removeProfileImage, saveProfile, shrinkImage, uploadProfileImage, type ProfileImageKind } from "@/lib/api/profile-client";
+import { removeProfileImage, saveProfile, uploadProfileImage, type ProfileImageKind } from "@/lib/api/profile-client";
+import { shrinkImage } from "@/lib/shrink-image";
 import { absoluteUrl } from "@/lib/api/config";
 import { GENDER_LABELS, LIMITS, USERNAME_PATTERN, normalizeUsername, type Gender, type UpdateProfileInput, type Viewer } from "@/shared/contract";
 
