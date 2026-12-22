@@ -2,16 +2,17 @@
 
 /**
  * Book Store — Bir Ilm ichidagi alohida do'kon (D uslubi).
- * Xaridor: Bozor · Katalog · [Bir Ilm] · Savat · Hisobim (Javonim — Hisobim ichida). Ekranlar ustma-ust ochiladi (kitob, savat, chat…), «orqaga» yopadi.
+ * Xaridor: Bosh sahifa · Market · [Bir Ilm] · Savat · Hisobim (Javonim — Hisobim ichida). Ekranlar ustma-ust ochiladi (kitob, savat, chat…), «orqaga» yopadi.
  * Xodim (do'kon roli bor): «Hisobim → Do‘kon boshqaruvi» — Panel · Buyurtmalar · [Do‘kon] · Chat · Kitoblar.
  * Do'kon sozlamalari, rollari va bildirishnomalari Bir Ilm'dan alohida; faqat login umumiy.
  */
-import { useEffect, useState, type ReactNode } from "react";
-import { BarChart3, BookOpen, Home, LayoutGrid, MessageCircle, Package, ShoppingBasket, Store, UserRound } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { BarChart3, BookOpen, Home, LayoutGrid, MessageCircle, Package, Search, ShoppingBasket, Store, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { notifyCatalogChanged, useStoreCatalog } from "@/lib/api/books-client";
 import { useViewer } from "@/lib/api/roles-client";
 import {
+  useBanners,
   useCart,
   useMyOrders,
   useStoreAttention,
@@ -37,6 +38,7 @@ import StoreBookPage from "./store-book-page";
 import StoreChatThread from "./store-chat";
 import { CartScreen, CheckoutScreen, PlacedScreen } from "./store-checkout";
 import { Empty, Loading, TopBar } from "./store-kit";
+import { useMarketSlides } from "./store-carousel";
 import StoreMessages from "./store-messages";
 import { Catalog, Shelf, ShopHome, type CatalogPreset } from "./store-shop";
 import { AdminShopsScreen, MyShopsScreen, ShopScreen, ShopsScreen, ShopSwitcher } from "./store-market";
@@ -253,6 +255,18 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
 
   const unread = inbox?.unread ?? 0;
 
+  // ── Market bannerlari ──
+  const { banners, ready: bannersReady } = useBanners();
+  const showShopSlug = useCallback((slug: string) => { setStack((s) => [...s, { name: "shop", slug }]); scrollTop(); }, []);
+  const showMyShops = useCallback(() => { setStack((s) => [...s, { name: "my-shops" }]); scrollTop(); }, []);
+  const showSale = useCallback(() => { setCatalogPreset((p) => ({ preset: { sale: true }, key: p.key + 1 })); scrollTop(); }, []);
+  const showNew = useCallback(() => { setCatalogPreset((p) => ({ preset: { sort: "new" }, key: p.key + 1 })); scrollTop(); }, []);
+  const slides = useMarketSlides(banners, store.items, { onShopSlug: showShopSlug, onOpenShop: showMyShops, onSale: showSale, onNew: showNew });
+
+  // ── Savat tavsiyalari: faqat sotuvda borlari, mashhurlari birinchi ──
+  const suggestions = useMemo(() => store.items.filter(inStock).sort((a, b) => b.reviews - a.reviews || b.rating - a.rating), [store.items]);
+  const shelfBooks = useMemo(() => suggestions.filter((b) => wishlist.items.some((i) => i.bookId === b.id)), [suggestions, wishlist.items]);
+
   function buyerScreen(): ReactNode {
     if (top) {
       switch (top.name) {
@@ -277,11 +291,12 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
               onAsk={() => ask(book)}
               onEdit={me?.can.books && book.shopId === adminShop ? () => setEditingBook(book.id) : undefined}
               onShop={() => openShopById(book.shopId)}
+              onMarket={() => openCatalog({})}
             />
           );
         }
         case "cart":
-          return <CartScreen cart={cart} onBack={pop} onCheckout={(shopId) => push({ name: "checkout", shopId })} onOpen={openBook} onCatalog={() => openCatalog({})} onShop={openShopById} />;
+          return <CartScreen cart={cart} onBack={pop} onCheckout={(shopId) => push({ name: "checkout", shopId })} onOpen={openBook} onCatalog={() => openCatalog({})} onShop={openShopById} onAdd={addToCart} onShelf={() => goTab("shelf")} suggestions={suggestions} shelf={shelfBooks} />;
         case "checkout":
           return (
             <CheckoutScreen
@@ -384,7 +399,7 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
           />
         );
       case "catalog":
-        return <Catalog key={catalogPreset.key} books={store.items} onOpen={openBook} onAdd={addToCart} preset={catalogPreset.preset} />;
+        return <Catalog key={catalogPreset.key} books={store.items} loading={store.loading || !bannersReady} slides={bannersReady && store.items.length ? slides : []} onOpen={openBook} onAdd={addToCart} preset={catalogPreset.preset} />;
       case "shelf":
         return <Shelf onBack={() => goTab("account")} books={store.items} onOpen={openBook} onAdd={addToCart} items={wishlist.items} signedIn={signedIn} onLogin={needLogin} onToggle={toggleSave} onCatalog={() => openCatalog({})} />;
       case "account":
@@ -451,7 +466,10 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
         <Dock
           mode="store"
           label="Book Store bo‘limlari"
-          left={[tabItem("home", "Bozor", Home), tabItem("catalog", "Katalog", LayoutGrid)]}
+          extra={tab === "catalog" && !top ? undefined : (
+            <button type="button" className="sd-search is-button" onClick={() => openCatalog({ focus: true })}><Search size={18} aria-hidden="true" /><span>Kitob, muallif yoki do‘kon…</span></button>
+          )}
+          left={[tabItem("home", "Bosh sahifa", Home), { ...tabItem("catalog", "Market", LayoutGrid), onClick: () => openCatalog({}) }]}
           right={[
             { id: "cart", label: "Savat", icon: ShoppingBasket, badge: cart.count, active: top?.name === "cart", onClick: () => (top?.name === "cart" ? undefined : push({ name: "cart" })) },
             { ...tabItem("account", "Hisobim", UserRound, unread + attention.total), active: (tab === "account" || tab === "shelf") && !top },

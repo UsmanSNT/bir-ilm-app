@@ -523,6 +523,24 @@ export const shopMembers = sqliteTable("shop_members", {
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 }, (t) => [primaryKey({ columns: [t.shopId, t.userId] }), index("idx_shop_members_user").on(t.userId)]);
 
+/**
+ * Market tepasidagi aylanuvchi bannerlar: har do'kon o'z rasmi, matni va kitoblarini qo'yadi.
+ * layout: books — rasm ustida kitoblar yelpig'ichi, spotlight — bitta kitob narxi bilan, image — faqat rasm va matn.
+ */
+export const shopBanners = sqliteTable("shop_banners", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  shopId: text("shop_id").notNull().references(() => shops.id, { onDelete: "cascade" }),
+  title: text("title").notNull(),
+  text: text("text").notNull().default(""),
+  layout: text("layout", { enum: ["books", "spotlight", "image"] }).notNull().default("books"),
+  /** Bannerda ko'rinadigan kitoblar (JSON massiv, books.id). */
+  bookIds: text("book_ids").notNull().default("[]"),
+  /** Fon rasmi (BIR_ILM_MEDIA_DIR/banners/); null — do'kon rangidagi fon. */
+  imageFile: text("image_file"),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (t) => [index("idx_shop_banners_shop").on(t.shopId)]);
+
 /** Do'kon sozlamalari: har do'konga bitta qator (id = shops.id). Bir Ilm sayt sozlamalari va donat rekvizitlaridan alohida. */
 export const storeSettings = sqliteTable("store_settings", {
   id: text("id").primaryKey().references(() => shops.id, { onDelete: "cascade" }),

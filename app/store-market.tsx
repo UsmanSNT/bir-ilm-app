@@ -7,7 +7,7 @@
  */
 import { FormEvent, useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
-  ArrowLeft, ArrowRight, ArrowUpRight, Atom, BadgePercent, BookOpen, Check, Feather, Heart, Landmark, LayoutGrid, Leaf,
+  ArrowLeft, ArrowRight, ArrowUpRight, Atom, BadgePercent, BookOpen, Check, Feather, Heart, Landmark, Leaf,
   MessageCircle, MessagesSquare, Package, Pause, Play, Settings2, Sparkles, Star, Store, Truck,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -61,7 +61,7 @@ export function MarketHero({ picks, onOpen, onCatalog, onShops }: { picks: Store
         <h1>Keyingi sevimli <em>kitobingizni toping.</em></h1>
         <p>O‘zbek va jahon adabiyotidan tanlang. Kitobxonlar fikrini o‘qing va do‘konlardan buyurtma bering.</p>
         <div className="sm-hero-actions">
-          <button type="button" className="sd-btn is-primary" onClick={onCatalog}>Katalogga o‘tish<ArrowRight size={17} aria-hidden="true" /></button>
+          <button type="button" className="sd-btn is-primary" onClick={onCatalog}>Marketga o‘tish<ArrowRight size={17} aria-hidden="true" /></button>
           <button type="button" className="sd-btn is-ghost" onClick={onShops}><Store size={17} aria-hidden="true" />Do‘konlar</button>
         </div>
       </div>
@@ -104,17 +104,40 @@ const CATEGORY_ICONS: [RegExp, typeof BookOpen][] = [
 ];
 const iconOf = (name: string) => CATEGORY_ICONS.find(([re]) => re.test(name))?.[1] ?? BookOpen;
 
-/** Janrlar qatori: ikonali tugmalar, oxirida «Barchasi». */
-export function CategoryRow({ categories, onPick, onAll }: { categories: string[]; onPick: (name: string) => void; onAll: () => void }) {
-  if (!categories.length) return null;
+/** Market janrlari: har janr kartasida ikonka, kitoblar soni va shu janrdan ikki muqova. */
+export function CategoryCards({ books, onPick }: { books: StoreBook[]; onPick: (name: string) => void }) {
+  const groups = useMemo(() => {
+    const map = new Map<string, StoreBook[]>();
+    for (const b of books) if (b.category) map.set(b.category, [...(map.get(b.category) ?? []), b]);
+    return [...map.entries()].sort((a, b) => b[1].length - a[1].length);
+  }, [books]);
+  if (!groups.length) return null;
   return (
-    <nav className="sm-cats" aria-label="Janrlar">
-      {categories.slice(0, 7).map((name) => {
-        const Icon = iconOf(name);
-        return <button key={name} type="button" onClick={() => onPick(name)}><Icon size={20} aria-hidden="true" />{name}</button>;
-      })}
-      <button type="button" onClick={onAll}><LayoutGrid size={20} aria-hidden="true" />Barchasi</button>
-    </nav>
+    <section className="sd-section">
+      <SectionHead title="Janrlar" />
+      <div className="mk-cats">
+        {groups.map(([name, own]) => {
+          const Icon = iconOf(name);
+          return (
+            <button key={name} type="button" onClick={() => onPick(name)} style={{ "--tint": own[0].color } as CSSProperties}>
+              <span className="mk-cat-text"><Icon size={20} aria-hidden="true" /><strong>{name}</strong><small>{own.length} ta kitob</small></span>
+              <span className="mk-cat-covers" aria-hidden="true">{own.slice(0, 2).map((b) => <BookCover key={b.id} book={b} />)}</span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+/** Bosh sahifadan Marketga kirish. */
+export function MarketDoor({ books, shops, onOpen }: { books: StoreBook[]; shops: number; onOpen: () => void }) {
+  return (
+    <button type="button" className="mk-door" onClick={onOpen}>
+      <span className="mk-door-covers" aria-hidden="true">{books.slice(0, 4).map((b) => <BookCover key={b.id} book={b} />)}</span>
+      <span className="mk-door-text"><strong>Marketga kirish</strong><small>{books.length} ta kitob, {shops} ta do‘kon, janrlar va chegirmalar</small></span>
+      <ArrowRight size={22} aria-hidden="true" />
+    </button>
   );
 }
 

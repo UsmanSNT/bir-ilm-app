@@ -68,3 +68,39 @@ export type ShopPatchInput = z.infer<typeof shopPatchSchema>;
 /** Bir Ilm admini: do'kon holatini o'zgartiradi (arizani tasdiqlash, to'xtatish). */
 export const shopStatusSchema = z.object({ status: z.enum(SHOP_STATUSES) });
 export type ShopStatusInput = z.infer<typeof shopStatusSchema>;
+
+// ── Market bannerlari ───────────────────────────────────────────────
+
+/** Banner ko'rinishi: kitoblar yelpig'ichi, bitta kitob narxi bilan, faqat rasm va matn. */
+export const BANNER_LAYOUTS = ["books", "spotlight", "image"] as const;
+export type BannerLayout = (typeof BANNER_LAYOUTS)[number];
+export const BANNER_LAYOUT_LABELS: Record<BannerLayout, string> = {
+  books: "Kitoblar",
+  spotlight: "Bitta kitob",
+  image: "Faqat rasm",
+};
+export const BANNER_LIMITS = { perShop: 5, books: 3, title: 60, text: 140, imageBytes: 6 * 1024 * 1024 } as const;
+
+export type ShopBanner = {
+  id: number;
+  shopId: string;
+  shopSlug: string;
+  shopName: string;
+  color: string;
+  title: string;
+  text: string;
+  layout: BannerLayout;
+  bookIds: string[];
+  /** Fon rasmi; null — do'kon rangi. */
+  imageUrl: string | null;
+  active: boolean;
+};
+
+export const bannerSchema = z.object({
+  title: z.string().trim().min(2, "Banner sarlavhasini yozing.").max(BANNER_LIMITS.title),
+  text: z.string().trim().max(BANNER_LIMITS.text).default(""),
+  layout: z.enum(BANNER_LAYOUTS).default("books"),
+  bookIds: z.array(z.string().trim().min(1).max(128)).max(BANNER_LIMITS.books, `Ko‘pi bilan ${BANNER_LIMITS.books} ta kitob.`).default([]),
+  active: z.boolean().default(true),
+});
+export type BannerInput = z.infer<typeof bannerSchema>;

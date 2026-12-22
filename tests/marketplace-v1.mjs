@@ -74,6 +74,11 @@ const settings = await load("app/api/v1/store/admin/settings/route.ts");
 const publicSettings = await load("app/api/v1/store/settings/route.ts");
 const staff = await load("app/api/v1/store/admin/staff/route.ts");
 const reviews = await load("app/api/v1/books/[id]/reviews/route.ts");
+const banners = await load("app/api/v1/store/banners/route.ts");
+const myBanners = await load("app/api/v1/store/admin/banners/route.ts");
+const myBanner = await load("app/api/v1/store/admin/banners/[id]/route.ts");
+const bannerImage = await load("app/api/v1/store/admin/banners/[id]/image/route.ts");
+const bannerFile = await load("app/media/banners/[file]/route.ts");
 const vote = await load("app/api/v1/store/reviews/[id]/vote/route.ts");
 
 const ORIGIN = "http://127.0.0.1:8787";
@@ -113,6 +118,7 @@ async function client(name) {
   }
   return {
     userId,
+    cookie,
     call: (handler, path, options = {}) => call(handler, path, { ...options, headers: { Cookie: cookie, Origin: ORIGIN, ...options.headers } }),
   };
 }
@@ -258,6 +264,42 @@ try {
   target = voted.items.find((r) => r.id === reviewIdA);
   assert.equal(target.helpful, 0);
   console.log("PASS: Sharhlar: baho taqsimoti, «Foydali» ovozi (bitta, o'zinikiga emas, qaytarib olinadi).");
+
+  // --- Market bannerlari -------------------------------------------------------------------------
+  const bannerBody = { title: "Kuzgi tanlov", text: "Yangi kitoblar", layout: "books", bookIds: [bookA.id], active: true };
+  const bannersA = `/api/v1/store/admin/banners?shop=${shopA.id}`;
+  await sellerB.call(myBanners.POST, bannersA, { method: "POST", body: bannerBody, expect: 403 });
+  await guest.call(myBanners.GET, bannersA, { expect: 403 });
+  await sellerA.call(myBanners.POST, bannersA, { method: "POST", body: { ...bannerBody, bookIds: [bookB.id] }, expect: 422 });
+  const bannerA = (await sellerA.call(myBanners.POST, bannersA, { method: "POST", body: bannerBody, expect: 201 })).data;
+  const bannerPath = `/api/v1/store/admin/banners/${bannerA.id}`;
+  await sellerB.call(myBanner.DELETE, `${bannerPath}?shop=${shopB.id}`, { method: "DELETE", params: { id: String(bannerA.id) }, expect: 404 });
+  const upload = (bytes) => bannerImage.POST(
+    new Request(`${ORIGIN}${bannerPath}/image?shop=${shopA.id}`, { method: "POST", headers: { Cookie: sellerA.cookie, Origin: ORIGIN, "Content-Type": "image/png" }, body: bytes }),
+    { params: Promise.resolve({ id: String(bannerA.id) }) },
+  );
+  assert.equal((await upload(new Uint8Array([1, 2, 3, 4]))).status, 400, "Rasm bo'lmagan fayl rad etiladi");
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0, 0, 0, 0]);
+  const uploaded = await upload(png);
+  assert.equal(uploaded.status, 201);
+  const publicBanners = async () => (await guest.call(banners.GET, "/api/v1/store/banners")).data.items.filter((b) => b.shopId === shopA.id);
+  const [shown] = await publicBanners();
+  assert.equal(shown.shopName, "Kitobxona");
+  assert.deepEqual(shown.bookIds, [bookA.id]);
+  const file = shown.imageUrl.split("/").pop();
+  const served = () => bannerFile.GET(new Request(`${ORIGIN}${shown.imageUrl}`), { params: Promise.resolve({ file }) });
+  assert.equal((await served()).status, 200);
+  await sellerA.call(myBanner.PUT, `${bannerPath}?shop=${shopA.id}`, { method: "PUT", params: { id: String(bannerA.id) }, body: { ...bannerBody, active: false } });
+  assert.equal((await publicBanners()).length, 0, "O'chirib qo'yilgan banner ko'rinmaydi");
+  await sellerA.call(myBanner.PUT, `${bannerPath}?shop=${shopA.id}`, { method: "PUT", params: { id: String(bannerA.id) }, body: bannerBody });
+  await admin.call(adminShop.PATCH, `/api/v1/admin/shops/${shopA.id}`, { method: "PATCH", params: { id: shopA.id }, body: { status: "suspended" } });
+  assert.equal((await publicBanners()).length, 0, "To'xtatilgan do'kon banneri ko'rinmaydi");
+  await admin.call(adminShop.PATCH, `/api/v1/admin/shops/${shopA.id}`, { method: "PATCH", params: { id: shopA.id }, body: { status: "active" } });
+  for (let i = 0; i < 4; i += 1) await sellerA.call(myBanners.POST, bannersA, { method: "POST", body: bannerBody, expect: 201 });
+  await sellerA.call(myBanners.POST, bannersA, { method: "POST", body: bannerBody, expect: 400 });
+  await sellerA.call(myBanner.DELETE, `${bannerPath}?shop=${shopA.id}`, { method: "DELETE", params: { id: String(bannerA.id) } });
+  assert.equal((await served()).status, 404, "Banner o'chirilsa rasmi ham o'chadi");
+  console.log("PASS: Bannerlar: faqat o'z do'koni va kitoblari, rasm tekshiruvi, ko'rinish va chegara.");
 
   // --- To'xtatilgan do'kon vitrinadan tushadi --------------------------------------------------
   await admin.call(adminShop.PATCH, `/api/v1/admin/shops/${shopB.id}`, { method: "PATCH", params: { id: shopB.id }, body: { status: "suspended" } });

@@ -1,15 +1,16 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useId, useRef, useState } from "react";
+import { FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { ArrowUpRight, Bell, BellOff, Bookmark, BookOpen, Headphones, MessageCircle, Pencil, ShoppingCart, Sparkles, Star, Store, ThumbsUp, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteReview, fetchReviews, notifyStoreChanged, saveReview, StoreError, voteReview } from "@/lib/api/store-client";
-import { inStock, STORE_LIMITS, type BookReview, type ReviewSummary, type StoreBook } from "@/shared/contract";
+import { relatedBooks } from "@/lib/store-related";
+import { formatPrice, inStock, priceOf, STORE_LIMITS, type BookReview, type ReviewSummary, type StoreBook } from "@/shared/contract";
 import { avatarLetter, avatarTone } from "@/lib/avatar-tone";
 import { askAi } from "./store-ai";
 import { BookCover, ExpandableText, FormattedText, RATING_WORDS, RatingLine, StarInput, Stars } from "./store-ui";
 import { Chip, IconButton, Price, StockNote, TopBar } from "./store-kit";
-import { BookTile } from "./store-shop";
+import { BookGrid, SectionHead } from "./store-market";
 import EbookReader from "./ebook-reader";
 import EbookSourceNote from "./ebook-source";
 
@@ -25,7 +26,7 @@ function ReviewDate({ value }: { value: string }) {
 }
 
 /** Kitob sahifasi: narx (chegirma bilan), ombor, javonga saqlash, savat, savol, AI xulosa, sharhlar va o'xshashlari. */
-export default function StoreBookPage({ book, related, saved, notify, inCart, onBack, onOpen, onAdd, onCart, onToggleSave, onNeedLogin, onAsk, onEdit, onShop }: {
+export default function StoreBookPage({ book, related, saved, notify, inCart, onBack, onOpen, onAdd, onCart, onToggleSave, onNeedLogin, onAsk, onEdit, onShop, onMarket }: {
   book: StoreBook;
   related: StoreBook[];
   saved: boolean;
@@ -44,6 +45,7 @@ export default function StoreBookPage({ book, related, saved, notify, inCart, on
   onEdit?: () => void;
   /** Sotuvchi do'kon vitrinasini ochish. */
   onShop?: () => void;
+  onMarket: () => void;
 }) {
   const [summaryText, setSummaryText] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
@@ -51,7 +53,10 @@ export default function StoreBookPage({ book, related, saved, notify, inCart, on
   const available = inStock(book);
   /** Do‘kon kitobida faqat boshlang‘ich qism («parcha») ochiladi; bepul e-kitobda to‘liq matn («kitob»). */
   const readLabel = book.ebook?.access === "free" ? "Kitob" : "Parcha";
-  const similar = related.filter((b) => b.id !== book.id && (!book.category || b.category === book.category)).slice(0, 8);
+  const { similar, others } = useMemo(() => relatedBooks(book, related), [book, related]);
+  // Mos kitob topilmasa yon ustun bo'sh qolmaydi: mashhur kitoblar ko'rsatiladi.
+  const side = similar.length ? similar : others.slice(0, 5);
+  const more = (similar.length ? others : others.slice(5)).slice(0, 10);
   const saleEnds = book.salePrice > 0 && book.saleUntil ? new Date(book.saleUntil).toLocaleDateString("ru-RU") : "";
 
   async function summarize() {
@@ -69,6 +74,8 @@ export default function StoreBookPage({ book, related, saved, notify, inCart, on
         title={book.title}
         right={onEdit && <IconButton icon={Pencil} label="Tahrirlash" onClick={onEdit} />}
       />
+      <div className={`sd-book-layout${side.length ? " has-side" : ""}`}>
+      <div className="sd-book-main">
       <section className="zb-book-hero sd-book-hero" style={{ ["--book" as string]: book.color }}>
         <BookCover book={book} size="lg" />
         <div className="zb-book-info">
@@ -134,12 +141,28 @@ export default function StoreBookPage({ book, related, saved, notify, inCart, on
 
       <Reviews bookId={book.id} onNeedLogin={onNeedLogin} />
 
-      {similar.length > 0 && (
-        <section className="zb-panel">
-          <h3>O‘xshash kitoblar</h3>
-          <div className="sd-rail">
-            {similar.map((b) => <BookTile key={b.id} book={b} onOpen={() => onOpen(b)} onAdd={() => onAdd(b)} />)}
+      </div>
+      {side.length > 0 && (
+        <aside className="sd-book-side" aria-label={similar.length ? "O‘xshash kitoblar" : "Mashhur kitoblar"}>
+          <h3>{similar.length ? "O‘xshash kitoblar" : "Mashhur kitoblar"}</h3>
+          <div className="sd-side-list">
+            {side.map((b) => (
+              <button key={b.id} type="button" className={`sd-side-book${inStock(b) ? "" : " is-out"}`} onClick={() => onOpen(b)}>
+                <BookCover book={b} size="sm" />
+                <span>
+                  <strong>{b.title}</strong><small>{b.author}</small>
+                  {inStock(b) ? <b className={b.salePrice > 0 ? "is-sale" : ""}>{formatPrice(priceOf(b))}</b> : <em>Tugagan</em>}
+                </span>
+              </button>
+            ))}
           </div>
+        </aside>
+      )}
+      </div>
+      {more.length > 0 && (
+        <section className="sd-section">
+          <SectionHead title="Boshqa kitoblar" action="Marketga o‘tish" onAction={onMarket} />
+          <BookGrid books={more} onOpen={onOpen} onAdd={onAdd} />
         </section>
       )}
       {reading && <EbookReader book={book} onClose={() => setReading(false)} onBuy={() => { setReading(false); if (available) onAdd(book); }} />}

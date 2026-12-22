@@ -1,0 +1,225 @@
+/*
+ * Do'kon joylashuvi: kompyuterda tepadagi navbar, Market karuseli va janr kartalari, kitob sahifasining yon ustuni,
+ * savat (bo'sh va to'la) hamda tugagan kitob qoplamasi. Prefikslar: mk- (Market), ct- (savat).
+ */
+
+/* ── Tepadagi navbar (kompyuter) ── */
+.dock-extra { display: none; }
+@media (min-width: 981px) {
+  .sd { margin-left: 0; padding-top: 96px; }
+  html[data-ui="naqsh"] .sd > .dock[data-mode="store"] {
+    left: 50%; right: auto; top: 12px; bottom: auto; width: min(1200px, calc(100% - 40px)); height: 72px;
+    flex-direction: row; gap: 20px; padding: 0 14px 0 12px; border-radius: 24px; transform: translateX(-50%);
+    background: rgb(255 255 255 / .97); border-color: var(--chiziq);
+  }
+  .sd > .dock .dock-logo { width: 48px; height: 48px; box-shadow: 0 0 0 2px var(--tilla-2); }
+  .sd > .dock .dock-extra { display: block; flex: 0 1 380px; min-width: 0; }
+  .sd > .dock .dock-extra .sd-search { height: 46px; margin: 0; border-radius: 14px; background: var(--qogoz-2); box-shadow: none; font-size: 15px; }
+  .sd > .dock .dock-extra .sd-search:hover { background: var(--chiziq); }
+  .sd > .dock .dock-extra .sd-search span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sd > .dock .dock-items { flex: 1; flex-direction: row; justify-content: flex-end; gap: 4px; }
+  .sd > .dock :is(.dock-item, .dock-star) { display: flex; align-items: center; gap: 8px; width: auto; height: 48px; margin: 0; padding: 0 14px; border-radius: 14px; white-space: nowrap; }
+  .sd > .dock .dock-icon { width: 24px; height: 24px; background: none !important; }
+  .sd > .dock .dock-label { font-size: 14.5px; }
+  .sd > .dock .dock-item:hover { background: var(--qogoz-2); }
+  .sd > .dock .dock-item[aria-current="page"] { background: var(--firuza-och); }
+  .sd > .dock .dock-badge { top: -8px; right: -5px; min-width: 17px; height: 17px; padding: 0 4px; font-size: 10px; line-height: 17px; box-shadow: 0 0 0 2px #fff; }
+  .sd > .dock .dock-star-shape { width: 44px; height: 44px; }
+  .sd > .dock .dock-star-inner { width: 36px; height: 36px; }
+  .sd > .dock .dock-star-inner img { width: 25px; height: 25px; }
+  .sd .sd-page > .sd-search.is-button { display: none; }
+  html[data-ui="naqsh"] .sd .sd-top.has-back { top: 92px; margin-inline: 0; }
+  .sd .sd-top:not(.has-back) { top: 92px; }
+  .sd .sc-op { top: 156px; }
+  .sd .sd-thread { min-height: calc(100dvh - 120px); }
+  .sd .sd-expand { scroll-margin-top: 180px; }
+}
+@media (min-width: 981px) and (max-width: 1120px) {
+  .sd > .dock .dock-extra { flex-basis: 220px; }
+  .sd > .dock :is(.dock-item, .dock-star) { padding: 0 9px; }
+}
+
+/* Xodim panelidagi markaziy yulduz: oq fonda oq ikonka ko'rinmasdi. */
+html[data-ui="naqsh"] .sd > .dock .dock-star-inner > svg { color: var(--lojuvard); }
+
+/* ── Kitob kartasi: bir qatordagi do'kon va narx bir chiziqda; tugagani qora shaffof qoplama ostida ── */
+.sd-tile-shop { margin-top: auto; padding-top: 4px; }
+.sd-tile:not(:has(.sd-tile-shop)) .sd-tile-price { margin-top: auto; }
+.sd-tile.is-out .zb-cover { filter: grayscale(.45); opacity: 1; }
+.sd-soldout { position: absolute; inset: 0; display: grid; place-items: center; border-radius: 5px 12px 12px 5px; background: rgb(15 17 28 / .58); transition: transform .2s; }
+.sd-soldout b { padding: 7px 16px; border-radius: 999px; background: #fff; color: #14162b; font: 800 14px/1.2 var(--f-ui); }
+.sd-tile-cover:hover .sd-soldout { transform: translateY(-3px); }
+.sd-tile.is-out :is(.sd-tile-title, .sd-tile-price strong) { color: var(--siyoh-3); }
+
+/* ── Bosh sahifa: Marketga kirish ── */
+.mk-door { display: flex; align-items: center; gap: 22px; width: 100%; margin-top: 18px; padding: 16px 28px 16px 24px; overflow: hidden; border: 0; border-radius: 24px; background: var(--bozor); color: #fff9e9 !important; text-align: left; transition: background .2s; }
+.mk-door:hover { background: var(--bozor-2); }
+.mk-door-covers { display: flex; flex: none; height: 74px; }
+.mk-door-covers .zb-cover { width: 58px !important; margin-right: -14px; padding: 0; box-shadow: 0 0 0 2px var(--bozor), 0 10px 18px -8px #000a; }
+.mk-door-covers .zb-cover :is(strong, small) { display: none; }
+.mk-door-covers .zb-cover::after { display: none; }
+.mk-door-text { display: grid; flex: 1; gap: 3px; min-width: 0; padding-left: 12px; }
+.mk-door-text strong { font: 600 clamp(19px, 2vw, 24px)/1.15 var(--f-display); }
+.mk-door-text small { color: rgb(255 249 233 / .78); font-size: 14px; }
+.mk-door > svg { flex: none; color: #e5b45f; }
+
+/* ── Market karuseli ── */
+.mk-carousel { position: relative; margin: 6px 0 16px; overflow: hidden; border-radius: 28px; background: var(--bozor); isolation: isolate; }
+.mk-stage { display: grid; height: clamp(340px, 34vw, 430px); }
+.mk-layer { grid-area: 1 / 1; min-width: 0; height: 100%; min-height: 0; opacity: 0; visibility: hidden; transition: opacity .6s, visibility 0s .6s; }
+.mk-layer.is-current { opacity: 1; visibility: visible; transition: opacity .6s, visibility 0s; }
+.mk-slide { container-type: inline-size; position: relative; display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); align-items: center; gap: 24px; height: 100%; padding: 0 clamp(20px, 5%, 64px); overflow: hidden; background: var(--shop); color: #fff; }
+.mk-slide.is-image { grid-template-columns: minmax(0, 640px); }
+.mk-bg { position: absolute; inset: 0; z-index: 0; width: 100%; height: 100%; object-fit: cover; }
+.mk-slide::before { content: ""; position: absolute; inset: 0; z-index: 1; background: linear-gradient(90deg, rgb(10 16 24 / .82), rgb(10 16 24 / .58) 48%, rgb(10 16 24 / .12)); }
+.mk-slide > :not(.mk-bg) { position: relative; z-index: 2; }
+.mk-copy { display: grid; justify-items: start; gap: 12px; min-width: 0; padding-bottom: 34px; }
+.mk-shop { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 5px 12px; border-radius: 999px; background: #fff; color: var(--bozor); font-size: 13px; font-weight: 800; }
+.mk-title { display: block; margin: 0; color: #fff; font: 600 clamp(24px, 4.6cqi, 50px)/1.06 var(--f-display); letter-spacing: -.02em; overflow-wrap: anywhere; text-wrap: balance; }
+.mk-copy p { max-width: 44ch; margin: 0; color: rgb(255 255 255 / .88); font-size: 16px; line-height: 1.5; }
+.mk-cta { display: inline-flex; align-items: center; gap: 8px; min-height: 46px; margin-top: 6px; padding: 0 20px; border: 0; border-radius: 14px; background: #fff; color: #14162b !important; font-size: 15px; font-weight: 800; }
+.mk-cta:hover { background: #f3e6c8; }
+.mk-fan { display: flex; align-items: center; justify-content: center; height: 100%; }
+.mk-fan button { width: min(34%, 176px); padding: 0; border: 0; background: none; transition: transform .3s; }
+.mk-fan button .zb-cover { box-shadow: 0 22px 40px -12px #000c; }
+.mk-fan button:nth-child(1) { z-index: 2; order: 2; transform: scale(1.12); }
+.mk-fan button:nth-child(2) { order: 1; margin-right: -5%; transform: rotate(-8deg); }
+.mk-fan button:nth-child(3) { order: 3; margin-left: -5%; transform: rotate(8deg); }
+.mk-fan button:nth-child(1):hover { transform: scale(1.12) translateY(-6px); }
+.mk-fan button:nth-child(2):hover { transform: rotate(-8deg) translateY(-6px); }
+.mk-fan button:nth-child(3):hover { transform: rotate(8deg) translateY(-6px); }
+.mk-one { display: grid; grid-template-columns: minmax(0, 170px) minmax(0, 1fr); align-items: center; gap: 20px; justify-self: end; width: min(100%, 440px); padding: 18px; border: 0; border-radius: 24px; background: #fff; color: var(--siyoh) !important; text-align: left; }
+.mk-one > span:last-child { display: grid; gap: 6px; min-width: 0; }
+.mk-one > span:last-child strong { font: 600 21px/1.2 var(--f-display); overflow-wrap: anywhere; }
+.mk-one > span:last-child small { color: var(--siyoh-3); font-size: 14px; }
+.mk-one b { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin-top: 4px; color: var(--anor); font-size: 21px; font-weight: 900; }
+.mk-one s { color: var(--siyoh-3); font-size: 14px; font-weight: 600; }
+.mk-nav { position: absolute; bottom: 16px; left: clamp(20px, 5%, 64px); z-index: 3; display: flex; align-items: center; gap: 6px; }
+.mk-nav button { display: grid; place-items: center; height: 34px; min-width: 34px; padding: 0; border: 0; border-radius: 50%; background: rgb(255 255 255 / .16); color: #fff !important; }
+.mk-nav button:hover { background: rgb(255 255 255 / .32); }
+.mk-dots { display: flex; }
+.mk-dots button { min-width: 24px; background: none !important; }
+.mk-dots i { display: block; width: 8px; height: 8px; border-radius: 8px; background: rgb(255 255 255 / .5); transition: width .3s, background .3s; }
+.mk-dots button[aria-current] { min-width: 38px; }
+.mk-dots button[aria-current] i { width: 26px; background: #fff; }
+
+/* ── Janr kartalari ── */
+.mk-cats { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; margin-top: 14px; }
+.mk-cats button { display: flex; align-items: stretch; justify-content: space-between; gap: 8px; min-height: 124px; padding: 16px 0 0 18px; overflow: hidden; border: 0; border-radius: 20px; background: color-mix(in srgb, var(--tint) 16%, #fff); text-align: left; transition: background .2s; }
+.mk-cats button:hover { background: color-mix(in srgb, var(--tint) 27%, #fff); }
+.mk-cat-text { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: 3px; min-width: 0; padding-bottom: 14px; }
+.mk-cat-text svg { margin-bottom: auto; color: var(--bozor); }
+.mk-cat-text strong { font: 600 17px/1.2 var(--f-display); color: var(--bozor); overflow-wrap: anywhere; }
+.mk-cat-text small { color: var(--siyoh-2); font-size: 13px; font-weight: 600; }
+.mk-cat-covers { position: relative; flex: none; width: 104px; }
+.mk-cat-covers .zb-cover { position: absolute !important; top: 14px; right: 14px; width: 66px !important; transform: rotate(7deg); transition: transform .25s; }
+.mk-cat-covers .zb-cover + .zb-cover { top: 26px; right: 46px; transform: rotate(-7deg); }
+.mk-cats button:hover .zb-cover { transform: rotate(0); }
+
+.sm-grid.is-wrap > :nth-child(n) { display: flex; }
+
+/* ── Kitob sahifasi: o'ngda o'xshash kitoblar ── */
+.sd-book-main { min-width: 0; }
+.sd-book-side h3 { margin: 0 0 12px; font: 600 21px/1.2 var(--f-display); color: var(--siyoh); }
+.sd-side-book { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 10px; border: 0; border-radius: 16px; background: none; text-align: left; }
+.sd-side-book:hover { background: var(--qogoz-2); }
+.sd-side-book .zb-cover-sm { flex: none; width: 62px; }
+.sd-side-book .zb-cover-sm > small { display: none; }
+.sd-side-book > span:last-child { display: grid; gap: 3px; min-width: 0; }
+.sd-side-book > span:last-child > strong { display: -webkit-box; overflow: hidden; font: 600 15.5px/1.25 var(--f-display); -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.sd-side-book > span:last-child > small { overflow: hidden; color: var(--siyoh-3); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.sd-side-book > span:last-child > b { font-size: 15px; font-weight: 850; }
+.sd-side-book > span:last-child > b.is-sale { color: var(--anor); }
+.sd-side-book > span:last-child > em { color: var(--siyoh-3); font-size: 13px; font-style: normal; font-weight: 800; }
+.sd-side-book.is-out .zb-cover { filter: grayscale(.6) brightness(.6); }
+@media (min-width: 981px) {
+  .sd-book-layout.has-side { display: grid; grid-template-columns: minmax(0, 1fr) 316px; align-items: start; gap: 28px; }
+  .sd-book-side { position: sticky; top: 164px; margin-top: 6px; padding: 20px 12px 12px; border-radius: 24px; box-shadow: inset 0 0 0 1px var(--chiziq); }
+  .sd-book-side h3 { padding: 0 10px; }
+  .sd-side-list { display: grid; }
+  .sd .sd-book .zb-book-actions { justify-content: flex-start; }
+  .sd .sd-book .zb-book-actions .zb-read-btn { flex: 0 1 180px; }
+}
+@media (max-width: 980px) {
+  .sd-book-side { margin-top: 26px; }
+  .sd-side-list { display: flex; gap: 10px; margin: 0 calc(-1 * clamp(16px, 3vw, 40px)); padding: 0 clamp(16px, 3vw, 40px) 8px; overflow-x: auto; scrollbar-width: none; }
+  .sd-side-list::-webkit-scrollbar { display: none; }
+  .sd-side-book { flex: 0 0 260px; background: var(--qogoz-2); }
+}
+
+/* ── Savat ── */
+.ct-empty { display: grid; grid-template-columns: 1.1fr 1fr; align-items: center; gap: 24px; margin-top: 14px; padding: clamp(24px, 4vw, 52px); overflow: hidden; border-radius: 28px; background: var(--krem-2); }
+.ct-empty h2 { margin: 0 0 10px; font: 600 clamp(26px, 3.6vw, 42px)/1.08 var(--f-display); letter-spacing: -.02em; color: var(--bozor); }
+.ct-empty p { max-width: 42ch; margin: 0 0 22px; color: var(--siyoh-2); font-size: 16px; line-height: 1.55; }
+.ct-empty .sd-btn.is-primary { background: var(--bozor); }
+.ct-basket { position: relative; justify-self: center; width: 280px; height: 230px; }
+.ct-basket .zb-cover { position: absolute !important; left: 88px; top: 0; width: 104px !important; }
+.ct-basket .zb-cover:nth-child(1) { z-index: 1; }
+.ct-basket .zb-cover:nth-child(2) { left: 26px; top: 26px; transform: rotate(-13deg); }
+.ct-basket .zb-cover:nth-child(3) { left: 150px; top: 26px; transform: rotate(13deg); }
+.ct-basket > span:last-child { position: absolute; z-index: 2; right: 10px; bottom: 0; left: 10px; display: grid; place-items: center; height: 116px; border-radius: 18px 18px 44px 44px; background: var(--bozor); color: #e5b45f; }
+@media (min-width: 981px) {
+  .ct-stack { max-width: none; }
+  .ct-stack .sd-cart-group { grid-template-columns: minmax(0, 1fr) 350px; align-items: start; gap: 6px 28px; }
+  .ct-stack .sd-cart-shop { grid-column: 1 / -1; }
+  .ct-side { position: sticky; top: 164px; margin-top: 10px; }
+}
+
+/* ── Banner sozlamalari ── */
+.mk-help { margin: 0 4px 10px; }
+.mk-admin, .mk-form { display: grid; gap: 14px; }
+.mk-admin { margin-bottom: 22px; }
+.mk-admin-row { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); align-items: center; gap: 16px; }
+.mk-admin-row > div:last-child { display: grid; gap: 6px; }
+.mk-preview { overflow: hidden; border-radius: 18px; aspect-ratio: 3 / 1.15; pointer-events: none; }
+.mk-preview .mk-slide { gap: 3%; }
+.mk-preview .mk-copy { gap: 6px; padding: 0; }
+.mk-preview .mk-title { font-size: clamp(13px, 5cqi, 34px); }
+.mk-preview .mk-copy p { display: -webkit-box; overflow: hidden; font-size: clamp(9px, 2.2cqi, 15px); -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.mk-preview .mk-shop { padding: 2px 7px; font-size: clamp(8px, 1.9cqi, 12px); }
+.mk-preview .mk-cta { display: none; }
+.mk-preview .mk-one { grid-template-columns: 42% 1fr; gap: 6%; width: 86%; padding: 4%; border-radius: 12px; }
+.mk-preview .mk-one > span:last-child { gap: 2px; }
+.mk-preview .mk-one > span:last-child :is(strong, b) { font-size: clamp(9px, 2.6cqi, 18px); }
+.mk-preview .mk-one > span:last-child :is(small, s) { font-size: clamp(8px, 1.8cqi, 13px); }
+.mk-pick { display: flex; gap: 10px; padding: 3px 3px 8px; overflow-x: auto; }
+.mk-pick button { display: grid; flex: 0 0 92px; justify-items: center; align-content: start; gap: 6px; padding: 10px 6px; border: 0; border-radius: 14px; background: var(--qogoz-2); font-size: 12px; font-weight: 700; line-height: 1.25; }
+.mk-pick button[aria-pressed="true"] { background: var(--firuza-och); box-shadow: 0 0 0 2px var(--firuza); }
+.mk-pick button:disabled { opacity: .45; }
+
+@media (max-width: 700px) {
+  .mk-door { gap: 14px; padding: 14px 16px; border-radius: 20px; }
+  .mk-door-covers { height: 54px; }
+  .mk-door-covers .zb-cover { width: 40px !important; }
+  .mk-door-covers .zb-cover:nth-child(n+3) { display: none; }
+  .mk-door-text small { font-size: 12.5px; }
+  .mk-carousel { margin-top: 8px; border-radius: 24px; }
+  .mk-stage { height: 410px; }
+  .mk-layer .mk-slide { grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 10px; padding: 22px 18px 60px; }
+  .mk-layer .mk-slide::before { background: linear-gradient(0deg, rgb(10 16 24 / .86), rgb(10 16 24 / .5) 60%, rgb(10 16 24 / .15)); }
+  .mk-layer .mk-slide.is-image { grid-template-rows: 1fr; align-items: end; }
+  .mk-layer .mk-copy { order: 2; gap: 8px; padding: 0; }
+  .mk-layer .mk-copy p { display: -webkit-box; overflow: hidden; font-size: 14px; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .mk-layer .mk-title { font-size: 23px; }
+  .mk-layer .mk-cta { min-height: 42px; margin-top: 2px; }
+  .mk-layer .mk-fan { min-height: 0; }
+  .mk-layer .mk-fan button { width: 92px; }
+  .mk-layer .mk-one { grid-template-columns: 68px minmax(0, 1fr); justify-self: stretch; width: auto; padding: 10px; gap: 12px; border-radius: 18px; }
+  .mk-layer .mk-one > span:last-child strong { font-size: 16px; }
+  .mk-layer .mk-one b { font-size: 17px; margin: 0; }
+  .mk-nav { bottom: 12px; left: 14px; }
+  .mk-cats { grid-template-columns: 1fr 1fr; gap: 10px; }
+  .mk-cats button { min-height: 116px; padding: 14px 0 0 14px; }
+  .mk-cat-text strong { font-size: 15px; }
+  .mk-cat-covers { width: 54px; }
+  .mk-cat-covers .zb-cover { top: 34px; right: -6px; width: 58px !important; }
+  .mk-cat-covers .zb-cover + .zb-cover { display: none; }
+  .sm-grid.is-wrap { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); overflow: visible; }
+  .ct-empty { grid-template-columns: 1fr; justify-items: center; text-align: center; }
+  .ct-empty .sm-hero-actions { justify-content: center; }
+  .ct-basket { order: -1; }
+  .mk-admin-row { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mk-layer, .mk-layer.is-current, .mk-fan button, .mk-dots i, .mk-cat-covers .zb-cover, .sd-soldout { transition: none; }
+}

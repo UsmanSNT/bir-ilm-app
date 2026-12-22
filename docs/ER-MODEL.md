@@ -19,6 +19,7 @@ erDiagram
     users ||--o{ shop_members : "a'zo"
     shops ||--|| store_settings : "sozlamalar (id = shop_id)"
     shops ||--o{ store_quick_replies : "tezkor javoblar"
+    shops ||--o{ shop_banners : "Market bannerlari"
     shops ||--o{ books : "sotadi (kind = store)"
     shops ||--o{ store_orders : "qabul qiladi"
     shops ||--o{ store_threads : "umumiy yozishmalar"
@@ -79,6 +80,17 @@ erDiagram
         text work_end
         boolean auto_reply
         text auto_reply_text
+    }
+    shop_banners {
+        integer id PK
+        text shop_id FK
+        text title
+        text text
+        text layout "books | spotlight | image"
+        text book_ids "JSON, ko'pi bilan 3 ta books.id"
+        text image_file "null = do'kon rangi"
+        boolean active
+        text created_at
     }
     store_quick_replies {
         integer id PK
@@ -222,6 +234,7 @@ erDiagram
 | Buyurtma bitta do'kon uchun: savatda bir nechta do'kon bo'lsa — har biri alohida rasmiylashtiriladi | `placeOrder` (`shopId`) |
 | Yetkazish narxi va rekvizitlar — buyurtma qilingan do'kon sozlamasidan | `store_settings` |
 | Umumiy yozishma har (do'kon, xaridor) juftligi uchun bitta | `store_threads` PK |
+| Market banneri — har do'konga ko'pi bilan 5 ta, faqat o'z kitoblari; vitrinada faol do'konlarniki navbatma-navbat | `server/services/shop-banners.ts` |
 | Sharhga «Foydali» ovozi — bir kishi bir marta, o'z sharhiga emas | `voteReview` |
 
 ## 2. Bir Ilm (klub) — umumiy ko'rinish

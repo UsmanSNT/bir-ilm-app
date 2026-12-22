@@ -386,6 +386,13 @@
       "when": 1797834692936,
       "tag": "0054_marketplace",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "6",
+      "when": 1797910078338,
+      "tag": "0055_shop_banners",
+      "breakpoints": true
     }
   ]
 }

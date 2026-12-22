@@ -31,12 +31,14 @@ import {
   type StoreStaffCandidate,
   type StoreStaffMember,
 } from "@/shared/contract";
+import BannerSettings from "./store-banners";
 import { Card, initialOf, Label, Loading, SwitchRow, TopBar } from "./store-kit";
 
 export default function AdminSettings({ me, myId, onBack }: { me: StoreMe; myId: string; onBack: () => void }) {
   return (
     <>
       <TopBar onBack={onBack} title="Do‘kon sozlamalari" sub="Faqat do‘konga tegishli" />
+      {me.can.settings && <BannerSettings />}
       <SettingsForm canEdit={me.can.settings} />
       <QuickReplies canEdit={me.can.settings} />
       {me.can.staff && <Staff myId={myId} />}

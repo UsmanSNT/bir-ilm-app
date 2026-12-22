@@ -23,6 +23,7 @@ import "./store-d.css";
 import "./naqsh.css";
 import "./store-modern.css";
 import "./store-market.css";
+import "./store-layout.css";
 import "./quiz.css";
 import "./quiz-game.css";
 import "./wisdom.css";

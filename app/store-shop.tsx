@@ -1,14 +1,16 @@
 "use client";
 
-/** Xaridor ekranlari: Bozor (vitrina), Katalog (qidiruv va filtrlar), Javonim (saqlangan kitoblar). */
+/** Xaridor ekranlari: Bosh sahifa, Market (bannerlar, janrlar, qidiruv va filtrlar), Javonim (saqlangan kitoblar). */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ArrowRight, Bell, BellOff, Bookmark, MessageCircle, Search, SlidersHorizontal, Star, Store, Truck, X } from "lucide-react";
 import { formatPrice, inStock, priceOf, type ShopSummary, type StoreBook, type StorePublicSettings, type WishlistItem } from "@/shared/contract";
 import { pickShelfBooks } from "@/lib/store-shelf";
+import { availableFirst } from "@/lib/store-related";
 import { BookCover } from "./store-ui";
 import { SpineShelf } from "./store-shelf";
-import { BookGrid, CategoryRow, CommunityBanner, ExtrasBand, MarketHero, QuickCards, SectionHead, ShopCards } from "./store-market";
-import { AddToCartIcon, Chip, Empty, Loading, Price, Segmented, StockNote, TopBar } from "./store-kit";
+import { MarketCarousel, type Slide } from "./store-carousel";
+import { BookGrid, CategoryCards, CommunityBanner, ExtrasBand, MarketDoor, MarketHero, QuickCards, SectionHead, ShopCards } from "./store-market";
+import { AddToCartIcon, Chip, Empty, Loading, Price, Segmented, TopBar } from "./store-kit";
 
 type Shop = {
   books: StoreBook[];
@@ -38,10 +40,11 @@ export function BookTile({ book, onOpen, onAdd, ribbon, tag }: { book: StoreBook
   return (
     <article className={`sd-tile${available ? "" : " is-out"}`}>
       <div className="sd-tile-media" style={{ "--tint": book.color } as CSSProperties}>
-        <button type="button" className="sd-tile-cover" onClick={onOpen} aria-label={`${book.title} haqida`}>
+        <button type="button" className="sd-tile-cover" onClick={onOpen} aria-label={`${book.title} haqida${available ? "" : " (tugagan)"}`}>
           <BookCover book={book} />
+          {!available && <span className="sd-soldout"><b>Tugagan</b></span>}
         </button>
-        {label && <span className={`sd-ribbon${ribbon === "new" || tag ? " is-new" : ""}`}>{label}</span>}
+        {label && available && <span className={`sd-ribbon${ribbon === "new" || tag ? " is-new" : ""}`}>{label}</span>}
         {available && <button type="button" className="sd-add" onClick={onAdd} aria-label={`${book.title}ni savatga qo‘shish`}><AddToCartIcon /></button>}
       </div>
       <button type="button" className="sd-tile-title" onClick={onOpen}>{book.title}</button>
@@ -54,7 +57,6 @@ export function BookTile({ book, onOpen, onAdd, ribbon, tag }: { book: StoreBook
         <strong className={onSale ? "is-sale" : ""}>{formatPrice(priceOf(book))}</strong>
         {onSale && <s>{formatPrice(book.price)}</s>}
       </span>
-      {!available && <StockNote stock={0} />}
     </article>
   );
 }
@@ -88,9 +90,12 @@ function useScrolledPast(px: number): boolean {
 
 export type CatalogPreset = { category?: string; sale?: boolean; sort?: CatalogSort; query?: string; focus?: boolean };
 
+const byPopular = (a: StoreBook, b: StoreBook) => b.reviews - a.reviews || b.rating - a.rating;
+const byNew = (a: StoreBook, b: StoreBook) => b.createdAt.localeCompare(a.createdAt);
+
 /**
- * Bozor (Kitob bozori bosh sahifasi, maket asosida): hero «Hafta tanlovi», janrlar, Top kitoblar, yashil tasma,
- * yangi kitoblar, chegirmalar, do'konlar, kitob javoni va AI maslahatchi.
+ * Bosh sahifa: hero «Hafta tanlovi», Marketga kirish, Top kitoblar, yashil tasma, do'konlar, javon va AI maslahatchi.
+ * Bannerlar, janrlar, yangi va chegirmadagi kitoblar — alohida «Market» bo'limida (Catalog).
  */
 export function ShopHome({ books, shops, loading, error, onRetry, onOpen, onAdd, unread, onMessages, onCatalog, onAi, onShops, onShop, onShelf }: Shop & {
   shops: ShopSummary[]; loading: boolean; error: string; onRetry: () => void;
@@ -98,20 +103,13 @@ export function ShopHome({ books, shops, loading, error, onRetry, onOpen, onAdd,
   onCatalog: (preset: CatalogPreset) => void; onAi: () => void;
   onShops: () => void; onShop: (shop: ShopSummary) => void; onShelf: () => void;
 }) {
-  const popular = useMemo(() => [...books].sort((a, b) => b.reviews - a.reviews || b.rating - a.rating), [books]);
+  const popular = useMemo(() => availableFirst([...books].sort(byPopular)), [books]);
   const picks = useMemo(() => {
-    const featured = books.filter((b) => b.featured);
+    const featured = popular.filter((b) => b.featured && inStock(b));
     return (featured.length >= 3 ? featured : popular).slice(0, 5);
-  }, [books, popular]);
+  }, [popular]);
   const top = popular.slice(0, 5);
   const shelf = useMemo(() => pickShelfBooks(books), [books]);
-  const sale = useMemo(() => books.filter((b) => b.salePrice > 0).slice(0, 10), [books]);
-  const fresh = useMemo(() => [...books].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 5), [books]);
-  const categories = useMemo(() => {
-    const count = new Map<string, number>();
-    for (const b of books) if (b.category) count.set(b.category, (count.get(b.category) ?? 0) + 1);
-    return [...count.entries()].sort((a, b) => b[1] - a[1]).map(([name]) => name);
-  }, [books]);
   const showChat = useScrolledPast(160);
 
   return (
@@ -128,7 +126,7 @@ export function ShopHome({ books, shops, loading, error, onRetry, onOpen, onAdd,
         <>
           <MarketHero picks={picks} onOpen={onOpen} onCatalog={() => onCatalog({})} onShops={onShops} />
           <QuickCards shops={shops.length} onSale={() => onCatalog({ sale: true })} onShops={onShops} />
-          <CategoryRow categories={categories} onPick={(category) => onCatalog({ category })} onAll={() => onCatalog({})} />
+          <MarketDoor books={popular} shops={shops.length} onOpen={() => onCatalog({})} />
 
           <section className="sd-section">
             <SectionHead title="Top kitoblar" action="Barchasini ko‘rish" onAction={() => onCatalog({ sort: "popular" })} />
@@ -136,13 +134,6 @@ export function ShopHome({ books, shops, loading, error, onRetry, onOpen, onAdd,
           </section>
 
           <ExtrasBand onShops={onShops} onReviews={() => onCatalog({ sort: "popular" })} onShelf={onShelf} />
-
-          <section className="sd-section">
-            <SectionHead title="Yangi kitoblar" action="Barchasi" onAction={() => onCatalog({ sort: "new" })} />
-            <BookGrid books={fresh} tag={() => "Yangi"} onOpen={onOpen} onAdd={onAdd} />
-          </section>
-
-          <Rail title="Chegirmada" sub="Arzonlashgan kitoblar" books={sale} onOpen={onOpen} onAdd={onAdd} onMore={() => onCatalog({ sale: true })} />
 
           {shops.length > 0 && (
             <section className="sd-section">
@@ -178,8 +169,11 @@ const ALL = "";
 /** Qidiruv uchun: kichik harf va o‘zbekcha tutuq belgilarining hamma ko‘rinishi bitta ' ga keltiriladi. */
 const fold = (text: string) => text.toLocaleLowerCase().replace(/[‘’ʻʼ`´]/g, "'");
 
-/** Katalog: qidiruv (nom, muallif, teg), janr, chegirma, mavjudlik va saralash. */
-export function Catalog({ books, onOpen, onAdd, preset }: Shop & { preset: CatalogPreset }) {
+/**
+ * Market: tepada do'konlarning aylanuvchi bannerlari, janr kartalari, yangi va chegirmadagi kitoblar, keyin hamma kitoblar.
+ * Qidirilganda yoki filtr tanlanganda faqat natijalar qoladi. Tugagan kitoblar doim oxirida.
+ */
+export function Catalog({ books, loading, slides, onOpen, onAdd, preset }: Shop & { preset: CatalogPreset; loading: boolean; slides: Slide[] }) {
   const [query, setQuery] = useState(preset.query ?? "");
   const [category, setCategory] = useState(preset.category ?? ALL);
   const [sort, setSort] = useState<CatalogSort>(preset.sort ?? "popular");
@@ -205,18 +199,22 @@ export function Catalog({ books, onOpen, onAdd, preset }: Shop & { preset: Catal
       && (!stockOnly || inStock(b))
       && (!words.length || matches(b)));
     const by: Record<CatalogSort, (a: StoreBook, b: StoreBook) => number> = {
-      popular: (a, b) => b.reviews - a.reviews || b.rating - a.rating,
-      new: (a, b) => b.createdAt.localeCompare(a.createdAt),
+      popular: byPopular,
+      new: byNew,
       cheap: (a, b) => priceOf(a) - priceOf(b),
       expensive: (a, b) => priceOf(b) - priceOf(a),
     };
-    return out.sort(by[sort]);
+    return availableFirst(out.sort(by[sort]));
   }, [books, category, saleOnly, stockOnly, q, sort]);
   const active = Number(saleOnly) + Number(stockOnly) + Number(sort !== "popular");
+  const browsing = !preset.focus && !q && category === ALL && !active;
+  const fresh = useMemo(() => availableFirst([...books].sort(byNew)).slice(0, 10), [books]);
+  const sale = useMemo(() => availableFirst(books.filter((b) => b.salePrice > 0)).slice(0, 10), [books]);
   const reset = () => { setQuery(""); setCategory(ALL); setSaleOnly(false); setStockOnly(false); setSort("popular"); };
 
   return (
     <>
+      {browsing && <MarketCarousel slides={slides} onOpen={onOpen} />}
       <div className={`sd-searchrow${searching ? " is-searching" : ""}`} role="search">
         <label className="sd-search">
           <Search size={19} aria-hidden />
@@ -258,15 +256,22 @@ export function Catalog({ books, onOpen, onAdd, preset }: Shop & { preset: Catal
           </div>
         </div>
       )}
-      {categories.length > 1 && (
+      {browsing ? <CategoryCards books={books} onPick={(name) => { setCategory(name); window.scrollTo({ top: 0 }); }} /> : categories.length > 1 && (
         <div className="sd-chips" role="group" aria-label="Janrlar">
           <button type="button" aria-pressed={category === ALL} onClick={() => setCategory(ALL)}>Barchasi</button>
           {categories.map((c) => <button key={c} type="button" aria-pressed={category === c} onClick={() => setCategory(c)}>{c}</button>)}
         </div>
       )}
       {q && list.length > 0 && <p className="sd-search-count" aria-live="polite">{list.length} ta kitob topildi</p>}
-      {list.length ? (
-        <div className="sd-grid">{list.map((b) => <BookTile key={b.id} book={b} onOpen={() => onOpen(b)} onAdd={() => onAdd(b)} />)}</div>
+      {browsing && (
+        <>
+          <Rail title="Yangi kitoblar" sub="Do‘konlarga endi kelganlari" books={fresh} ribbon="new" onOpen={onOpen} onAdd={onAdd} onMore={() => { setSort("new"); window.scrollTo({ top: 0 }); }} />
+          <Rail title="Chegirmada" sub="Arzonlashgan kitoblar" books={sale} onOpen={onOpen} onAdd={onAdd} onMore={() => { setSaleOnly(true); window.scrollTo({ top: 0 }); }} />
+          {books.length > 0 && <SectionHead title="Barcha kitoblar" />}
+        </>
+      )}
+      {loading && !books.length ? <Loading /> : list.length ? (
+        <div className="sd-grid sm-grid is-wrap">{list.map((b) => <BookTile key={b.id} book={b} onOpen={() => onOpen(b)} onAdd={() => onAdd(b)} />)}</div>
       ) : (
         <Empty icon={Search} title="Kitob topilmadi" text="Boshqa so‘z bilan izlab ko‘ring yoki filtrlarni tozalang." action={<button type="button" className="sd-btn is-ghost" onClick={reset}>Filtrlarni tozalash</button>} />
       )}

@@ -10,11 +10,13 @@ import {
   type AdminInbox,
   type AdminInboxFilter,
   type AdminStoreChat,
+  type BannerInput,
   type CartLine,
   type ConversationPatch,
   type DashboardPeriod,
   type MyReview,
   type MyShop,
+  type ShopBanner,
   type ShopCreateInput,
   type ShopDetail,
   type ShopPatchInput,
@@ -150,6 +152,36 @@ export function useShops(): { shops: ShopSummary[]; loading: boolean; reload: ()
   }, [reload]);
   return { ...state, reload };
 }
+
+// ── Market bannerlari ────────────────────────────────────────────────
+
+const withImages = (d: { items: ShopBanner[] }) => d.items.map((b) => ({ ...b, imageUrl: absoluteUrl(b.imageUrl) }));
+
+/** Market tepasidagi bannerlar; yuklanmasa — bo'sh (namuna slaydlar ko'rinadi). `ready` — birinchi javob keldi. */
+export function useBanners(): { banners: ShopBanner[]; ready: boolean } {
+  const [state, setState] = useState<{ banners: ShopBanner[]; ready: boolean }>({ banners: [], ready: false });
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      call<{ items: ShopBanner[] }>("/store/banners")
+        .then((d) => { if (alive) setState({ banners: withImages(d), ready: true }); })
+        .catch(() => { if (alive) setState((s) => ({ ...s, ready: true })); });
+    };
+    load();
+    window.addEventListener(STORE_CHANGED, load);
+    return () => { alive = false; window.removeEventListener(STORE_CHANGED, load); };
+  }, []);
+  return state;
+}
+
+/** Xodim: joriy do'kon bannerlari. */
+export const fetchMyBanners = () => call<{ items: ShopBanner[] }>(forShop("/store/admin/banners")).then(withImages);
+export const saveBanner = (id: number | null, input: BannerInput): Promise<{ id: number; items: ShopBanner[] }> =>
+  call<{ id?: number; items: ShopBanner[] }>(forShop(`/store/admin/banners${id ? `/${id}` : ""}`), json(id ? "PUT" : "POST", input))
+    .then((d) => ({ id: id ?? d.id!, items: withImages(d) }));
+export const deleteBanner = (id: number) => call<{ items: ShopBanner[] }>(forShop(`/store/admin/banners/${id}`), { method: "DELETE" }).then(withImages);
+export const uploadBannerImage = (id: number, file: Blob) =>
+  call<{ items: ShopBanner[] }>(forShop(`/store/admin/banners/${id}/image`), { method: "POST", headers: { "Content-Type": file.type }, body: file }).then(withImages);
 
 /** Bitta do'kon sahifasi. */
 export function useShop(slug: string | null): { shop: ShopDetail | null; error: string } {

@@ -2,7 +2,7 @@
 
 /** Savat, rasmiylashtirish (yetkazish usuli, manzil, aloqa) va buyurtma qabul qilingan ekran. */
 import { FormEvent, useEffect, useState } from "react";
-import { Check, MapPin, MessageCircle, Minus, Plus, ShoppingBag, Store, Trash2, Truck } from "lucide-react";
+import { ArrowRight, Bookmark, Check, MapPin, MessageCircle, Minus, Plus, ShoppingBag, ShoppingBasket, Store, Trash2, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { addAddress, fetchAddresses, fetchStoreProfile, newOrderId, placeOrder, StoreError, useCart, useStorePublicSettings } from "@/lib/api/store-client";
 import {
@@ -22,6 +22,7 @@ import {
   type StorePublicSettings,
 } from "@/shared/contract";
 import { BookCover } from "./store-ui";
+import { BookGrid, SectionHead } from "./store-market";
 import { Card, Empty, Label, Loading, Price, Segmented, StockNote, TopBar } from "./store-kit";
 
 export type Cart = ReturnType<typeof useCart>;
@@ -60,22 +61,41 @@ export function Totals({ cart, settings, delivery }: { cart: Pick<CartPart, "cou
   );
 }
 
-export function CartScreen({ cart, onBack, onCheckout, onOpen, onCatalog, onShop }: {
+export function CartScreen({ cart, onBack, onCheckout, onOpen, onCatalog, onShop, onAdd, onShelf, suggestions, shelf }: {
   cart: Cart; onBack: () => void; onCheckout: (shopId: string) => void; onOpen: (book: StoreBook) => void; onCatalog: () => void;
-  onShop: (shopId: string) => void;
+  onShop: (shopId: string) => void; onAdd: (book: StoreBook) => void; onShelf: () => void;
+  /** Tavsiya qilinadigan va javonga saqlangan kitoblar (faqat sotuvda borlari). */
+  suggestions: StoreBook[]; shelf: StoreBook[];
 }) {
+  const saved = shelf.filter((b) => !cart.qtyOf(b.id)).slice(0, 5);
+  const more = suggestions.filter((b) => !cart.qtyOf(b.id) && !saved.some((s) => s.id === b.id)).slice(0, 5);
   const parts = cartParts(cart);
   return (
     <>
       <TopBar onBack={onBack} title="Savat" sub={cart.count ? `${cart.count} ta kitob${parts.length > 1 ? ` · ${parts.length} ta do‘kon` : ""}` : undefined} />
       {!cart.ready ? <Loading /> : !cart.items.length ? (
-        <Empty icon={ShoppingBag} title="Savat bo‘sh" text="Yoqqan kitobni savatga qo‘shing — shu yerda yig‘iladi." action={<button type="button" className="sd-btn is-primary" onClick={onCatalog}>Katalogga o‘tish</button>} />
+        <section className="ct-empty">
+          <div>
+            <h2>Savatingiz hozircha bo‘sh</h2>
+            <p>Yoqqan kitobingizdagi savat belgisini bosing, u shu yerda paydo bo‘ladi.</p>
+            <div className="sm-hero-actions">
+              <button type="button" className="sd-btn is-primary" onClick={onCatalog}>Marketga o‘tish<ArrowRight size={17} aria-hidden="true" /></button>
+              <button type="button" className="sd-btn is-ghost" onClick={onShelf}><Bookmark size={17} aria-hidden="true" />Javonim</button>
+            </div>
+          </div>
+          <div className="ct-basket" aria-hidden="true">
+            {suggestions.slice(0, 3).map((b) => <BookCover key={b.id} book={b} />)}
+            <span><ShoppingBasket size={64} strokeWidth={1.4} /></span>
+          </div>
+        </section>
       ) : (
-        <div className="sd-stack">
+        <div className="sd-stack ct-stack">
           {parts.length > 1 && <p className="sd-hint"><Store size={15} />Har bir do‘kon buyurtmasi alohida rasmiylashtiriladi va alohida yetkaziladi.</p>}
           {parts.map((part) => <CartGroup key={part.shopId} cart={cart} part={part} labelled={parts.length > 1} onCheckout={() => onCheckout(part.shopId)} onOpen={onOpen} onShop={() => onShop(part.shopId)} />)}
         </div>
       )}
+      {cart.ready && saved.length > 0 && <section className="sd-section"><SectionHead title="Javoningizdan" action="Javonim" onAction={onShelf} /><BookGrid books={saved} onOpen={onOpen} onAdd={onAdd} /></section>}
+      {cart.ready && more.length > 0 && <section className="sd-section"><SectionHead title="Sizga yoqishi mumkin" action="Market" onAction={onCatalog} /><BookGrid books={more} onOpen={onOpen} onAdd={onAdd} /></section>}
     </>
   );
 }
@@ -113,11 +133,13 @@ function CartGroup({ cart, part, labelled, onCheckout, onOpen, onShop }: {
           );
         })}
       </ul>
+      <div className="ct-side">
       <Totals cart={part} settings={settings} delivery="post" />
       {blocked && <p className="sd-error" role="alert">Ba’zi kitoblar omborda kamaydi — sonini kamaytiring.</p>}
       <button type="button" className="sd-btn is-primary is-block" disabled={blocked} onClick={onCheckout}>
         {labelled ? `${part.shopName}: rasmiylashtirish` : "Rasmiylashtirish"} · {formatPrice(part.total)}
       </button>
+      </div>
     </section>
   );
 }
