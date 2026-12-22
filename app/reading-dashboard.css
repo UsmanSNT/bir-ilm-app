@@ -8,7 +8,7 @@
 .focus-room .focus-clock { font-size: 88px; margin-block: 42px; }
 .focus-exit { position: absolute; top: max(20px, env(safe-area-inset-top)); left: max(20px, env(safe-area-inset-left)); display: flex; align-items: center; gap: 9px; min-height: 44px; padding: 8px 12px; border: 0; background: transparent; color: #253883; }
 @media (max-width: 360px) { .focus-room .focus-clock { font-size: 68px; } }
-.social-profile { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 24px 0; border-top: 8px solid transparent; border-image: url('/assets/adras.png') 20 repeat; }
+.social-profile { display: flex; flex-wrap: wrap; align-items: center; gap: 20px; padding: 24px 0; border-top: 8px solid transparent; border-image: url('/assets/adras.webp') 20 repeat; }
 .profile-identity { display: flex; align-items: flex-start; gap: 16px; flex: 1; min-width: min(100%, 250px); }
 .profile-identity > div { min-width: 0; }
 .profile-identity h2 { font-size: 26px; line-height: 1.3; overflow-wrap: anywhere; }
@@ -116,15 +116,15 @@
 .reader-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 14px 0; border-bottom: 1px solid #dff1f0; }
 .reader-row > div { flex: 1; min-width: 90px; }
 .readers-empty { color: #666377; font-size: 14px; margin-top: 16px; }
-.app-shell .page-heading { border-top: 5px solid transparent; border-image: url('/assets/adras.png') 18 repeat; padding-top: 18px; }
+.app-shell .page-heading { border-top: 5px solid transparent; border-image: url('/assets/adras.webp') 18 repeat; padding-top: 18px; }
 @media (min-width: 981px) {
   body .app-shell { max-width: 1440px; width: calc(100% - 40px); grid-template-columns: 210px minmax(0, 1fr); }
-  .app-shell .desktop-rail { padding: 24px 14px 24px 30px; background: url('/assets/adras.png') left top / 210px repeat-y; box-shadow: inset -190px 0 #fcf9f3; }
+  .app-shell .desktop-rail { padding: 24px 14px 24px 30px; background: url('/assets/adras.webp') left top / 210px repeat-y; box-shadow: inset -190px 0 #fcf9f3; }
   .desktop-rail .brand-with-logo { flex-direction: column; align-items: flex-start; }
   .app-shell .workspace { padding-inline: 28px; }
 }
 @media (min-width: 981px) and (max-width: 1180px) { .social-layout { grid-template-columns: minmax(0,1fr); } .social-aside { grid-row: 1; grid-template-columns: 1fr 1fr; } }
-@media (max-width: 980px) { .app-shell .app-header { border-top: 7px solid transparent; border-image: url('/assets/adras.png') 20 repeat; } .social-layout { grid-template-columns: minmax(0,1fr) 270px; gap: 20px; } }
+@media (max-width: 980px) { .app-shell .app-header { border-top: 7px solid transparent; border-image: url('/assets/adras.webp') 20 repeat; } .social-layout { grid-template-columns: minmax(0,1fr) 270px; gap: 20px; } }
 @media (max-width: 700px) {
   .social-layout { grid-template-columns: minmax(0,1fr); gap: 24px; }
   .social-aside { display: contents; }

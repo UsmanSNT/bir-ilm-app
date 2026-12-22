@@ -234,6 +234,7 @@ erDiagram
 | Buyurtma bitta do'kon uchun: savatda bir nechta do'kon bo'lsa — har biri alohida rasmiylashtiriladi | `placeOrder` (`shopId`) |
 | Yetkazish narxi va rekvizitlar — buyurtma qilingan do'kon sozlamasidan | `store_settings` |
 | Umumiy yozishma har (do'kon, xaridor) juftligi uchun bitta | `store_threads` PK |
+| Yangi hafta kitobi — tanlanishi bilan «Bir Ilm yo'li» haftasiga yoziladi; bildirishnoma hammaga bitta, o'qiganlar `notification_reads` da | `server/services/journey.ts`, `server/services/notifications.ts` |
 | Market banneri — har do'konga ko'pi bilan 5 ta, faqat o'z kitoblari; vitrinada faol do'konlarniki navbatma-navbat | `server/services/shop-banners.ts` |
 | Sharhga «Foydali» ovozi — bir kishi bir marta, o'z sharhiga emas | `voteReview` |
 

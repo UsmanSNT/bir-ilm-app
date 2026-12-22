@@ -4,9 +4,10 @@
  * Hafta kitobiga suhbat vaqti belgilanganda (yoki o'zgartirilganda) kitob nomi va shu haftaning shanbasi
  * ro'yxatga yoziladi: tartib raqami «Biz haqimizda» tayanch nuqtasidan hisoblanadi (masalan, 248-kitob).
  * Shanba kuni soat 24:00 (Seul, yakshanba 00:00) o'tgach hafta kitobi e'londan tushadi — suhbat holatidan qat'i nazar.
+ * Suhbat vaqti belgilanmagan bo'lsa ham, hafta kitobi tanlanishi bilan shu haftaga yoziladi (`linkWeekBook`).
  * Hafta tugagach admin o'sha kitobni qayta tanlasa, u yangi suhbat vaqti belgilanguncha e'londa turadi.
  */
-import { and, asc, desc, eq, gte, isNotNull, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, ne } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
 import { badRequest, notFound } from "@/server/http/errors";
@@ -16,6 +17,8 @@ import { getAbout } from "./about";
 import { createLibraryBookFromJourney, listCatalog } from "./books";
 
 const { books, journeyBooks, journeyHolidays, liveSessions } = schema;
+
+const WEEK_MS = 7 * 86_400_000;
 
 const toJourneyBook = (row: typeof journeyBooks.$inferSelect): JourneyBook => ({
   number: row.number,
@@ -87,11 +90,13 @@ export async function importJourneyTitles(db: Database, { items }: JourneyImport
   return { items: await listJourneyBooks(db), saved: statements.length, skipped: rows.filter((row) => linked.has(row.number)).map((row) => row.number) };
 }
 
-const findLibraryBook = (db: Database, title: string) =>
-  db.query.books.findFirst({
-    where: and(eq(books.kind, "library"), sql`lower(trim(${books.title})) = ${title.trim().toLowerCase()}`),
-    columns: { id: true, title: true, author: true },
-  });
+/** Nomlar JS'da solishtiriladi: SQLite `lower()` faqat lotin harflarini kichraytiradi (kirill nomlar topilmasdi). */
+const titleKey = (title: string) => title.trim().toLowerCase();
+
+async function findLibraryBook(db: Database, title: string) {
+  const rows = await db.select({ id: books.id, title: books.title, author: books.author }).from(books).where(eq(books.kind, "library"));
+  return rows.find((row) => titleKey(row.title) === titleKey(title));
+}
 
 /**
  * Suhbat vaqtini yo'l ro'yxatiga yozadi. Kutubxonada shu nomli kitob bo'lmasa (masalan, boshqa mavzudagi suhbat)
@@ -116,6 +121,36 @@ export async function recordJourneyBook(db: Database, bookTitle: string, schedul
   await db
     .delete(journeyBooks)
     .where(and(eq(journeyBooks.bookId, book.id), ne(journeyBooks.number, number), gte(journeyBooks.discussedOn, saturdayOnOrAfter(now))));
+}
+
+/**
+ * Hafta kitobi tanlanganda uni «Bir Ilm yo'li» javoniga yozadi (suhbat vaqti hali belgilanmagan bo'lsa ham).
+ * Kitob biror haftaga bog'langan bo'lsa — tegilmaydi. Hafta boshqa kitobniki bo'lsa: o'sha kitobga suhbat
+ * belgilangan bo'lsa — keyingi bo'sh hafta olinadi, aks holda (tanlov almashtirildi) yangi kitob o'rnini oladi.
+ * Keyin suhbat vaqti belgilansa, `recordJourneyBook` aniq haftaga ko'chiradi.
+ */
+export async function linkWeekBook(db: Database, bookId: string, now = Date.now()): Promise<void> {
+  const linked = await db.query.journeyBooks.findFirst({ where: eq(journeyBooks.bookId, bookId), columns: { number: true } });
+  const book = await db.query.books.findFirst({ where: eq(books.id, bookId), columns: { title: true, author: true } });
+  if (linked || !book) return;
+  const { anchor } = await getAbout(db);
+  const talks = await db.select({ title: liveSessions.bookTitle, at: liveSessions.scheduledAt }).from(liveSessions).where(eq(liveSessions.audience, "public"));
+  const hasTalk = (title: string, saturday: string) =>
+    talks.some((talk) => titleKey(talk.title) === titleKey(title) && Number.isFinite(Date.parse(talk.at)) && saturdayOnOrAfter(Date.parse(talk.at)) === saturday);
+
+  let discussedOn = saturdayOnOrAfter(now);
+  // Shanba kechqurun hafta allaqachon tugagan — keyingi shanba.
+  if (now >= saturdaySessionAt(discussedOn)! + WEEK_END_AFTER_SESSION_MS) discussedOn = saturdayOnOrAfter(now + WEEK_MS);
+  for (let step = 0; step < JOURNEY_LIMITS.weeksAhead; step++, discussedOn = saturdayOnOrAfter(saturdaySessionAt(discussedOn)! + WEEK_MS)) {
+    const number = sessionNumberOf(anchor, discussedOn);
+    if (number === null || number < 1) return;
+    const existing = await db.query.journeyBooks.findFirst({ where: eq(journeyBooks.number, number) });
+    if (existing?.bookId && hasTalk(existing.title, discussedOn)) continue;
+    const stamp = new Date(now).toISOString();
+    const set = { discussedOn, title: book.title, author: book.author, bookId, updatedAt: stamp };
+    await db.insert(journeyBooks).values({ number, ...set, createdAt: stamp }).onConflictDoUpdate({ target: journeyBooks.number, set });
+    return;
+  }
 }
 
 /** Hafta tugashi: muhokama shanbasi 13:00 UTC dan 2 soat keyin = yakshanba 00:00 Seul (KST). */
@@ -143,6 +178,18 @@ export async function weekBookOnAir(db: Database, bookId: string, now = Date.now
   const endsAt = session + WEEK_END_AFTER_SESSION_MS;
   if (now < endsAt) return true;
   return Boolean(book.activeSince && Date.parse(book.activeSince) >= endsAt);
+}
+
+export type WeekBook = { id: string; title: string; author: string; since: string };
+
+/** Hozir e'londagi hafta kitobi (`since` — qachon e'lon qilingan); haftasi tugagan bo'lsa — null. */
+export async function currentWeekBook(db: Database): Promise<WeekBook | null> {
+  const row = await db.query.books.findFirst({
+    where: and(eq(books.kind, "library"), eq(books.active, true)),
+    columns: { id: true, title: true, author: true, activeSince: true },
+  });
+  if (!row || !(await weekBookOnAir(db, row.id))) return null;
+  return { id: row.id, title: row.title, author: row.author, since: row.activeSince ?? "" };
 }
 
 type JourneyRow = typeof journeyBooks.$inferSelect;

@@ -51,6 +51,7 @@ import { type CommunityComment, type LeaderboardMember } from "./app-data";
 import { RESET_TOKEN_PATTERN, type Book } from "@/shared/contract";
 import { ResetPasswordForm } from "./password-auth";
 import { TwoFactorDialog } from "./two-factor";
+import { useCatalog } from "@/lib/api/books-client";
 import { useViewer } from "@/lib/api/roles-client";
 import { markNotificationsRead, refreshNotifications, useNotifications } from "@/lib/api/notifications-client";
 import { absoluteUrl } from "@/lib/api/config";
@@ -484,6 +485,7 @@ export default function App() {
     observer.observe(header);
     headerObserver.current = observer;
   }, []);
+  const catalogItems = useCatalog().items;
   const inbox = useNotifications(Boolean(viewer?.signedIn));
   // Qo'ng'iroqcha — faqat Bir Ilm: yangi e'lonlar va bildirishnomalar. Do'kon xabarlari faqat do'kon ichida.
   const bell = unreadAnnouncements.length + inbox.unread;
@@ -949,6 +951,15 @@ export default function App() {
                   announcements={unreadAnnouncements}
                   onOpenNotification={(item) => {
                     void markNotificationsRead({ ids: [item.id] });
+                    if (item.type === "week_book") {
+                      const book = catalogItems.find((entry) => entry.id === item.bookId);
+                      setModal("");
+                      if (book) {
+                        setSelected(book);
+                        setModal("book");
+                      } else go("shelf");
+                      return;
+                    }
                     openPost(item.postId, item.replyId);
                   }}
                   onOpenAnnouncement={(item) => {

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import type { AdminUser, AdminUserKind, AdminUsersSummary, LinkCode, Session, UserRole, Viewer } from "@/shared/contract";
 import { API_PREFIX } from "./config";
+import { shareRequest } from "./share-request";
 
 type Envelope<T> = { data?: T; error?: { message?: string } };
 
@@ -19,7 +20,11 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const VIEWER_CHANGED_EVENT = "bir-viewer-changed";
-export const notifyViewerChanged = () => window.dispatchEvent(new Event(VIEWER_CHANGED_EVENT));
+const viewerRequest = shareRequest(() => call<Viewer>("/auth/session"));
+export const notifyViewerChanged = () => {
+  viewerRequest.reset();
+  window.dispatchEvent(new Event(VIEWER_CHANGED_EVENT));
+};
 
 export function fetchViewer(): Promise<Viewer> {
   return call<Viewer>("/auth/session");
@@ -47,7 +52,7 @@ export function useViewer(): Viewer | null {
   const [viewer, setViewer] = useState<Viewer | null>(null);
   useEffect(() => {
     let alive = true;
-    const load = () => fetchViewer().then((v) => alive && setViewer(v)).catch(() => {});
+    const load = () => viewerRequest.load().then((v) => alive && setViewer(v)).catch(() => {});
     void load();
     // Profil rasmi/ma'lumoti o'zgarganda boshqa ekranlar ham yangilansin.
     window.addEventListener(VIEWER_CHANGED_EVENT, load);

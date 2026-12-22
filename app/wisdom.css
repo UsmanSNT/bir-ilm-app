@@ -35,7 +35,7 @@
 .wisdom-dialog::after { content: ""; position: absolute; inset: 12px; border: 1px dashed #efdfbb; border-radius: 15px; pointer-events: none; }
 .wisdom-dialog > * { position: relative; z-index: 1; }
 .wisdom-dialog:focus { outline: none; }
-.wisdom-band { position: absolute !important; top: 0; left: 50%; width: 132px; height: 12px; border-radius: 0 0 10px 10px; background: url("/assets/adras.png") center / auto 260% repeat-x; transform: translateX(-50%); box-shadow: 0 2px 6px #0000001f; }
+.wisdom-band { position: absolute !important; top: 0; left: 50%; width: 132px; height: 12px; border-radius: 0 0 10px 10px; background: url("/assets/adras.webp") center / auto 260% repeat-x; transform: translateX(-50%); box-shadow: 0 2px 6px #0000001f; }
 .wisdom-x {
   position: absolute !important; top: 16px; right: 16px; z-index: 2 !important; display: grid; place-items: center; width: 36px; height: 36px; padding: 0;
   border: 1px solid #e3cc98; border-radius: 50%; background: #fffbf3; color: var(--siyoh-2); cursor: pointer;

@@ -110,8 +110,24 @@ try {
 
   // --- Suhbat vaqti belgilanmagan kitob muddatsiz turadi --------------------------
   assert.equal((await weekBook()).activeBookId, id);
+  // Hafta shanba 15:00 UTC da tugaydi: shundan keyin tanlangan kitob keyingi shanbaga yoziladi.
+  const weekNow = (now = Date.now()) => {
+    const saturday = saturdayOnOrAfter(now);
+    return now >= saturdaySessionAt(saturday) + 2 * 3_600_000 ? plusWeek(saturday) : saturday;
+  };
+  assert.deepEqual(ours(), [{ number: sessionNumberOf(anchor, weekNow()), discussedOn: weekNow() }], "Hafta kitobi darhol javonga yoziladi");
+  // Tanlov almashtirilsa (suhbat hali belgilanmagan) — yangi kitob shu haftani oladi, keyin asl kitob qaytariladi.
+  const swap = (await admin.call(books.POST, "/api/v1/books", { method: "POST", body: { title: "ЎТКАН КУНЛАР синов", author: "M" }, expect: 201 })).data;
+  createdBooks.push(swap.id);
+  const swapped = (await admin.call(book.PATCH, `/api/v1/books/${swap.id}`, { method: "PATCH", params: { id: swap.id }, body: { active: true, journeyNumber: null } })).data;
+  assert.equal(swapped.journeyNumber, sessionNumberOf(anchor, weekNow()));
   assert.deepEqual(ours(), []);
-  console.log("PASS: Suhbat vaqti belgilanmagan hafta kitobi e'londa turadi, ro'yxatga yozilmaydi.");
+  // Suhbati belgilangan kitob haftasini boshqa tanlov tortib olmaydi (kirill nom ham topiladi).
+  const swapTalk = (await admin.call(live.POST, "/api/v1/live", { method: "POST", body: { bookTitle: "Ўткан кунлар синов", title: "S", scheduledAt: at(weekNow()) }, expect: 201 })).data;
+  createdTalks.push(swapTalk.id);
+  await admin.call(book.PATCH, `/api/v1/books/${id}`, { method: "PATCH", params: { id }, body: { active: true } });
+  assert.deepEqual(ours().map((r) => r.discussedOn), [plusWeek(weekNow())], "Band hafta o'tkazib yuboriladi");
+  console.log("PASS: Hafta kitobi tanlanishi bilan javonga yoziladi; almashtirish va band hafta to'g'ri hal qilinadi.");
 
   // --- Suhbat belgilanganda kitob nomi va shanbasi ro'yxatga yoziladi --------------
   const next = saturdayOnOrAfter(Date.now() + 7 * DAY);

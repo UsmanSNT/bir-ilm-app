@@ -6,7 +6,7 @@
 .profile-space button:focus-visible, .profile-space summary:focus-visible { outline: 2px solid var(--p-green); outline-offset: 4px; }
 .p-header { display: grid; grid-template-columns: 42px 1fr 42px; align-items: center; min-height: 76px; position: relative; }
 .p-header h1 { font-size: 19px; font-weight: 750; text-align: center; letter-spacing: -.4px; }
-.p-view-profile .p-header::before { content: ""; position: absolute; inset: 0 -30px; background: url('/assets/adras.png') center 45% / 390px; opacity: .055; pointer-events: none; mask-image: linear-gradient(#000, transparent); }
+.p-view-profile .p-header::before { content: ""; position: absolute; inset: 0 -30px; background: url('/assets/adras.webp') center 45% / 390px; opacity: .055; pointer-events: none; mask-image: linear-gradient(#000, transparent); }
 .p-icon, .p-brand-mark { display: grid; place-items: center; width: 42px; height: 42px; border: 0; background: transparent; color: var(--p-ink); border-radius: 50%; }
 .p-icon:hover { background: #faf5ea; }
 .p-brand-mark { color: var(--p-green); }

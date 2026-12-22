@@ -72,7 +72,7 @@ ${meta.map(([key, value]) => `<meta property="${key}" content="${escape(value)}"
     box-shadow: 0 0 0 1px #e8d6ae, 0 30px 60px -30px #000c;
   }
   .card::before { content: ""; position: absolute; inset: 8px; border: 1px solid #e3cc98; border-radius: 16px; pointer-events: none; }
-  .band { position: absolute; top: 0; left: 50%; width: 120px; height: 12px; border-radius: 0 0 9px 9px; transform: translateX(-50%); background: url("/assets/adras.png") center / auto 260% repeat-x; }
+  .band { position: absolute; top: 0; left: 50%; width: 120px; height: 12px; border-radius: 0 0 9px 9px; transform: translateX(-50%); background: url("/assets/adras.webp") center / auto 260% repeat-x; }
   .eyebrow { margin: 0; color: #a5782a; font-size: 12px; font-weight: 800; letter-spacing: .2em; text-transform: uppercase; }
   blockquote { margin: 16px 0 12px; color: #161b3b; font: italic 600 clamp(22px, 6vw, 27px)/1.4 Georgia, "Times New Roman", serif; }
   .author { margin: 0; color: #8a7a55; font-size: 14px; font-weight: 650; }

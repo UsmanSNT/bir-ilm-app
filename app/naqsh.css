@@ -648,6 +648,7 @@ body .app-shell[hidden] { display: none; }
 .notification-badge { position: absolute; right: -3px; bottom: -3px; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: #fff; box-shadow: 0 0 0 2px var(--sahifa); }
 .notification-badge.is-reaction { background: var(--anor); }
 .notification-badge.is-reply { background: var(--firuza); }
+.notification-badge.is-week_book { background: var(--firuza); }
 .notification-badge.is-reply_to_reply { background: var(--lojuvard-2); }
 .notification-copy strong { font-weight: 600; line-height: 1.4; }
 .notification-copy strong b { font-weight: 800; }

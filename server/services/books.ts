@@ -10,7 +10,7 @@ import { and, desc, eq, getTableColumns, inArray, ne, sql } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
 import { notFound } from "@/server/http/errors";
-import { setBookJourneyNumber, weekBookOnAir } from "./journey";
+import { linkWeekBook, setBookJourneyNumber, weekBookOnAir } from "./journey";
 import { ebookAccessFor, ebookSourceOf, MAIN_SHOP_ID, type Book, type BookTrack, type CreateBookInput, type ReorderTracksInput, type UpdateBookInput } from "@/shared/contract";
 
 const { books, bookTracks, bookEbooks, journeyBooks } = schema;
@@ -252,7 +252,10 @@ export async function updateBook(db: Database, id: string, input: UpdateBookInpu
   }
   await db.update(books).set({ ...patch, updatedAt: now() }).where(eq(books.id, id));
   // `journeyNumber` yuborilgan bo'lsa (null — bog'lanishni olib tashlash) — «Bir Ilm yo'li» yangilanadi.
-  if (!store && journeyNumber !== undefined) await setBookJourneyNumber(db, id, journeyNumber);
+  // Hafta kitobi raqamsiz saqlansa — javonda ko'rinishi uchun shu haftaga o'zi bog'lanadi.
+  const wasLinked = !store && Boolean(await db.query.journeyBooks.findFirst({ where: eq(journeyBooks.bookId, id), columns: { number: true } }));
+  if (!store && active && journeyNumber == null && !wasLinked) await linkWeekBook(db, id);
+  else if (!store && journeyNumber !== undefined) await setBookJourneyNumber(db, id, journeyNumber);
   return getBook(db, id);
 }
 

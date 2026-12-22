@@ -98,7 +98,7 @@ export async function renderWisdomImage(wisdom: Wisdom, now = new Date()): Promi
     document.fonts.load('700 52px "Fraunces Variable"'),
     document.fonts.load('800 30px "Manrope Variable"'),
   ]).catch(() => undefined);
-  const [tile, adras, logo] = await Promise.all([loadImage("/assets/girih-koshin.webp"), loadImage("/assets/adras.png"), loadImage("/assets/bir-ilm-logo.jpg")]);
+  const [tile, adras, logo] = await Promise.all([loadImage("/assets/girih-koshin.webp"), loadImage("/assets/adras.webp"), loadImage("/assets/bir-ilm-logo.jpg")]);
 
   const canvas = document.createElement("canvas");
   canvas.width = W;

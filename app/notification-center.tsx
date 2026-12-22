@@ -5,7 +5,7 @@
  * Do'kon xabarlari bu yerda emas: ular faqat Book Store ichida (do'kon Bir Ilm'dan alohida).
  * Ochilgan bildirishnoma ro'yxatdan chiqadi va foydalanuvchi o'sha post yoki izohga olib boriladi.
  */
-import { CheckCheck, ChevronRight, CornerDownRight, Heart, Megaphone, MessageCircle } from "lucide-react";
+import { BookOpen, CheckCheck, ChevronRight, CornerDownRight, Heart, Megaphone, MessageCircle } from "lucide-react";
 import type { AppNotification, NotificationType } from "@/shared/contract";
 import { absoluteUrl } from "@/lib/api/config";
 import { formatDate } from "./community/post-card";
@@ -15,12 +15,14 @@ const ACTION_TEXT: Record<NotificationType, (emoji: string) => string> = {
   reaction: (emoji) => (emoji ? `postingizga ${emoji} reaksiya bildirdi` : "postingizga reaksiya bildirdi"),
   reply: () => "postingizga izoh qoldirdi",
   reply_to_reply: () => "izohingizga javob yozdi",
+  week_book: () => "yangi hafta kitobini e’lon qildi",
 };
 
 const TYPE_ICON: Record<NotificationType, typeof Heart> = {
   reaction: Heart,
   reply: MessageCircle,
   reply_to_reply: CornerDownRight,
+  week_book: BookOpen,
 };
 
 export type NotificationCenterProps = {
@@ -50,7 +52,7 @@ export default function NotificationCenter({
         <div className="notification-empty">
           <span className="notification-icon"><CheckCheck size={20} /></span>
           <strong>Yangi bildirishnoma yo‘q</strong>
-          <small>Postlaringizga reaksiya yoki izoh qoldirilsa, shu yerda ko‘rinadi.</small>
+          <small>Postlaringizga reaksiya yoki izoh qoldirilsa va yangi hafta kitobi chiqsa, shu yerda ko‘rinadi.</small>
         </div>
       )}
 

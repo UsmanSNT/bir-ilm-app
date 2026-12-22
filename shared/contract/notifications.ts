@@ -1,10 +1,10 @@
 /**
- * Shaxsiy bildirishnomalar (qo'ng'iroqcha): postingizga reaksiya, izoh va izohingizga javob.
+ * Bildirishnomalar (qo'ng'iroqcha): postingizga reaksiya, izoh, izohingizga javob va yangi hafta kitobi (hammaga).
  * Ro'yxatda faqat o'qilmaganlari bo'ladi; ochilgani o'chiriladi.
  */
 import { z } from "zod";
 
-export const NOTIFICATION_TYPES = ["reaction", "reply", "reply_to_reply"] as const;
+export const NOTIFICATION_TYPES = ["reaction", "reply", "reply_to_reply", "week_book"] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 /** Qo'ng'iroqchada bir martada ko'rsatiladigan eng ko'p bildirishnoma. */
@@ -18,8 +18,11 @@ export type AppNotification = {
   id: string;
   type: NotificationType;
   actor: NotificationActor;
+  /** Post; hafta kitobida bo'sh. */
   postId: string;
-  /** Post sarlavhasi yoki matnining boshi. */
+  /** Hafta kitobi (`week_book`); boshqa turlarda yo'q. */
+  bookId?: string;
+  /** Post sarlavhasi yoki matnining boshi; hafta kitobida — nomi va muallifi. */
   postExcerpt: string;
   /** Yangi izoh (izoh turlarida) — bosilganda shu izohga olib boriladi. */
   replyId: string | null;
@@ -29,6 +32,10 @@ export type AppNotification = {
   emoji: string;
   createdAt: string;
 };
+
+/** `week=1` — mijoz hafta kitobi turini biladi. Eski ilovalar noma'lum turda buzilmasligi uchun so'ralmasa yuborilmaydi. */
+export const notificationsQuerySchema = z.object({ week: z.literal("1").optional() });
+export type NotificationsQuery = z.infer<typeof notificationsQuerySchema>;
 
 export type NotificationInbox = {
   items: AppNotification[];

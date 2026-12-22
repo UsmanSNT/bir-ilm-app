@@ -424,7 +424,7 @@
   width: 112px;
   height: 11px;
   border-radius: 0 0 9px 9px;
-  background: url("/assets/adras.png") center / auto 260% repeat-x;
+  background: url("/assets/adras.webp") center / auto 260% repeat-x;
   transform: translateX(-50%);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
 }

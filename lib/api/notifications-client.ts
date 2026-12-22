@@ -33,7 +33,7 @@ function publish(next: NotificationInbox) {
 
 async function load() {
   try {
-    publish(await call<NotificationInbox>("/notifications"));
+    publish(await call<NotificationInbox>("/notifications?week=1"));
   } catch {
     /* tarmoq xatosi: oldingi holat qoladi */
   }

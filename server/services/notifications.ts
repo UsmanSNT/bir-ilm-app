@@ -9,6 +9,8 @@ import { and, desc, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
+import { isSignedIn } from "./accounts";
+import { currentWeekBook } from "./journey";
 import {
   NOTIFICATION_EXCERPT,
   NOTIFICATION_PAGE,
@@ -18,7 +20,7 @@ import {
   type ReceivedReaction,
 } from "@/shared/contract";
 
-const { notifications, postReactions, postReplies, readingPosts, users } = schema;
+const { notificationReads, notifications, postReactions, postReplies, readingPosts, users } = schema;
 
 /** Faollik → Reaksiyalar ro'yxatining uzunligi. */
 const RECEIVED_REACTIONS_LIMIT = 30;
@@ -137,8 +139,36 @@ async function countUnread(db: Database, userId: string): Promise<number> {
   return Number(row?.total ?? 0);
 }
 
-/** Qo'ng'iroqcha: o'qilmagan bildirishnomalar (yangisi tepada) va ularning jami soni. */
-export async function listNotifications(db: Database, userId: string): Promise<NotificationInbox> {
+/**
+ * Yangi hafta kitobi — ro'yxatdan o'tgan hammaga bitta bildirishnoma. Hafta tugasa yoki kitob almashsa o'zi yo'qoladi;
+ * qayta e'lon qilinsa (yangi `since`) yana chiqadi.
+ */
+async function weekBookNotification(db: Database, userId: string): Promise<AppNotification | null> {
+  const book = await currentWeekBook(db);
+  if (!book || !(await isSignedIn(db, userId))) return null;
+  const id = `w:${book.id}:${book.since}`;
+  const read = await db.query.notificationReads.findFirst({
+    where: and(eq(notificationReads.userId, userId), eq(notificationReads.notificationId, id)),
+    columns: { notificationId: true },
+  });
+  if (read) return null;
+  return {
+    id,
+    type: "week_book",
+    actor: { id: "bir-ilm", name: "Bir Ilm", avatarUrl: null },
+    postId: "",
+    bookId: book.id,
+    postExcerpt: excerpt([book.title, book.author].filter(Boolean).join(" · ")),
+    replyId: null,
+    replyExcerpt: "",
+    emoji: "",
+    createdAt: book.since || new Date().toISOString(),
+  };
+}
+
+/** Qo'ng'iroqcha: o'qilmagan bildirishnomalar (yangisi tepada) va ularning jami soni. `withWeek` — hafta kitobi bilan. */
+export async function listNotifications(db: Database, userId: string, withWeek = false): Promise<NotificationInbox> {
+  const week = withWeek ? await weekBookNotification(db, userId) : null;
   const [rows, unread] = await Promise.all([
     inboxQuery(db)
       .where(visibleFor(userId))
@@ -157,7 +187,7 @@ export async function listNotifications(db: Database, userId: string): Promise<N
     emoji: row.emoji,
     createdAt: row.createdAt,
   }));
-  return { items, unread };
+  return week ? { items: [week, ...items], unread: unread + 1 } : { items, unread };
 }
 
 /** Ochilgan bildirishnomalar o'chiriladi (faqat o'ziniki). Qolgan o'qilmaganlar sonini qaytaradi. */
@@ -166,6 +196,10 @@ export async function markNotificationsRead(
   userId: string,
   input: MarkNotificationsReadInput,
 ): Promise<{ unread: number }> {
+  const week = await weekBookNotification(db, userId);
+  if (week && (input.all || input.ids?.includes(week.id))) {
+    await db.insert(notificationReads).values({ userId, notificationId: week.id }).onConflictDoNothing();
+  }
   const mine = eq(notifications.userId, userId);
   await db.delete(notifications).where(input.all ? mine : and(mine, inArray(notifications.id, input.ids ?? [])));
   return { unread: await countUnread(db, userId) };

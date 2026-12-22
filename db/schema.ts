@@ -66,6 +66,16 @@ export const notifications = sqliteTable("notifications", {
   index("idx_notifications_reply").on(t.replyId),
 ]);
 
+/**
+ * O'qilgan umumiy bildirishnomalar (hammaga bitta: «yangi hafta kitobi»). Har foydalanuvchiga alohida qator
+ * tarqatilmaydi — faqat ochganlari shu yerga yoziladi.
+ */
+export const notificationReads = sqliteTable("notification_reads", {
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  notificationId: text("notification_id").notNull(),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (t) => [primaryKey({ columns: [t.userId, t.notificationId] })]);
+
 /** Postga shikoyat: bir foydalanuvchi bir postga bir marta. */
 export const postReports = sqliteTable("post_reports", {
   id: integer("id").primaryKey({ autoIncrement: true }),

@@ -6,6 +6,7 @@ import type { z } from "zod";
 import { forShop } from "./admin-shop";
 import { BOOK_LIMITS, createBookSchema, type Book, type BookComment, type BookCommentPage, type CreateEbookMarkInput, type Ebook, type EbookMark, type EbookSourceInput, type UpdateBookInput } from "@/shared/contract";
 import { API_PREFIX, absoluteUrl } from "./config";
+import { shareRequest } from "./share-request";
 
 type Envelope<T> = { ok?: boolean; data?: T; error?: { message?: string; received?: number } };
 
@@ -21,7 +22,11 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 const CHANGED = "bir-catalog-changed";
-export const notifyCatalogChanged = () => window.dispatchEvent(new Event(CHANGED));
+const catalogRequest = shareRequest(() => call<{ items: Book[]; activeBookId: string | null }>("/books"));
+export const notifyCatalogChanged = () => {
+  catalogRequest.reset();
+  window.dispatchEvent(new Event(CHANGED));
+};
 
 export type Catalog = { items: Book[]; active: Book | null; loading: boolean; error: string };
 
@@ -45,7 +50,7 @@ export function useStoreCatalog(): { items: Book[]; loading: boolean; error: str
 export function useCatalog(): Catalog & { reload: () => void } {
   const [state, setState] = useState<Catalog>({ items: [], active: null, loading: true, error: "" });
   const reload = useCallback(() => {
-    call<{ items: Book[]; activeBookId: string | null }>("/books")
+    catalogRequest.load()
       .then((data) => {
         // Ilovada sahifa https://localhost dan ochiladi — media manzillari serverga ko'rsatilsin.
         const items = data.items.map((b) => ({

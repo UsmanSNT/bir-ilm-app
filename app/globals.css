@@ -60,7 +60,7 @@
 
 body {
   margin: 0;
-  background: #fbf7ee url('/assets/adras.png') repeat;
+  background: #fbf7ee url('/assets/adras.webp') repeat;
   background-size: 280px;
   color: #2b2947;
   font: 500 16px/1.55 var(--f-ui);
@@ -2322,7 +2322,7 @@ input {
 .live-indicator{font-size:11px;color:#de263a;display:flex;align-items:center;gap:5px}.live-indicator i{width:7px;height:7px;background:#e52136;border-radius:50%}
 .live-count{display:flex;align-items:center;gap:4px;font-size:11px;color:#625f72}.live-topbar time{font-size:11px;color:#5e5b6e}
 .live-main{position:relative;min-height:0;flex:1;display:flex;overflow:hidden}.live-main>div:first-child{flex:1;min-width:0}
-.live-portrait{display:block;flex:none;background-image:url('/assets/live-participants.png');background-size:300% 300%;background-repeat:no-repeat;background-color:#e6ddcd;border-radius:50%;width:42px;aspect-ratio:1}
+.live-portrait{display:block;flex:none;background-image:url('/assets/live-participants.webp');background-size:300% 300%;background-repeat:no-repeat;background-color:#e6ddcd;border-radius:50%;width:42px;aspect-ratio:1}
 .live-avatar-circle{display:grid;place-items:center;flex:none;width:42px;aspect-ratio:1;border-radius:50%;background:#212856;color:#fff;font-weight:700;font-size:18px;text-transform:uppercase}
 .live-speakers .live-avatar-circle{width:83px;font-size:32px;outline:2px solid #19265a;outline-offset:3px}
 .live-listeners .live-avatar-circle{width:55px;font-size:22px}
