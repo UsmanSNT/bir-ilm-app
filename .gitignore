@@ -56,3 +56,6 @@ next-env.d.ts
 /ios/App/App/public/
 /ios/App/Pods/
 /ios/App/build/
+
+# Kanvert sahifasining shaxsiy rasmi: repo ochiq, fayl faqat serverda turadi.
+/public/kanvert/shaxsiy/

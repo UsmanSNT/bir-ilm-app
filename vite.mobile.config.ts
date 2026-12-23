@@ -7,9 +7,10 @@
  *
  * Ishga tushirish: `npm run build:mobile`
  */
+import { rm } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import react from "@vitejs/plugin-react";
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 
 const projectRoot = fileURLToPath(new URL("./", import.meta.url));
 const nextImageShim = fileURLToPath(new URL("./mobile/shims/next-image.tsx", import.meta.url));
@@ -19,6 +20,16 @@ const nextImageShim = fileURLToPath(new URL("./mobile/shims/next-image.tsx", imp
  * MAJBURIY: qaysi serverga murojaat qilishni build paytida bilishi kerak.
  */
 const apiBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL ?? "";
+
+/**
+ * `public/kanvert` — faqat veb-serverda turadigan mustaqil sahifa. `publicDir`
+ * uni ham ko'chiradi, ilova paketiga esa u kirmasligi kerak.
+ */
+const webOnlyPages = (): Plugin => ({
+  name: "bir-ilm:web-only-pages",
+  apply: "build",
+  closeBundle: () => rm(fileURLToPath(new URL("./mobile/dist/kanvert", import.meta.url)), { recursive: true, force: true }),
+});
 
 export default defineConfig(({ mode }) => {
   if (mode === "production" && !apiBaseUrl) {
@@ -37,7 +48,7 @@ export default defineConfig(({ mode }) => {
     // `public/` dagi rasmlar va ikonkalar ilova ichiga ko'chiriladi.
     publicDir: fileURLToPath(new URL("./public", import.meta.url)),
 
-    plugins: [react()],
+    plugins: [react(), webOnlyPages()],
 
     resolve: {
       alias: [

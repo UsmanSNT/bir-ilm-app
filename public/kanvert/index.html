@@ -3,692 +3,92 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#4a0f22">
-<meta name="robots" content="noindex">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#12040a">
 <title>Sening uchun</title>
 <link rel="icon" href="data:,">
+<link rel="preload" href="/kanvert/fonts/la-belle-aurore-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="modulepreload" href="/kanvert/vendor/three.js">
 <style>
-  :root {
-    --wine: #4a0f22;
-    --wine-deep: #2a0712;
-    --rose: #d9456e;
-    --rose-deep: #a52a50;
-    --blush: #fde4ec;
-    --gold: #e7bd6b;
-    --gold-deep: #b07d2f;
-    --ink: #3b1424;
-    /* Kanvert o'lchami: ekran eniga ham, balandligiga ham moslashadi. */
-    --w: min(86vw, 340px, 36dvh);
-    --h: calc(var(--w) * 0.66);
-    --d: 14px;
-    /* Qog'oz ustidagi mayda nuqtali naqsh (tashqi rasmsiz). */
-    --dots: radial-gradient(circle, rgba(255, 255, 255, 0.55) 0 1.4px, transparent 2px) 0 0 / 16px 16px;
-  }
+@font-face {
+  font-family: "Kanvert Qo'lyozma";
+  src: url("/kanvert/fonts/la-belle-aurore-latin-400-normal.woff2") format("woff2");
+  font-display: block;
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; background: #12040a; color: #f6e6d6; overflow: hidden; }
+body { font-family: "Kanvert Qo'lyozma", Georgia, serif; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
 
-  *, *::before, *::after { box-sizing: border-box; }
-  [hidden] { display: none !important; }
+#stage {
+  position: fixed; inset: 0; touch-action: none; cursor: grab;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  opacity: 0; transition: opacity 1.6s ease;
+}
+#stage:active { cursor: grabbing; }
+[data-mode="3d"] #stage { opacity: 1; }
+#scene { display: block; width: 100%; height: 100%; }
+#stage::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse at 50% 46%, transparent 68%, rgb(10 1 5 / 0.55) 128%);
+}
+.spot {
+  position: absolute; left: 0; top: 0; z-index: 1; padding: 0; border: 0; border-radius: 50%;
+  background: none; cursor: pointer; touch-action: none;
+}
+.spot:focus-visible, #again:focus-visible { outline: 2px solid #ffe0b0; outline-offset: 4px; }
 
-  body {
-    margin: 0;
-    min-height: 100dvh;
-    overflow-x: hidden;
-    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-    color: #fbe9ef;
-    background: radial-gradient(ellipse at 50% 30%, #7a2842 0, var(--wine) 50%, var(--wine-deep) 100%);
-    -webkit-tap-highlight-color: transparent;
-  }
+#hint {
+  position: fixed; left: 0; right: 0; bottom: calc(env(safe-area-inset-bottom) + 20px); z-index: 2; padding: 0 24px;
+  text-align: center; font-size: clamp(21px, 2.6vmin, 27px); line-height: 1.35; pointer-events: none;
+  text-shadow: 0 1px 10px #12040a, 0 0 3px #12040a; opacity: 0; transition: opacity 0.8s ease;
+}
+#hint.on { opacity: 1; }
+#again {
+  position: fixed; right: 12px; top: calc(env(safe-area-inset-top) + 8px); z-index: 2; min-height: 44px; padding: 6px 14px;
+  border: 0; background: none; color: inherit; font: inherit; font-size: 22px; opacity: 0.72; cursor: pointer;
+}
+#again:hover { opacity: 1; }
 
-  .stage {
-    min-height: 100dvh;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 18px;
-    padding: 24px 16px;
-  }
-
-  /* Perspektiva va suzish animatsiyasi. Perspektiva shu elementda: kanvert 3D kontekstida. */
-  .float {
-    position: relative;
-    width: var(--w);
-    height: var(--h);
-    perspective: 1100px;
-    animation: bob 4.6s ease-in-out infinite;
-  }
-  .float::after {
-    content: "";
-    position: absolute;
-    left: 12%;
-    right: 12%;
-    bottom: -30px;
-    height: 22px;
-    background: radial-gradient(closest-side, rgba(20, 0, 8, 0.55), transparent);
-    filter: blur(3px);
-    pointer-events: none;
-  }
-
-  .envelope {
-    position: absolute;
-    inset: 0;
-    transform-style: preserve-3d;
-    transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1);
-    cursor: grab;
-    touch-action: none;
-    user-select: none;
-  }
-  .envelope.is-dragging {
-    cursor: grabbing;
-    transition: none;
-  }
-
-  /* Kanvert jismi: old, orqa, ikki yon, yuqori va pastki qirralar — yopiq quti. */
-  .face,
-  .side {
-    position: absolute;
-  }
-  .face {
-    inset: 0;
-    border-radius: 10px;
-    backface-visibility: hidden;
-    -webkit-backface-visibility: hidden;
-  }
-  .front {
-    transform: translateZ(calc(var(--d) / 2));
-    background: linear-gradient(165deg, #ef7a96 0%, var(--rose) 55%, var(--rose-deep) 100%);
-    box-shadow: inset 0 0 0 1px rgba(231, 189, 107, 0.45);
-  }
-  .front::before {
-    content: "";
-    position: absolute;
-    inset: 12px;
-    border: 1px solid rgba(231, 189, 107, 0.55);
-    border-radius: 6px;
-  }
-  .fold {
-    position: absolute;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-  }
-  .fold path {
-    fill: none;
-    stroke: rgba(231, 189, 107, 0.7);
-    stroke-width: 1.4px;
-    vector-effect: non-scaling-stroke;
-  }
-  .back {
-    transform: rotateY(180deg) translateZ(calc(var(--d) / 2));
-    background: var(--dots), linear-gradient(160deg, #c8456d, #8f1d40);
-    box-shadow: inset 0 0 0 1px rgba(231, 189, 107, 0.35);
-  }
-  .side {
-    background: #8f1d40;
-  }
-  .side.left {
-    left: 0; top: 0;
-    width: var(--d); height: 100%;
-    transform: translateX(calc(var(--d) / -2)) rotateY(-90deg);
-  }
-  .side.right {
-    left: 100%; top: 0;
-    width: var(--d); height: 100%;
-    transform: translateX(calc(var(--d) / -2)) rotateY(90deg);
-  }
-  .side.top {
-    left: 0; top: 0;
-    width: 100%; height: var(--d);
-    transform: translateY(calc(var(--d) / -2)) rotateX(90deg);
-  }
-  .side.bottom {
-    left: 0; top: 100%;
-    width: 100%; height: var(--d);
-    transform: translateY(calc(var(--d) / -2)) rotateX(-90deg);
-  }
-
-  /* Qopqoq: menteshasi yuqori qirrada. Yopiqda old tomonda, ochilganda orqaga o'tadi. */
-  .flap {
-    position: absolute;
-    left: 0; top: 0;
-    width: 100%;
-    height: 58%;
-    transform-origin: 50% 0;
-    transform-style: preserve-3d;
-    transform: translateZ(calc(var(--d) / 2)) rotateX(0deg);
-    /* Yopilganda avval kartochka ichkariga kiradi, keyin qopqoq yopiladi. */
-    transition: transform 0.75s cubic-bezier(0.45, 0.05, 0.25, 1) 0.8s, visibility 0s linear 0s;
-  }
-  .flap-face {
-    position: absolute;
-    inset: 0;
-    clip-path: polygon(0 0, 100% 0, 50% 100%);
-    backface-visibility: hidden;
-    -webkit-backface-visibility: hidden;
-  }
-  .flap-face.out {
-    background: linear-gradient(180deg, #f2839d, #d4506f);
-  }
-  /* Ichki astar: rotateY (rotateX emas) — uchburchak vertikal teskarilanmasin. */
-  .flap-face.in {
-    transform: rotateY(180deg);
-    background: var(--dots), #fbd3df;
-  }
-
-  /* Muhr: qopqoq uchida, kanvert old tomonida qoladi. */
-  .seal {
-    position: absolute;
-    left: 50%;
-    top: 58%;
-    width: calc(var(--w) * 0.19);
-    height: calc(var(--w) * 0.19);
-    margin: calc(var(--w) * -0.095) 0 0 calc(var(--w) * -0.095);
-    border-radius: 50%;
-    background: radial-gradient(circle at 35% 30%, #ff9db5, #c2284f 60%, #8a1234);
-    box-shadow: 0 0 0 2px var(--gold), 0 6px 14px -4px rgba(0, 0, 0, 0.5);
-    transform: translateZ(calc(var(--d) / 2 + 3px));
-    pointer-events: none;
-  }
-  .seal::after {
-    content: "";
-    position: absolute;
-    inset: 22%;
-    border-radius: 50%;
-    border: 1px solid rgba(255, 220, 230, 0.45);
-  }
-
-  /* Kartochka: kanvert ichida boshlanadi (z=0, old devor orqasida), so'ng chiqib, oldinga suriladi. */
-  .card-y,
-  .card-z {
-    position: absolute;
-    transform-style: preserve-3d;
-  }
-  .card-y {
-    left: 50%;
-    top: 50%;
-    width: calc(var(--w) * 0.9);
-    height: calc(var(--w) * 0.74);
-    margin: calc(var(--w) * -0.37) 0 0 calc(var(--w) * -0.45);
-    transform: translate3d(0, 0, 0);
-    transition: transform 0.8s ease 0s;
-  }
-  .card-z {
-    inset: 0;
-    transform: translateZ(0);
-    transition: transform 0.45s ease 0s;
-  }
-  .envelope.is-open .card-y {
-    transform: translate3d(0, calc(var(--w) * -0.66), 0);
-    transition: transform 1.05s cubic-bezier(0.2, 0.75, 0.25, 1) 0.45s;
-  }
-  .envelope.is-open .card-z {
-    transform: translateZ(80px);
-    transition: transform 0.6s cubic-bezier(0.2, 0.75, 0.25, 1) 1.45s;
-  }
-  /* Ochilgan qopqoq orqa devor tekisligidan (z=-d/2) ancha orqada turadi: aks holda brauzer
-     qopqoq va kartochka z-tartibini noto'g'ri chizadi (qopqoq kartochka ustiga chiqib qoladi). */
-  /* Qopqoq ochilgach yashiriladi: u kartochka ortida qoladi (kartochka uni deyarli to'liq yopadi),
-     lekin brauzer dpr=2 da uni kartochka ustidan chizib qo'yadi. Yashirilgan element 3D tartibda qatnashmaydi. */
-  .envelope.is-open .flap {
-    transform: translateZ(calc(var(--d) * -1.5)) rotateX(180deg);
-    visibility: hidden;
-    transition: transform 0.75s cubic-bezier(0.45, 0.05, 0.25, 1) 0s, visibility 0s linear 0.75s;
-  }
-
-  .card {
-    position: relative;
-    width: 100%;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    padding: calc(var(--w) * 0.075) calc(var(--w) * 0.08);
-    border-radius: 14px;
-    color: var(--ink);
-    background:
-      radial-gradient(circle at 15% 8%, #fff 0, transparent 46%),
-      linear-gradient(160deg, #fffafb, var(--blush));
-    box-shadow: 0 0 0 1px #f1cdd9, 0 26px 50px -28px #2a0712;
-  }
-  .card::before {
-    content: "";
-    position: absolute;
-    inset: 7px;
-    border: 1px solid rgba(231, 189, 107, 0.7);
-    border-radius: 9px;
-    pointer-events: none;
-  }
-  .eyebrow {
-    margin: 0;
-    font-size: max(10.5px, calc(var(--w) * 0.032));
-    font-weight: 800;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
-    color: #c2456b;
-  }
-  .title {
-    margin: calc(var(--w) * 0.03) 0 0;
-    font-family: Georgia, "Times New Roman", serif;
-    font-size: max(19px, calc(var(--w) * 0.062));
-    font-weight: 700;
-    line-height: 1.2;
-    color: #6b1a36;
-  }
-  .wish {
-    flex: 1;
-    margin: calc(var(--w) * 0.03) 0 0;
-    font-family: Georgia, "Times New Roman", serif;
-    font-size: max(14.5px, calc(var(--w) * 0.05));
-    font-style: italic;
-    line-height: 1.5;
-    color: #4a2233;
-  }
-  .sign-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 12px;
-  }
-  .sign {
-    margin: 0;
-    font-size: max(12px, calc(var(--w) * 0.036));
-    font-weight: 650;
-    color: #a0607a;
-  }
-  .heart {
-    flex: none;
-    width: max(42px, calc(var(--w) * 0.14));
-    aspect-ratio: 1;
-    display: grid;
-    place-items: center;
-    padding: 0;
-    border: 0;
-    border-radius: 50%;
-    color: #fff;
-    background: linear-gradient(145deg, #ff8fab, var(--rose));
-    box-shadow: 0 10px 20px -10px var(--rose);
-    cursor: pointer;
-    /* Tugmaning o'zini transform qilmaslik kerak: 3D kontekstda bu bosish nishonini buzadi (hit-test). */
-    transition: filter 0.2s ease;
-  }
-  .heart:hover { filter: brightness(1.08); }
-  .heart:active { filter: brightness(0.92); }
-  .heart:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
-  .heart svg {
-    width: 50%;
-    height: 50%;
-    fill: currentColor;
-    animation: beat 1.4s ease-in-out infinite;
-  }
-
-  .controls {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
-  }
-  .hint {
-    margin: 0;
-    font-size: 14px;
-    color: rgba(251, 233, 239, 0.82);
-    text-align: center;
-  }
-  .toggle {
-    appearance: none;
-    padding: 10px 20px;
-    border: 1px solid rgba(231, 189, 107, 0.7);
-    border-radius: 999px;
-    background: rgba(255, 255, 255, 0.06);
-    color: #fbe9ef;
-    font: 600 14px/1 system-ui, -apple-system, "Segoe UI", sans-serif;
-    cursor: pointer;
-  }
-  .toggle:hover { background: rgba(255, 255, 255, 0.12); }
-  .toggle:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
-
-  /* Yurak animatsiyasi: butun ekran ustida, bosish o'tkazadi. */
-  .dots {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    pointer-events: none;
-    z-index: 100;
-  }
-
-  @keyframes bob {
-    0%, 100% { transform: translateY(0); }
-    50% { transform: translateY(-8px); }
-  }
-  @keyframes beat {
-    0%, 100% { transform: scale(1); }
-    15% { transform: scale(1.18); }
-    30% { transform: scale(1); }
-    45% { transform: scale(1.1); }
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .float,
-    .heart svg { animation: none; }
-    .envelope,
-    .flap,
-    .card-y,
-    .card-z { transition-delay: 0s !important; transition-duration: 0.01s !important; }
-  }
+/* 3D holatda xat matni ekranni o'quvchi dasturlar uchun qoladi. */
+[data-mode="3d"] #letter { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* WebGL ishlamasa — oddiy, o'qiladigan xat. */
+[data-mode="plain"] body { overflow: auto; display: grid; place-items: center; padding: 24px; }
+[data-mode="plain"] :is(#stage, #hint) { display: none; }
+[data-mode="plain"] #letter {
+  max-width: 460px; padding: 40px 34px; background: #f8eee2; color: #1b2350; font-size: 27px; line-height: 1.45;
+  box-shadow: 0 24px 60px rgb(0 0 0 / 0.55);
+}
+[data-mode="plain"] #letter :is(h1, p + p) { font-weight: 400; margin-bottom: 14px; }
+[data-mode="plain"] [data-line="sign"] { text-align: right; margin-top: 20px; }
 </style>
 </head>
 <body>
-<main class="stage">
-  <div class="float">
-    <div class="envelope" id="envelope">
-      <div class="face back"></div>
-      <div class="side left"></div>
-      <div class="side right"></div>
-      <div class="side top"></div>
-      <div class="side bottom"></div>
+<div id="stage">
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <button id="seal" class="spot" type="button" aria-label="Muhrni sindirib, kanvertni ochish" hidden></button>
+  <button id="heart" class="spot" type="button" aria-label="Yurakchani bosish" hidden></button>
+</div>
 
-      <div class="card-y">
-        <div class="card-z">
-          <article class="card">
-            <p class="eyebrow">Yuragimdan</p>
-            <h1 class="title">Sening uchun</h1>
-            <p class="wish">Har bir kunim sen bilan go'zal, har bir tongim sen haqingda o'ylab uyg'onadi. Sen mening eng baxtli tasodifimsan.</p>
-            <div class="sign-row">
-              <p class="sign">— Seni cheksiz sevgan</p>
-              <button type="button" class="heart" id="heart" aria-label="Yurakcha: animatsiyani ishga tushirish">
-                <svg viewBox="0 0 24 24" aria-hidden="true">
-                  <path d="M12 21C12 21 3 15.6 3 9.4 3 6.4 5.3 4.2 8 4.2c1.7 0 3.1.9 4 2.3.9-1.4 2.3-2.3 4-2.3 2.7 0 5 2.2 5 5.2C21 15.6 12 21 12 21z"/>
-                </svg>
-              </button>
-            </div>
-          </article>
-        </div>
-      </div>
+<!-- Xat matni shu yerda tahrirlanadi. data-to — kanvert ustidagi ism. -->
+<article id="letter" data-to="Sevgilimga" hidden>
+  <h1 data-line="greeting">Sevgilim,</h1>
+  <p data-line="body">Sen hayotimga kirgan kundan beri oddiy tonglar ham bayram bo‘ldi. Kulishing – eng sevimli kuyim, yoning – eng iliq manzilim. Men seni har kuni qaytadan sevib qolaman.</p>
+  <p data-line="sign">Doim seniki</p>
+</article>
 
-      <div class="face front">
-        <svg class="fold" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-          <path d="M0 100 L50 58 L100 100"/>
-        </svg>
-      </div>
-      <div class="flap">
-        <div class="flap-face out"></div>
-        <div class="flap-face in"></div>
-      </div>
-      <div class="seal" aria-hidden="true"></div>
-    </div>
-  </div>
+<p id="hint" role="status"></p>
+<button id="again" type="button" hidden>Boshidan</button>
 
-  <div class="controls">
-    <p class="hint">Aylantirish uchun torting · ochish uchun bosing</p>
-    <button type="button" class="toggle" id="toggle" aria-expanded="false" aria-controls="envelope">Kanvertni ochish</button>
-  </div>
-</main>
-
-<canvas id="dots" class="dots" aria-hidden="true" hidden></canvas>
-
+<noscript><style>#stage { display: none } #letter { display: block !important; padding: 40px; font-size: 26px }</style></noscript>
 <script>
-(() => {
-  "use strict";
-
-  const TAU = Math.PI * 2;
-  const DRAG_THRESHOLD_PX = 6;
-  const MAX_TILT_X = 30;
-  const MAX_TILT_Y = 40;
-  const BURST_AT_MS = 3000;
-  const SHOW_MS = 4600;
-  const CALM_SHOW_MS = 2200;
-  const HEART_INTERIOR_COUNT = 260;
-  const HEART_EDGE_COUNT = 200;
-  const HEART_EDGE_BAND = 0.03;
-
-  const envelope = document.getElementById("envelope");
-  const toggle = document.getElementById("toggle");
-  const heart = document.getElementById("heart");
-  const canvas = document.getElementById("dots");
-  const ctx = canvas.getContext("2d");
-  const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-
-  const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-  const easeOutCubic = (k) => 1 - (1 - k) ** 3;
-
-  /* ---------- Kanvert: aylantirish va ochish ---------- */
-
-  let isOpen = false;
-  const tilt = { x: 0, y: 0 };
-  let drag = null;
-  let suppressClick = false;
-
-  const applyTilt = () => {
-    envelope.style.transform = `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)`;
-  };
-
-  const setOpen = (next) => {
-    isOpen = next;
-    envelope.classList.toggle("is-open", next);
-    toggle.textContent = next ? "Kanvertni yopish" : "Kanvertni ochish";
-    toggle.setAttribute("aria-expanded", String(next));
-  };
-
-  toggle.addEventListener("click", () => setOpen(!isOpen));
-
-  envelope.addEventListener("pointerdown", (event) => {
-    if (event.pointerType === "mouse" && event.button !== 0) return;
-    drag = {
-      id: event.pointerId,
-      startX: event.clientX,
-      startY: event.clientY,
-      lastX: event.clientX,
-      lastY: event.clientY,
-      moved: false,
-    };
-    suppressClick = false;
-  });
-
-  envelope.addEventListener("pointermove", (event) => {
-    if (!drag || event.pointerId !== drag.id) return;
-    if (!drag.moved) {
-      if (Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY) < DRAG_THRESHOLD_PX) return;
-      drag.moved = true;
-      drag.lastX = event.clientX;
-      drag.lastY = event.clientY;
-      envelope.setPointerCapture(event.pointerId);
-      envelope.classList.add("is-dragging");
-    }
-    tilt.y = clamp(tilt.y + (event.clientX - drag.lastX) * 0.35, -MAX_TILT_Y, MAX_TILT_Y);
-    tilt.x = clamp(tilt.x - (event.clientY - drag.lastY) * 0.25, -MAX_TILT_X, MAX_TILT_X);
-    drag.lastX = event.clientX;
-    drag.lastY = event.clientY;
-    applyTilt();
-  });
-
-  const endDrag = (event) => {
-    if (!drag || event.pointerId !== drag.id) return;
-    const moved = drag.moved;
-    drag = null;
-    if (!moved) return;
-    // Sudrab bo'lgan bosish "click" hisoblanmasin.
-    suppressClick = true;
-    envelope.classList.remove("is-dragging");
-    tilt.x = 0;
-    tilt.y = 0;
-    applyTilt();
-  };
-  envelope.addEventListener("pointerup", endDrag);
-  envelope.addEventListener("pointercancel", endDrag);
-
-  envelope.addEventListener("click", (event) => {
-    if (suppressClick) {
-      suppressClick = false;
-      return;
-    }
-    // Kartochka ichidagi bosishlar (yurakcha) kanvertni ochib-yopmasin.
-    if (event.target.closest(".card")) return;
-    setOpen(!isOpen);
-  });
-
-  /* ---------- Yurak: oq nuqtalardan shakllanadigan animatsiya ---------- */
-
-  // Yurak ichki sohasi va chetini nuqtalar bilan namunalash: (u²+v²−1)³ − u²v³ ≤ 0.
-  const sampleHeart = (interiorCount, edgeCount) => {
-    const implicit = (u, v) => (u * u + v * v - 1) ** 3 - u * u * v * v * v;
-    const interior = [];
-    const edge = [];
-    for (let attempt = 0; attempt < 400000 && (interior.length < interiorCount || edge.length < edgeCount); attempt += 1) {
-      const u = -1.2 + Math.random() * 2.4;
-      const v = -1.1 + Math.random() * 2.4;
-      const value = implicit(u, v);
-      if (value > 0) continue;
-      if (value < -HEART_EDGE_BAND) {
-        if (interior.length < interiorCount) interior.push({ u, v });
-      } else if (edge.length < edgeCount) {
-        edge.push({ u, v });
-      }
-    }
-    return [...interior, ...edge];
-  };
-
-  const heartShape = sampleHeart(HEART_INTERIOR_COUNT, HEART_EDGE_COUNT);
-  let particles = [];
-  let frameId = 0;
-  let startedAt = null;
-  let calm = false;
-  let viewW = 0;
-  let viewH = 0;
-
-  const sizeCanvas = () => {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    viewW = window.innerWidth;
-    viewH = window.innerHeight;
-    canvas.width = Math.round(viewW * dpr);
-    canvas.height = Math.round(viewH * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  };
-
-  const buildParticles = () => {
-    const cx = viewW / 2;
-    const cy = viewH / 2;
-    const heartSize = Math.min(viewW * 0.6, viewH * 0.55) / 2.3;
-    const ring = Math.max(viewW, viewH);
-    particles = heartShape.map((point) => {
-      const tx = cx + point.u * heartSize;
-      const ty = cy - (point.v - 0.07) * heartSize;
-      const angle = Math.random() * TAU;
-      const distance = ring * (0.6 + Math.random() * 0.3);
-      const sx = calm ? tx : cx + Math.cos(angle) * distance;
-      const sy = calm ? ty : cy + Math.sin(angle) * distance;
-      const outDx = tx - cx;
-      const outDy = ty - cy;
-      const outLen = Math.hypot(outDx, outDy) || 1;
-      const pathDx = tx - sx;
-      const pathDy = ty - sy;
-      const pathLen = Math.hypot(pathDx, pathDy) || 1;
-      return {
-        tx,
-        ty,
-        sx,
-        sy,
-        delay: calm ? 0 : Math.random() * 450,
-        curl: (Math.random() - 0.5) * 180,
-        nx: -pathDy / pathLen,
-        ny: pathDx / pathLen,
-        outX: outDx / outLen,
-        outY: outDy / outLen,
-        reach: 160 + Math.random() * 320,
-        size: 1.2 + Math.random() * 1.6,
-        phase: Math.random() * TAU,
-      };
-    });
-  };
-
-  const finishShow = () => {
-    frameId = 0;
-    particles = [];
-    ctx.clearRect(0, 0, viewW, viewH);
-    canvas.hidden = true;
-  };
-
-  const frame = (now) => {
-    if (startedAt === null) startedAt = now;
-    const t = now - startedAt;
-    const total = calm ? CALM_SHOW_MS : SHOW_MS;
-    if (t >= total) {
-      finishShow();
-      return;
-    }
-
-    const cx = viewW / 2;
-    const cy = viewH / 2;
-    const veil = Math.min(clamp(t / 450, 0, 1), clamp((total - t) / 450, 0, 1));
-    const fadeOut = clamp((total - t) / 500, 0, 1);
-    // Yurak urish: 900 ms davrda. Amplituda yig'ilish paytida kuchayadi va portlashdan oldin 0 ga tushadi.
-    const beat = calm ? 0 : Math.max(0, Math.sin((t * TAU) / 900)) ** 6;
-    const pulseAmp = clamp(t / 1200, 0, 1) * (1 - clamp((t - 2600) / 400, 0, 1));
-    const heartScale = 1 + 0.05 * beat * pulseAmp;
-
-    ctx.clearRect(0, 0, viewW, viewH);
-    ctx.fillStyle = `rgba(42, 7, 18, ${0.72 * veil})`;
-    ctx.fillRect(0, 0, viewW, viewH);
-
-    for (const p of particles) {
-      let x;
-      let y;
-      let alpha;
-      if (calm || t < BURST_AT_MS) {
-        const k = calm ? clamp(t / 1400, 0, 1) : clamp((t - p.delay) / 1400, 0, 1);
-        const eased = easeOutCubic(k);
-        const bend = calm ? 0 : Math.sin(k * Math.PI) * p.curl;
-        const px = p.sx + (p.tx - p.sx) * eased + p.nx * bend;
-        const py = p.sy + (p.ty - p.sy) * eased + p.ny * bend;
-        x = cx + (px - cx) * heartScale;
-        y = cy + (py - cy) * heartScale;
-        const shimmer = calm ? 1 : 0.8 + 0.2 * Math.sin(t * 0.006 + p.phase);
-        alpha = k * shimmer;
-      } else {
-        const b = clamp((t - BURST_AT_MS) / 900, 0, 1);
-        const eased = easeOutCubic(b);
-        x = p.tx + p.outX * p.reach * eased;
-        y = p.ty + p.outY * p.reach * eased;
-        alpha = 0.95 * (1 - b);
-      }
-      alpha *= fadeOut;
-      if (alpha <= 0.01) continue;
-
-      // Atrofdagi yumshoq pushti yorug'lik va markaziy oq nuqta.
-      ctx.fillStyle = "#ffc9d8";
-      ctx.globalAlpha = alpha * 0.25;
-      ctx.beginPath();
-      ctx.arc(x, y, p.size * 3.2, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = "#ffffff";
-      ctx.globalAlpha = alpha;
-      ctx.beginPath();
-      ctx.arc(x, y, p.size, 0, TAU);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-    frameId = requestAnimationFrame(frame);
-  };
-
-  const playHeartShow = () => {
-    if (frameId) return;
-    calm = reducedMotion.matches;
-    sizeCanvas();
-    buildParticles();
-    canvas.hidden = false;
-    startedAt = null;
-    frameId = requestAnimationFrame(frame);
-  };
-
-  heart.addEventListener("click", (event) => {
-    // Yurakcha kanvertni yopib qo'ymasin.
-    event.stopPropagation();
-    playHeartShow();
-  });
-
-  window.addEventListener("resize", () => {
-    if (!frameId) return;
-    cancelAnimationFrame(frameId);
-    finishShow();
-  });
-})();
+  // Modul yuklanmasa ham xat o'qiladi.
+  addEventListener("error", (event) => {
+    if (event.target?.id !== "app") return;
+    document.documentElement.dataset.mode = "plain";
+    document.getElementById("letter").hidden = false;
+  }, true);
 </script>
+<script id="app" type="module" src="/kanvert/js/main.js"></script>
 </body>
 </html>
