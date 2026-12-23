@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#12040a">
-<title>Sening uchun</title>
+<title>Siz uchun</title>
 <link rel="icon" href="data:,">
 <link rel="preload" href="/kanvert/fonts/la-belle-aurore-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="modulepreload" href="/kanvert/vendor/three.js">
@@ -59,7 +59,10 @@ body { font-family: "Kanvert Qo'lyozma", Georgia, serif; -webkit-tap-highlight-c
   max-width: 460px; padding: 40px 34px; background: #f8eee2; color: #1b2350; font-size: 27px; line-height: 1.45;
   box-shadow: 0 24px 60px rgb(0 0 0 / 0.55);
 }
-[data-mode="plain"] #letter :is(h1, p + p) { font-weight: 400; margin-bottom: 14px; }
+[data-mode="plain"] section + section { margin-top: 34px; }
+[data-mode="plain"] [data-line] { margin-bottom: 14px; }
+[data-mode="plain"] :is([data-line="greeting"], [data-line="date"]) { font-size: 1.2em; }
+[data-mode="plain"] [data-line="verse"] { margin: 0; }
 [data-mode="plain"] [data-line="sign"] { text-align: right; margin-top: 20px; }
 </style>
 </head>
@@ -70,23 +73,44 @@ body { font-family: "Kanvert Qo'lyozma", Georgia, serif; -webkit-tap-highlight-c
   <button id="heart" class="spot" type="button" aria-label="Yurakchani bosish" hidden></button>
 </div>
 
-<!-- Xat matni shu yerda tahrirlanadi. data-to — kanvert ustidagi ism. -->
-<article id="letter" data-to="Sevgilimga" hidden>
-  <h1 data-line="greeting">Sevgilim,</h1>
+<!-- Namuna. Haqiqiy matn git'ga kirmaydi: shaxsiy/xat.json shu yerga qo'yiladi (docs/KANVERT.md). Har <section> — bir varaq. -->
+<article id="letter" data-to="Sevgilimga" hidden><section>
+  <p data-line="greeting">Sevgilim,</p>
   <p data-line="body">Sen hayotimga kirgan kundan beri oddiy tonglar ham bayram bo‘ldi. Kulishing – eng sevimli kuyim, yoning – eng iliq manzilim. Men seni har kuni qaytadan sevib qolaman.</p>
   <p data-line="sign">Doim seniki</p>
-</article>
+</section></article>
 
 <p id="hint" role="status"></p>
 <button id="again" type="button" hidden>Boshidan</button>
 
 <noscript><style>#stage { display: none } #letter { display: block !important; padding: 40px; font-size: 26px }</style></noscript>
 <script>
+  // Shaxsiy xat. Fayl yo'q yoki buzuq bo'lsa, yuqoridagi namuna qoladi.
+  window.letterReady = fetch("/kanvert/shaxsiy/xat.json", { cache: "no-cache" })
+    .then((response) => (response.ok ? response.json() : null))
+    .then((data) => {
+      if (!data) return;
+      const sheets = data.pages.map((lines) => {
+        const sheet = document.createElement("section");
+        for (const [kind, text] of lines) {
+          const line = sheet.appendChild(document.createElement("p"));
+          line.dataset.line = kind;
+          line.textContent = text;
+        }
+        return sheet;
+      });
+      const letter = document.getElementById("letter");
+      letter.dataset.to = data.to;
+      letter.replaceChildren(...sheets);
+    })
+    .catch((error) => console.warn("xat.json o'qilmadi:", error));
   // Modul yuklanmasa ham xat o'qiladi.
   addEventListener("error", (event) => {
     if (event.target?.id !== "app") return;
-    document.documentElement.dataset.mode = "plain";
-    document.getElementById("letter").hidden = false;
+    window.letterReady.then(() => {
+      document.documentElement.dataset.mode = "plain";
+      document.getElementById("letter").hidden = false;
+    });
   }, true);
 </script>
 <script id="app" type="module" src="/kanvert/js/main.js"></script>

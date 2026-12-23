@@ -167,11 +167,13 @@ const analyseGlyph = (ctx, char, font) => {
   return { width, height, ox, oy, alpha, when, path, length: clock };
 };
 
-/** So'zlarni qatorlarga bo'ladi. */
+const glyphs = new Map(); // hamma varaqqa umumiy: harf bir marta tahlil qilinadi
+
+/** So'zlarni qatorlarga bo'ladi; tire qator boshiga tushmaydi. */
 const wrapWords = (ctx, text, limit) => {
   const lines = [];
   let line = "";
-  for (const word of text.split(/\s+/).filter(Boolean)) {
+  for (const word of text.split(/\s+(?![–—])/).filter(Boolean)) {
     const longer = line ? `${line} ${word}` : word;
     if (line && ctx.measureText(longer).width > limit) {
       lines.push(line);
@@ -183,7 +185,8 @@ const wrapWords = (ctx, text, limit) => {
 };
 
 /**
- * @param blocks [{ text, size, align: "left" | "right", gap }] — `size` sahifa pikselida
+ * @param blocks [{ text, size, align: "left" | "right", gap, whole }] — `size` sahifa pikselida,
+ *               `whole` — bo'linmaydigan qator (she'r misrasi)
  * @param area   { left, right, top, bottom } — matn sig'ishi kerak bo'lgan joy
  */
 export const writeByHand = ({ width, height, font, blocks, area }) => {
@@ -196,24 +199,29 @@ export const writeByHand = ({ width, height, font, blocks, area }) => {
   // Matn uzun bo'lsa, harflar joyga sig'guncha kichrayadi.
   let scale = 1;
   let lines;
-  for (; ; scale *= 0.95) {
+  for (; ; scale *= 0.97) {
     lines = [];
+    let wide = false;
     let y = area.top;
     for (const block of blocks) {
       const size = block.size * scale;
       ctx.font = `${size}px ${font}`;
       y += (block.gap ?? 0) * scale;
-      for (const text of wrapWords(ctx, block.text, area.right - area.left)) {
+      for (const text of block.whole ? [block.text] : wrapWords(ctx, block.text, area.right - area.left)) {
         y += size * 1.28;
         const span = ctx.measureText(text).width;
+        wide ||= span > area.right - area.left;
         lines.push({ text, size, y, x: block.align === "right" ? area.right - span : area.left });
       }
     }
-    if (y <= area.bottom || scale < 0.35) break;
+    if ((y <= area.bottom && !wide) || scale < 0.35) break;
   }
 
+  // Qisqa matn varaq tepasida yig'ilib qolmaydi.
+  const slack = Math.max(0, area.bottom - (lines.at(-1)?.y ?? area.bottom)) * 0.42;
+  for (const line of lines) line.y += slack;
+
   const random = makeRandom(77);
-  const glyphs = new Map();
   const when = new Uint8Array(width * height * 2).fill(255);
   const owner = new Uint8Array(width * height);
   const path = [];

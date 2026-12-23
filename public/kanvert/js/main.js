@@ -7,7 +7,7 @@ import { PICTURE_HEIGHT, createParticles, pictureCloud, roseCloud } from "./part
 import { createPen } from "./pen.js";
 import { heartGeometry, waxMaterial } from "./seal.js";
 import { createStage } from "./stage.js";
-import { paperGrain } from "./textures.js";
+import { paperColor, paperGrain } from "./textures.js";
 import { clamp, damp, ease, lerp, smooth } from "./util.js";
 
 const FONT = '"Kanvert Qo\'lyozma"';
@@ -31,19 +31,25 @@ const loadImage = async (name) => {
   }
 };
 
-/** Xat matni HTML dan olinadi — tahrirlanadigan yagona joy shu. */
-const readLetter = () =>
-  [...$("letter").querySelectorAll("[data-line]")].map((node) => ({
-    text: node.textContent.trim().replace(/\s+/g, " "),
-    ...{
-      greeting: { size: 146, align: "left", gap: 0 },
-      body: { size: 102, align: "left", gap: 26 },
-      sign: { size: 122, align: "right", gap: 34 },
-    }[node.dataset.line],
-  }));
+const LINES = {
+  greeting: { size: 146, gap: 0 },
+  date: { size: 122, gap: 40 },
+  body: { size: 102, gap: 26 },
+  note: { size: 102, gap: 90 },
+  verse: { size: 102, gap: 40, whole: true },
+  sign: { size: 122, gap: 34, align: "right" },
+};
+
+/** Xat matni HTML dan olinadi: har `<section>` — bir varaq. */
+const readPages = () =>
+  [...$("letter").querySelectorAll("section")].map((section) =>
+    [...section.querySelectorAll("[data-line]")].map((node) => ({
+      text: node.textContent.trim().replace(/\s+/g, " "),
+      ...(LINES[node.dataset.line] ?? LINES.body),
+    })));
 
 const start = async () => {
-  await document.fonts.load(`80px ${FONT}`, "Sevgilim o‘");
+  await Promise.all([document.fonts.load(`80px ${FONT}`, "Sevgilim o‘"), window.letterReady]);
   const renderer = new WebGLRenderer({ canvas: $("scene"), antialias: true, powerPreference: "high-performance" });
   renderer.toneMapping = NeutralToneMapping;
   renderer.toneMappingExposure = 1.05;
@@ -58,23 +64,32 @@ const start = async () => {
   const envelope = createEnvelope({ name: $("letter").dataset.to, font: FONT, ink: INK, grain, anisotropy });
   scene.add(envelope.group);
 
-  const letter = createLetter({ grain, anisotropy, ink: INK });
-  const page = writeByHand({
-    width: LETTER.pixels, height: LETTER_ROWS, font: FONT, blocks: readLetter(),
-    area: { left: 128, right: LETTER.pixels - 110, top: 96, bottom: LETTER_ROWS * 0.8 },
+  const paper = paperColor(1024, 1611, "#fbf5ec", 9, anisotropy);
+  const leaves = readPages().map((blocks, i, all) => {
+    const last = i === all.length - 1; // oxirgi varaqda yurakchaga joy qoladi
+    const leaf = createLetter({ grain, paper, anisotropy, ink: INK });
+    const writing = writeByHand({
+      width: LETTER.pixels, height: LETTER_ROWS, font: FONT, blocks,
+      area: { left: 128, right: LETTER.pixels - 110, top: 96, bottom: LETTER_ROWS * (last ? 0.8 : 0.93) },
+    });
+    leaf.setWriting(writing, LETTER.pixels, LETTER_ROWS);
+    // Videokartaga oldindan yuklanadi: varaq ochilganda harakat to'xtab qolmaydi.
+    renderer.initTexture(leaf.uniforms.uInk.value);
+    renderer.initTexture(leaf.uniforms.uWhen.value);
+    leaf.mesh.visible = i === 0;
+    scene.add(leaf.mesh);
+    return { letter: leaf, page: writing, track: makePenTrack(writing.path) };
   });
-  letter.setWriting(page, LETTER.pixels, LETTER_ROWS);
-  const track = makePenTrack(page.path);
+  let { letter, page, track } = leaves[0]; // qo'ldagi varaq
   const letterHome = new Vector3(0, -0.24, -0.037);
   letter.mesh.position.copy(letterHome);
-  scene.add(letter.mesh);
 
   const pen = createPen();
   letter.mesh.add(pen);
   const heart = new Mesh(heartGeometry(0.2, 0.1), waxMaterial());
   heart.castShadow = true;
   heart.visible = false;
-  letter.mesh.add(heart);
+  leaves[leaves.length - 1].letter.mesh.add(heart);
 
   const particles = createParticles(innerWidth < 700 ? 140000 : 200000);
   particles.uniforms.uMotion.value = calm ? 0 : 1;
@@ -118,6 +133,7 @@ const start = async () => {
   let letterInside = true; // xat kanvert bilan birga aylanadi
   let penTime = -10;
   let finishWriting = false;
+  let turnPage = null;
   let ripple = -1;
 
   const open = async () => {
@@ -164,13 +180,65 @@ const start = async () => {
       letter.setFold(lerp(Math.PI, 0.1, top), lerp(Math.PI, 0.08, low), 0.05 * smooth(0.5, 1, k));
     }, ease.linear);
     $("letter").hidden = false;
-    await write();
+    await fanOut();
+    for (let i = 0; i < leaves.length; i += 1) {
+      if (i) await turnTo(i);
+      await write();
+      if (i < leaves.length - 1) await untilTurned();
+    }
+    await showHeart();
+  };
+
+  /** Keyingi varaqlar birinchisining ostidan sal chiqib turadi. */
+  const slant = (i) => (i % 2 ? 1 : -1) * 0.011;
+  const fanOut = async () => {
+    const under = leaves.slice(1).map((leaf) => leaf.letter);
+    for (const { mesh, setFold } of under) {
+      setFold(0.1, 0.08, 0.05);
+      mesh.visible = true;
+    }
+    if (under.length) {
+      await animate(0.45, (k) => under.forEach(({ mesh }, n) => {
+        mesh.position.set(slant(n + 1) * 2.2 * k, -0.012 * (n + 1) * k, 2 - 0.022 * (n + 1));
+        mesh.rotation.z = slant(n + 1) * k;
+      }));
+    }
+  };
+
+  const untilTurned = async () => {
+    phase = "reading";
+    hint("Keyingi varaq uchun bosing");
+    await new Promise((resolve) => {
+      turnPage = resolve;
+    });
+    phase = "turning";
+    hint("");
+  };
+
+  /** O'qilgan varaq ko'tarilib chapga ketadi, ostidagisi oldinga chiqadi. */
+  const turnTo = async (i) => {
+    const gone = letter.mesh;
+    ({ letter, page, track } = leaves[i]);
+    const { mesh } = letter;
+    const from = mesh.position.clone();
+    const away = Math.max(views.letter.width, views.letter.height * camera.aspect) / 2 + LETTER.width;
+    animate(1.25, (k) => {
+      gone.position.set(-away * k, 0.3 * k, 2 + 0.5 * Math.sin(Math.min(1, k * 1.6) * Math.PI * 0.5));
+      gone.rotation.set(0, 0.32 * Math.sin(k * Math.PI), 0.2 * k);
+    }).then(() => {
+      gone.visible = false;
+    });
+    await wait(0.45);
+    await animate(0.6, (k) => {
+      mesh.position.set(from.x * (1 - k), from.y * (1 - k), lerp(from.z, 2, k));
+      mesh.rotation.z = slant(i) * (1 - k);
+    });
   };
 
   const penSpot = new Vector3();
   const penGoal = new Vector3();
-  const movePen = (away, dt) => {
-    const { x, y, lift } = track(penTime);
+  const movePen = (away, dt, time = penTime) => {
+    const { x, y, lift } = track(time);
     letter.pointAt(clamp(x / LETTER.pixels), clamp(y / LETTER_ROWS), penGoal);
     penGoal.z += 0.004 + lift * 0.1 + away * 1.1;
     penGoal.x += away * 2.6;
@@ -181,13 +249,17 @@ const start = async () => {
 
   const write = async () => {
     phase = "writing";
+    finishWriting = false;
+    const { uPen } = letter.uniforms;
+    let penGone;
     if (!calm) {
       hint("Tezroq o‘qish uchun bosing");
       penTime = 0;
+      letter.mesh.add(pen);
       movePen(1);
       pen.visible = true;
       await animate(0.95, (k) => movePen(1 - k), ease.out);
-      const seconds = clamp(page.length / 1500, 7, 26);
+      const seconds = clamp(page.length / 1900, 7, 24);
       await new Promise((resolve) => {
         const pass = (dt) => {
           penTime = Math.min(page.length, penTime + (page.length / seconds) * dt);
@@ -198,18 +270,22 @@ const start = async () => {
         };
         running.add({ pass });
       });
-      animate(0.9, (k) => movePen(k), ease.in).then(() => {
+      const stop = penTime;
+      penGone = animate(0.9, (k) => movePen(k, undefined, stop), ease.in).then(() => {
         pen.visible = false;
       });
     }
     const from = Math.max(0, penTime);
-    animate(finishWriting || calm ? 0.8 : 1.4, (k) => {
-      letter.uniforms.uPen.value = lerp(from, page.length + 3000, k);
-    }, ease.linear).then(() => {
-      letter.uniforms.uPen.value = 1e6;
-    });
     penTime = -1;
     hint("");
+    await animate(finishWriting || calm ? 0.8 : 1.4, (k) => {
+      uPen.value = lerp(from, page.length + 3000, k);
+    }, ease.linear);
+    uPen.value = 1e6;
+    await penGone;
+  };
+
+  const showHeart = async () => {
     letter.pointAt(HEART_SPOT.u, HEART_SPOT.v, heart.position);
     heart.visible = true;
     await animate(0.8, (k) => heart.scale.setScalar(Math.max(0.001, k * (1 + 0.5 * Math.sin(k * Math.PI)))), ease.out);
@@ -274,8 +350,13 @@ const start = async () => {
   // ── Boshqaruv ─────────────────────────────────────────────────────────
   const spot = new Vector3();
   const pointer = new Vector2();
-  orbit.onTap = (event) => {
+  /** Yozilayotgan matn darrov to'liq chiqadi, o'qib bo'lingan varaq esa almashadi. */
+  const advance = () => {
     if (phase === "writing") finishWriting = true;
+    if (phase === "reading") turnPage();
+  };
+  orbit.onTap = (event) => {
+    advance();
     if (phase !== "free") return;
     // Bosilgan joydan to'lqin tarqaladi.
     pointer.set((event.clientX / innerWidth) * 2 - 1, 1 - (event.clientY / innerHeight) * 2);
@@ -289,7 +370,7 @@ const start = async () => {
   $("heart").addEventListener("click", finale);
   $("again").addEventListener("click", () => location.reload());
   addEventListener("keydown", (event) => {
-    if (phase === "writing" && (event.key === "Enter" || event.key === " ")) finishWriting = true;
+    if (!event.repeat && (event.key === "Enter" || event.key === " ")) advance();
     const turn = { ArrowLeft: [-0.18, 0], ArrowRight: [0.18, 0], ArrowUp: [0, -0.14], ArrowDown: [0, 0.14] }[event.key];
     if (!turn || !orbit.enabled) return;
     event.preventDefault();

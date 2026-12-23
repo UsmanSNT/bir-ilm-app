@@ -3,20 +3,30 @@
 Bir Ilm ilovasiga bog'lanmagan, mustaqil statik sahifa: 3D kanvert → qo'lyozma xat → zarralardan yig'iladigan rasm.
 Mobil ilova paketiga kirmaydi (`vite.mobile.config.ts`).
 
-- **Matn:** `public/kanvert/index.html` dagi `<article id="letter">`; `data-to` — kanvert ustidagi ism.
-  Matn uzun bo'lsa, harflar o'zi kichrayadi.
+- **Matn:** `shaxsiy/xat.json` (pastda). Fayl bo'lmasa, `public/kanvert/index.html` dagi namuna ko'rinadi.
 - **Manzil:** `app/kanvert/route.ts` `index.html` ni `/kanvert` da beradi, qolgan fayllar `public/kanvert` dan yuklanadi.
 
-## Shaxsiy rasm
+## Shaxsiy fayllar
 
 `public/kanvert/shaxsiy/` git'ga kirmaydi (repo ochiq). Fayllar serverga qo'lda qo'yiladi va `pnpm build` ularni
 `dist/client` ga ko'chiradi, ya'ni avval fayl, keyin deploy:
 
 | Fayl | Vazifasi |
 | --- | --- |
+| `xat.json` | Kanvert ustidagi yozuv va xat matni. |
 | `rasm.jpg` | Rasmning o'zi. Bo'lmasa, zarralar atirgulga yig'iladi. |
 | `relyef.png` | Ixtiyoriy. R — chuqurlik (0 orqada, 255 oldinda), G — zich zarra (yuz, qo'l), B — orqasidan fon ko'rinadigan joy. |
 | `fon.jpg` | Ixtiyoriy. Odamlarsiz fon, aylantirganda ortidagi bo'shliqni to'ldiradi. |
+
+`xat.json`: `pages` ning har bo'lagi — bir varaq, har qator — `[tur, matn]`:
+
+```json
+{ "to": "Kimga", "pages": [[["date", "Sana"], ["body", "Matn"]], [["greeting", "Murojaat"], ["verse", "She'r misrasi"]]] }
+```
+
+Turlar: `greeting`, `date`, `body`, `note` (oldida ochiq joy), `verse` (bo'linmaydigan qator), `sign` (o'ngda).
+Matn uzun bo'lsa, shu varaqdagi harflar o'zi kichrayadi. Shriftda kirill harflari va emoji yo'q; bosh `I` esa `S` ga
+o'xshaydi, gapni undan boshlamagan ma'qul.
 
 ## three.js nusxasi
 

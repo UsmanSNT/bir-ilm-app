@@ -3,7 +3,6 @@ import {
   Color, DataTexture, LinearFilter, LinearMipmapLinearFilter, Mesh, MeshStandardMaterial, NearestFilter, RGFormat, RedFormat, Vector3,
 } from "../vendor/three.js";
 import { Sheet } from "./sheet.js";
-import { paperColor } from "./textures.js";
 import { lerp, smooth } from "./util.js";
 
 export const LETTER = { width: 2.86, height: 4.5, pixels: 1280 };
@@ -25,13 +24,13 @@ const rowStops = () => {
   return [...stops].sort((a, b) => a - b);
 };
 
-export const createLetter = ({ grain, anisotropy, ink }) => {
+/** Xatning bir varag'i. `paper` — hamma varaqqa umumiy qog'oz rangi. */
+export const createLetter = ({ grain, paper, anisotropy, ink }) => {
   const stops = rowStops();
   const middle = (LOW_FOLD + HIGH_FOLD) / 2;
   const sheet = new Sheet(COLUMNS, stops.length - 1, THICKNESS, (i, j) => [i / COLUMNS, stops[j] / LETTER.height]);
   const grained = grain.clone();
   grained.repeat.set(3, 4.7);
-  const map = paperColor(1024, 1611, "#fbf5ec", 9, anisotropy);
 
   const blank = new DataTexture(new Uint8Array(1), 1, 1, RedFormat);
   const never = new DataTexture(new Uint8Array([255, 255]), 1, 1, RGFormat);
@@ -44,7 +43,7 @@ export const createLetter = ({ grain, anisotropy, ink }) => {
     uDissolve: { value: 0 },
     uSource: { value: new Vector3(0.5, 0.13, 0) },
   };
-  const face = new MeshStandardMaterial({ map, roughness: 0.88, normalMap: grained, envMapIntensity: 0.8 });
+  const face = new MeshStandardMaterial({ map: paper, roughness: 0.88, normalMap: grained, envMapIntensity: 0.8 });
   face.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.fragmentShader = `
@@ -75,7 +74,7 @@ export const createLetter = ({ grain, anisotropy, ink }) => {
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         totalEmissiveRadiance += emberGlow;`);
   };
-  const back = new MeshStandardMaterial({ map, roughness: 0.9, normalMap: grained, envMapIntensity: 0.75 });
+  const back = new MeshStandardMaterial({ map: paper, roughness: 0.9, normalMap: grained, envMapIntensity: 0.75 });
   const edge = new MeshStandardMaterial({ color: "#fbf4ea", roughness: 0.9 });
   const mesh = new Mesh(sheet.geometry, [face, back, edge]);
   mesh.castShadow = mesh.receiveShadow = true;
