@@ -66,6 +66,8 @@ const vertexShader = /* glsl */ `
     float seen = smoothstep(0.0, 0.04, uRise * 1.9 - turn * 0.9);
     gl_Position = projectionMatrix * view;
     gl_PointSize = seen * size * uSize * uPixels / -view.z;
+    // Nol o'lchamli nuqtani videokarta 1 piksel qilib chizadi — hali ko'tarilmagani kadrdan chiqariladi.
+    if (seen <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
     // Juda mayda nuqtani yumaloqlash rangini yo'qotadi, shuning uchun u to'liq piksel bo'lib qoladi.
     vRound = smoothstep(2.6, 5.0, gl_PointSize);
   }

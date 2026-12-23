@@ -115,6 +115,7 @@ const start = async () => {
   };
 
   let phase = "sealed";
+  let letterInside = true; // xat kanvert bilan birga aylanadi
   let penTime = -10;
   let finishWriting = false;
   let ripple = -1;
@@ -131,11 +132,13 @@ const start = async () => {
       orbit.yaw = pose.yaw * (1 - k);
       orbit.pitch = pose.pitch * (1 - k);
     });
+    letterInside = false;
     animate(1.8, (k) => envelope.setCrack(ease.out(clamp(k * 6)), k * 1.8), ease.linear);
     await wait(0.42);
     moveView("opened", 2.4);
     await animate(1.75, (k) => envelope.setFlap(k, Math.sin(Math.min(1, k * 1.15) * Math.PI) * -0.75));
     const bed = letterHome.z + envelope.group.position.z;
+    letter.mesh.rotation.set(0, 0, 0);
     await animate(1.35, (k) => {
       // Xat cho'ntak og'zida tayanib og'adi: yon buklamalarni ham, qopqoq uchini ham teshmaydi.
       const y = lerp(letterHome.y, 1.95, k);
@@ -356,10 +359,11 @@ const start = async () => {
       const { group } = envelope;
       group.rotation.set(orbit.pitch, orbit.yaw, 0);
       group.position.z = 0.02 + Math.abs(Math.sin(orbit.yaw)) * 1.62 + Math.abs(Math.sin(orbit.pitch)) * 1.12;
-      if (phase === "sealed") {
-        // Xat hali kanvert ichida — u bilan birga aylanadi.
+      if (letterInside) {
         letter.mesh.position.copy(letterHome).applyEuler(group.rotation).add(group.position);
         letter.mesh.rotation.copy(group.rotation);
+      }
+      if (phase === "sealed") {
         $("seal").hidden = Math.cos(orbit.yaw) * Math.cos(orbit.pitch) < 0.35;
       }
     }
