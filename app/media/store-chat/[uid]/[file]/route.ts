@@ -1,7 +1,11 @@
-/** Chatdagi rasm: faqat xaridorning o'zi va do'kon xodimlari (chat huquqi bilan) ko'radi. */
+/**
+ * Chatdagi rasm: faqat xaridorning o'zi va do'kon xodimlari (chat huquqi bilan) ko'radi.
+ * Ilova rasmni `Authorization: Bearer` bilan boshqa origindan (`https://localhost`) so'raydi — shuning uchun CORS kerak.
+ */
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { resolveIdentity } from "@/server/auth/identity";
+import { corsContextOf, corsHeaders, preflightResponse } from "@/server/http/cors";
 import { and, eq } from "drizzle-orm";
 import { schema, tryGetDb } from "@/server/db/client";
 import { storeRoleOf } from "@/server/services/store-staff";
@@ -12,6 +16,8 @@ type Segment = { params: Promise<Record<string, string | string[]>> };
 
 const TYPES: Record<string, string> = { jpg: "image/jpeg", png: "image/png", webp: "image/webp" };
 const notFound = () => new Response("Topilmadi", { status: 404 });
+
+export const OPTIONS = (request: Request) => preflightResponse(corsContextOf(request));
 
 export async function GET(request: Request, segment: Segment) {
   const params = await segment.params;
@@ -34,11 +40,9 @@ export async function GET(request: Request, segment: Segment) {
 
   const bytes = await readFile(path.join(chatDir(uid), file)).catch(() => null);
   if (!bytes) return notFound();
-  return new Response(new Uint8Array(bytes), {
-    headers: {
-      "Content-Type": TYPES[file.split(".").pop() ?? ""] ?? "application/octet-stream",
-      "Cache-Control": "private, max-age=31536000, immutable",
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
+  const headers = corsHeaders(corsContextOf(request));
+  headers.set("Content-Type", TYPES[file.split(".").pop() ?? ""] ?? "application/octet-stream");
+  headers.set("Cache-Control", "private, max-age=31536000, immutable");
+  headers.set("X-Content-Type-Options", "nosniff");
+  return new Response(new Uint8Array(bytes), { headers });
 }

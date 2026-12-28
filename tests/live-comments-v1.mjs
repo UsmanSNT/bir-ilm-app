@@ -190,6 +190,20 @@ try {
   await call(liveMessages.GET, "/api/v1/live/live_yoq000000/messages", { cookie: admin.cookie, params: { id: "live_yoq000000" }, expect: 404 });
   console.log("PASS: Izohlar oynasi: kursor bilan sahifalanadi, noto'g'ri kursor va yo'q suhbat rad etiladi.");
 
+  // ── Chiqarish qaytariladi, bloklash — yo'q ────────────────────────
+  const isKick = (m) => m.type === "kicked";
+  again.c.send({ type: "mod:kick", targetUserId: mod.userId, block: true });
+  assert.match((await again.c.next((m) => m.type === "error", "ruxsatsiz bloklash")).message, /ruxsat/);
+  moderator.c.send({ type: "mod:kick", targetUserId: ali.userId });
+  assert.equal((await again.c.next(isKick, "chiqarildi")).reason, undefined);
+  const returned = await join(ali);
+  assert.equal(returned.joined.participants.find((p) => p.userId === ali.userId).role, "listener", "Chiqarilgan qatnashchi qayta kira oladi");
+  moderator.c.send({ type: "mod:kick", targetUserId: ali.userId, block: true });
+  assert.equal((await returned.c.next(isKick, "bloklandi")).reason, "blocked");
+  returned.c.send({ type: "join", sessionId, token: ali.token });
+  assert.equal((await returned.c.next((m) => isKick(m) || m.type === "joined", "bloklangan qayta kirishi")).reason, "blocked", "Bloklangan qatnashchi qayta kira olmaydi");
+  console.log("PASS: Chiqarilgan qatnashchi qayta kiradi; bloklangani — yo'q.");
+
   // ── Tugagan suhbatga izoh yozilmaydi, admin uchun izohlar qoladi ──
   host.c.send({ type: "mod:end" });
   await moderator.c.next((m) => m.type === "session_ended", "suhbat tugadi");

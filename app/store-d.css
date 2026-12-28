@@ -19,7 +19,7 @@
 .sd-clamp { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 1; -webkit-box-orient: vertical; }
 
 /* Sarlavha paneli */
-.sd-top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 6px; min-height: 56px; margin: 0 calc(-1 * clamp(16px, 3vw, 40px)) 4px; padding: 6px clamp(10px, 3vw, 34px); background: color-mix(in srgb, var(--qogoz) 92%, transparent); backdrop-filter: blur(10px); }
+.sd-top { position: sticky; top: var(--safe-top, 0px); z-index: 20; display: flex; align-items: center; gap: 6px; min-height: 56px; margin: 0 calc(-1 * clamp(16px, 3vw, 40px)) 4px; padding: 6px clamp(10px, 3vw, 34px); background: color-mix(in srgb, var(--qogoz) 92%, transparent); backdrop-filter: blur(10px); }
 .sd-top-title { flex: 1; min-width: 0; }
 .sd-top h1 { margin: 0; overflow: hidden; font: 600 20px/1.25 var(--f-display); text-overflow: ellipsis; white-space: nowrap; }
 .sd-top p { margin: 1px 0 0; overflow: hidden; color: var(--siyoh-3); font-size: 12px; font-weight: 650; text-overflow: ellipsis; white-space: nowrap; }
@@ -437,7 +437,7 @@ button.sd-row:hover { background: var(--qogoz); }
 .sd-thread-meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px; }
 .sc { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 /* Buyurtma holati paneli: sarlavha ostida yopishib turadi; rang — kimning navbati (kutish, harakat, yaxshi, bekor). */
-.sc-op { position: sticky; top: 56px; z-index: 15; margin: 0 0 10px; overflow: hidden; border: 1px solid var(--chiziq); border-radius: 16px; background: var(--sahifa); box-shadow: 0 8px 20px -16px #1b1a2e73; }
+.sc-op { position: sticky; top: calc(56px + var(--safe-top, 0px)); z-index: 15; margin: 0 0 10px; overflow: hidden; border: 1px solid var(--chiziq); border-radius: 16px; background: var(--sahifa); box-shadow: 0 8px 20px -16px #1b1a2e73; }
 .sc-op.is-act { border-color: color-mix(in srgb, var(--firuza) 40%, var(--chiziq)); }
 .sc-op.is-off { border-color: color-mix(in srgb, var(--anor) 30%, var(--chiziq)); }
 .sc-op-bar { display: flex; align-items: center; gap: 4px; padding-right: 8px; }
@@ -511,6 +511,7 @@ button.sd-row:hover { background: var(--qogoz); }
 .sc-attach, .sc-send { display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: none; color: var(--siyoh-3); }
 .sc-send { background: var(--firuza); color: #fff !important; }
 .sc-send:disabled, .sc-attach:disabled { opacity: .45; }
+.sc-image-note { display: grid; place-items: center; min-width: 160px; min-height: 120px; padding: 12px; border-radius: 12px; background: #7f7f7f22; font-size: 13px; }
 .sc-zoom { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 20px; background: #000d; cursor: zoom-out; }
 .sc-zoom img { max-width: 100%; max-height: 100%; border-radius: 12px; }
 
@@ -652,7 +653,7 @@ button.sd-row:hover { background: var(--qogoz); }
   /* Telefonda qidiruv faol: klaviatura ustiga pastki menyu chiqmaydi, faqat qidiruv qatori qoladi. */
   .sd:has(.sd-searchrow.is-searching) :is(.dock, .sd-top, .sd-fab) { display: none; }
   .sd:has(.sd-searchrow.is-searching) .sd-page { padding-bottom: 24px; }
-  .sd-searchrow.is-searching { position: sticky; top: 0; z-index: 21; margin: 0 calc(-1 * clamp(16px, 3vw, 40px)); padding: 10px clamp(16px, 3vw, 40px); background: color-mix(in srgb, var(--qogoz) 94%, transparent); backdrop-filter: blur(10px); }
+  .sd-searchrow.is-searching { position: sticky; top: var(--safe-top, 0px); z-index: 21; margin: 0 calc(-1 * clamp(16px, 3vw, 40px)); padding: 10px clamp(16px, 3vw, 40px); background: color-mix(in srgb, var(--qogoz) 94%, transparent); backdrop-filter: blur(10px); }
   .sd-searchrow.is-searching .sd-icon.is-boxed { display: none; }
   .sd-searchrow.is-searching .sd-search-cancel { display: block; }
   .sd[data-composer] .sd-page { padding-bottom: 0; }

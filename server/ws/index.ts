@@ -177,8 +177,8 @@ async function handleMessage(db: Database, client: Client, msg: WsClientMessage)
         send(client.ws, { type: "error", message: "Suhbat hali boshlanmadi." });
         return;
       }
-      if (kickedFrom(msg.sessionId).has(client.userId)) {
-        send(client.ws, { type: "kicked" });
+      if (blockedIn(msg.sessionId).has(client.userId)) {
+        send(client.ws, { type: "kicked", reason: "blocked" });
         return;
       }
 
@@ -291,14 +291,16 @@ async function handleMessage(db: Database, client: Client, msg: WsClientMessage)
         return;
       }
       const sessionId = client.sessionId;
-      kickedFrom(sessionId).add(msg.targetUserId);
+      // Oddiy chiqarilgan qatnashchi qayta kira oladi; faqat bloklangani — yo'q.
+      const block = msg.block === true;
+      if (block) blockedIn(sessionId).add(msg.targetUserId);
       cancelDeparture(sessionId, msg.targetUserId);
       chatTimes.delete(departureKey(sessionId, msg.targetUserId));
       await live.leaveSession(db, sessionId, msg.targetUserId);
       await removeFromMedia(sessionId, msg.targetUserId);
       for (const other of clients.values()) {
         if (other.sessionId === sessionId && other.userId === msg.targetUserId) {
-          send(other.ws, { type: "kicked" });
+          send(other.ws, block ? { type: "kicked", reason: "blocked" } : { type: "kicked" });
           other.sessionId = null;
         }
       }
@@ -504,10 +506,10 @@ async function ensureModerator(db: Database, client: Client): Promise<boolean> {
   return false;
 }
 
-// Chiqarilganlar faqat server xotirasida: server qayta ishga tushsa, qayta kira oladi.
-const kicked = new Map<string, Set<string>>();
-function kickedFrom(sessionId: string): Set<string> {
-  let set = kicked.get(sessionId);
-  if (!set) kicked.set(sessionId, (set = new Set()));
+// Suhbatdan bloklanganlar faqat server xotirasida: server qayta ishga tushsa, qayta kira oladi.
+const blocked = new Map<string, Set<string>>();
+function blockedIn(sessionId: string): Set<string> {
+  let set = blocked.get(sessionId);
+  if (!set) blocked.set(sessionId, (set = new Set()));
   return set;
 }

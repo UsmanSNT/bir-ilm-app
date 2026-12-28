@@ -12,7 +12,7 @@ import { appendFile, readdir, readFile, rename, rm, stat, writeFile } from "node
 import path from "node:path";
 import { resolveIdentity } from "@/server/auth/identity";
 import { tryGetDb } from "@/server/db/client";
-import { isAllowedOrigin, parseAllowedOrigins } from "@/server/http/cors";
+import { corsContextOf, corsHeaders, isAllowedOrigin, preflightResponse } from "@/server/http/cors";
 import { addTrack, ensureBookDir, getBookRow, setBookCover, trackUsage } from "@/server/services/books";
 import { canEditBookKind } from "@/server/services/store-staff";
 import { BOOK_LIMITS } from "@/shared/contract";
@@ -51,11 +51,7 @@ const json = (data: unknown, status = 200) =>
   Response.json(status < 400 ? { ok: true, data } : { ok: false, error: data }, { status, headers: { "Cache-Control": "no-store" } });
 
 async function authorize(request: Request, segment: Segment) {
-  if (request.method !== "GET" && !isAllowedOrigin({
-    origin: request.headers.get("origin"),
-    selfOrigin: new URL(request.url).origin,
-    allowed: parseAllowedOrigins(process.env.ALLOWED_ORIGINS),
-  })) throw new UploadError("So'rov rad etildi.", 403);
+  if (request.method !== "GET" && !isAllowedOrigin(corsContextOf(request))) throw new UploadError("So'rov rad etildi.", 403);
 
   const db = await tryGetDb();
   if (!db) throw new UploadError("Ma'lumotlar bazasi ulanmagan.", 503);
@@ -75,7 +71,14 @@ async function sizeOf(file: string): Promise<number> {
   return stat(file).then((s) => s.size, () => 0);
 }
 
-async function handle(run: () => Promise<Response>): Promise<Response> {
+/** Javobga CORS sarlavhalari ham qo'shiladi: ilova bu yo'lga boshqa origindan murojaat qiladi. */
+async function handle(request: Request, run: () => Promise<Response>): Promise<Response> {
+  const response = await guarded(run);
+  corsHeaders(corsContextOf(request)).forEach((value, key) => response.headers.set(key, value));
+  return response;
+}
+
+async function guarded(run: () => Promise<Response>): Promise<Response> {
   try {
     return await run();
   } catch (error) {
@@ -85,8 +88,10 @@ async function handle(run: () => Promise<Response>): Promise<Response> {
   }
 }
 
+export const OPTIONS = (request: Request) => preflightResponse(corsContextOf(request));
+
 export function GET(request: Request, segment: Segment) {
-  return handle(async () => {
+  return handle(request, async () => {
     const { part, meta } = await authorize(request, segment);
     const info = await readFile(meta, "utf8").then((t) => JSON.parse(t) as { total: number; type: string }, () => null);
     return json({ received: info ? await sizeOf(part) : 0, total: info?.total ?? 0, type: info?.type ?? null });
@@ -94,7 +99,7 @@ export function GET(request: Request, segment: Segment) {
 }
 
 export function PUT(request: Request, segment: Segment) {
-  return handle(async () => {
+  return handle(request, async () => {
     const { db, id, kind, part, meta, dir } = await authorize(request, segment);
     const total = Number(request.headers.get("x-upload-total"));
     const offset = Number(request.headers.get("x-upload-offset"));

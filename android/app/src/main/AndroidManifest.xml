@@ -30,6 +30,19 @@
                 <data android:scheme="uz.birilm.app" android:host="auth" />
             </intent-filter>
 
+            <!-- Ulashilgan post va viktorina havolalari brauzerda emas, ilovada ochiladi.
+                 Tasdiq: https://birilm.uz/.well-known/assetlinks.json -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:scheme="http" />
+                <data android:host="birilm.uz" />
+                <data android:pathPrefix="/p/" />
+                <data android:pathPrefix="/q/" />
+            </intent-filter>
+
         </activity>
 
         <provider
@@ -46,4 +59,10 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Jonli suhbat (LiveKit): so'z berilganda mikrofon va kamera. Ruxsat birinchi foydalanishda so'raladi. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
 </manifest>

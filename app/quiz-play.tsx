@@ -89,8 +89,9 @@ export default function QuizPlay({
   useEffect(() => {
     const node = card.current;
     if (!node || step === 0) return;
-    const header = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--app-header-h")) || 0;
-    if (node.getBoundingClientRect().top >= header) return;
+    // scroll-margin-top (quiz.css) navbar va telefonning yuqori tizim qatorini hisobga oladi.
+    const covered = parseFloat(getComputedStyle(node).scrollMarginTop) || 0;
+    if (node.getBoundingClientRect().top >= covered - 16) return;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     node.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
   }, [step]);

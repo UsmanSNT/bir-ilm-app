@@ -369,7 +369,7 @@
 .qz-play {
   position: relative; overflow: hidden; display: grid; gap: 16px; padding: 26px 18px 20px;
   border: 1px solid var(--chiziq); border-radius: var(--r-lg); background: var(--sahifa); box-shadow: var(--soya-2);
-  scroll-margin-top: calc(var(--app-header-h, 72px) + 16px);
+  scroll-margin-top: calc(var(--safe-top, 0px) + var(--app-header-h, 72px) + 16px);
 }
 .qz-play::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 8px; background: var(--koshin) repeat-x; background-size: 28px 8px; }
 .qz-play-head { display: flex; align-items: center; gap: 10px; }

@@ -38,6 +38,8 @@ export async function GET(request: Request, segment: Segment) {
     "X-Content-Type-Options": "nosniff",
     // Ilova (capacitor/https://localhost) ham rasmni chiza olsin.
     "Cross-Origin-Resource-Policy": "cross-origin",
+    // Fayl hammaga ochiq (cookie so'ralmaydi): ilova uni ulashish uchun `fetch` bilan ham oladi.
+    "Access-Control-Allow-Origin": "*",
   });
 
   const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("range") ?? "");

@@ -35,6 +35,33 @@ body {
   overflow-x: clip;
 }
 
+/*
+ * Sahifa surilganda kontent soat va batareya qatori ostidan o'tadi: xira parda tizim belgilarini o'qiladigan qiladi.
+ * Navbar (z-index: 40) dan past, sahifadan baland; to'liq ekranli oynalar uni yopadi.
+ */
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 39;
+  height: var(--safe-top);
+  background: color-mix(in srgb, var(--qogoz) 80%, transparent);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  pointer-events: none;
+}
+
+/*
+ * O'rtadagi oynalar soat va pastki tizim tugmalari orasida markazlanadi va shu oraliqdan oshmaydi.
+ * :where — o'z joylashuvi bor oynalar (to'liq ekran, qidiruv) o'zgarmaydi.
+ */
+:where([data-slot="dialog-content"]) {
+  top: calc(50% + (var(--safe-top) - var(--safe-bottom)) / 2);
+}
+.auth-dialog {
+  max-height: calc(100dvh - 24px - var(--safe-top) - var(--safe-bottom));
+}
+
 #root {
   min-height: 100%;
 }

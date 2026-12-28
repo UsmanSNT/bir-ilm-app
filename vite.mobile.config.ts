@@ -54,6 +54,9 @@ export default defineConfig(({ mode }) => {
       alias: [
         // Native qobiqda rasm optimizatsiya serveri yo'q.
         { find: /^next\/image$/, replacement: nextImageShim },
+        // Tailwind `entry.css` dagi `@import` larni birlashtirganda nisbiy `url()` ni qayta hisoblamaydi —
+        // `app/globals.css` dagi shrift yo'li `mobile/` ga nisbatan qidirilib, topilmay qolardi.
+        { find: /^\.\/fonts\//, replacement: `${projectRoot}app/fonts/` },
         // Loyihadagi `@/...` aliasi.
         { find: /^@\//, replacement: projectRoot },
       ],

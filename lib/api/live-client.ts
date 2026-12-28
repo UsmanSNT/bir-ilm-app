@@ -29,7 +29,7 @@ export type LiveEventMap = {
   };
   chat: LiveMessage;
   message_deleted: { messageId: number };
-  kicked: "replaced" | undefined;
+  kicked: "replaced" | "blocked" | undefined;
   participant_joined: { participant: LiveParticipant; count: number };
   participant_left: { userId: string; count: number };
   hand_update: { userId: string; raised: boolean };
@@ -234,8 +234,9 @@ export class LiveClient {
     this.send({ type: "mod:revoke_speaker", targetUserId });
   }
 
-  kick(targetUserId: string) {
-    this.send({ type: "mod:kick", targetUserId });
+  /** Suhbatdan chiqarish; `block` — shu suhbatga qayta ham kira olmaydi. */
+  kick(targetUserId: string, block = false) {
+    this.send({ type: "mod:kick", targetUserId, block });
   }
 
   deleteMessage(messageId: number) {
@@ -306,19 +307,24 @@ export async function fetchLiveSessions(): Promise<LiveSession[]> {
   return (data.data ?? []).map(withMediaUrls);
 }
 
+const OFFLINE = "Serverga ulanib bo'lmadi. Internetni tekshirib, qayta urinib ko'ring.";
+
+/** O'zgartiruvchi so'rov. Tarmoq xatosida `null`: tugma «kutilmoqda» holatida qotib qolmaydi. */
+const send = (path: string, init: RequestInit): Promise<Response | null> =>
+  fetch(`${API_PREFIX}${path}`, { ...init, credentials: "include" }).catch(() => null);
+
 export async function createLiveSession(input: {
   bookTitle: string;
   title: string;
   scheduledAt: string;
   announcement?: { title: string; body: string };
 }): Promise<LiveSession | null> {
-  const res = await fetch(`${API_PREFIX}/live`, {
+  const res = await send("/live", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    credentials: "include",
     body: JSON.stringify(input),
   });
-  if (!res.ok) return null;
+  if (!res?.ok) return null;
   const data: { data: LiveSession } = await res.json();
   return data.data ?? null;
 }
@@ -328,12 +334,12 @@ export async function updateLiveSession(
   id: string,
   patch: { bookTitle?: string; title?: string; scheduledAt?: string; announcement?: { title: string; body: string } },
 ): Promise<LiveSession | string> {
-  const res = await fetch(`${API_PREFIX}/live/${encodeURIComponent(id)}`, {
+  const res = await send(`/live/${encodeURIComponent(id)}`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
-    credentials: "include",
     body: JSON.stringify(patch),
   });
+  if (!res) return OFFLINE;
   const body = (await res.json().catch(() => ({}))) as { data?: LiveSession; error?: { message?: string } };
   if (!res.ok || !body.data) return body.error?.message ?? "Saqlab bo'lmadi.";
   return withMediaUrls(body.data);
@@ -341,7 +347,8 @@ export async function updateLiveSession(
 
 /** Suhbatni boshlash (admin). Xato bo'lsa — xabar matni. */
 export async function startLiveSessionRest(id: string): Promise<LiveSession | string> {
-  const res = await fetch(`${API_PREFIX}/live/${encodeURIComponent(id)}/start`, { method: "POST", credentials: "include" });
+  const res = await send(`/live/${encodeURIComponent(id)}/start`, { method: "POST" });
+  if (!res) return OFFLINE;
   const body = (await res.json().catch(() => ({}))) as { data?: LiveSession; error?: { message?: string } };
   if (!res.ok || !body.data) return body.error?.message ?? "Suhbatni boshlab bo'lmadi.";
   return withMediaUrls(body.data);

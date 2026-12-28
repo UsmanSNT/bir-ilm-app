@@ -119,6 +119,24 @@ export function plainToDoc(text: string): Doc {
     .map((t) => ({ type: "p" as const, c: [{ t }] }));
 }
 
+const POST_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Ulashiladigan havoladagi qisqa kod: post id'sining birinchi 10 belgisi (`birilm.uz/p/d14a93f71a`). */
+export function shortPostId(id: string): string {
+  return POST_UUID.test(id) ? id.replaceAll("-", "").slice(0, 10) : id;
+}
+
+/**
+ * Qisqa kod bo'yicha postni topish uchun id oralig'i [dan, gacha) — birlamchi kalit indeksi ishlaydi.
+ * Kod qisqa bo'lmasa (to'liq id) — `null`.
+ */
+export function shortPostRange(code: string): [string, string] | null {
+  if (!/^[0-9a-f]{10}$/.test(code)) return null;
+  const prefix = `${code.slice(0, 8)}-${code.slice(8)}`;
+  // «g» — har qanday o'n oltilik raqamdan katta.
+  return [prefix, `${prefix}g`];
+}
+
 /** Taxminiy o'qish vaqti (daqiqa), 200 so'z/daqiqa. */
 export function readingMinutes(text: string): number {
   const words = text.trim().split(/\s+/).filter(Boolean).length;

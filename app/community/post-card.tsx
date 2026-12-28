@@ -11,11 +11,12 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { absoluteUrl, detectPlatform, resolveBaseUrl } from "@/lib/api/config";
+import { absoluteUrl } from "@/lib/api/config";
 import { REACTIONS, type ReactionCount } from "@/shared/contract/community";
 import type { ReadingPost } from "../social-types";
 import { MediaAlbum, RichContent } from "./rich-text";
 import DesignCard from "./design-card";
+import { hasShareSheet, sharePost, shareUrl } from "./share-post";
 
 export type PostActions = {
   viewerId: string;
@@ -56,11 +57,6 @@ export function formatDate(value: string, long = false): string {
 
 // ── Ulashish ────────────────────────────────────────────────────────
 
-export function shareUrl(postId: string): string {
-  const base = detectPlatform() === "web" ? window.location.origin : resolveBaseUrl();
-  return `${base}/p/${postId}`;
-}
-
 async function copyText(text: string): Promise<boolean> {
   try {
     // navigator.clipboard faqat HTTPS'da bor; oddiy HTTP uchun eski usul.
@@ -87,28 +83,33 @@ function postTitle(post: ReadingPost): string {
 }
 
 export function ShareButton({ post, compact = false }: { post: ReadingPost; compact?: boolean }) {
+  const [busy, setBusy] = useState(false);
   const url = shareUrl(post.id);
-  const text = postTitle(post);
-  const canShare = typeof navigator !== "undefined" && "share" in navigator;
+
+  /** Telefonda darhol tizim oynasi ochiladi: rasm asosiy o'rinda, matn va havola izohda. */
+  async function openSheet() {
+    setBusy(true);
+    const ok = await sharePost(post);
+    setBusy(false);
+    if (!ok) toast.error("Ulashib bo‘lmadi. Qayta urinib ko‘ring.");
+  }
+
+  const label = <><Share2 size={18} />{!compact && <span>Ulashish</span>}</>;
+  if (hasShareSheet()) {
+    return <button type="button" className="post-action" aria-label="Ulashish" title="Ulashish" aria-busy={busy} disabled={busy} onClick={() => void openSheet()}>{label}</button>;
+  }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" className="post-action" aria-label="Ulashish" title="Ulashish">
-          <Share2 size={18} />{!compact && <span>Ulashish</span>}
-        </button>
+        <button type="button" className="post-action" aria-label="Ulashish" title="Ulashish">{label}</button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="post-menu">
-        <DropdownMenuItem onSelect={() => window.open(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`, "_blank", "noopener")}>
+        <DropdownMenuItem onSelect={() => window.open(`https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(postTitle(post))}`, "_blank", "noopener")}>
           <Send size={16} />Telegram orqali
         </DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void copyText(url).then((ok) => (ok ? toast.success("Havola nusxalandi") : toast.error(url)))}>
           <Copy size={16} />Havolani nusxalash
         </DropdownMenuItem>
-        {canShare && (
-          <DropdownMenuItem onSelect={() => void navigator.share({ title: text, text: post.body.slice(0, 140), url }).catch(() => {})}>
-            <Share2 size={16} />Boshqa ilovaga…
-          </DropdownMenuItem>
-        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

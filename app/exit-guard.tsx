@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { detectPlatform } from "@/lib/api/config";
 import "./exit-guard.css";
 
 /** `history.state` dagi belgi: bu yozuv sayt tomonidan qo'yilgan qo'riqchi. */
@@ -12,6 +13,7 @@ const GUARD_STATE = { birIlmExitGuard: true } as const;
  *
  * Mexanizm: mount paytida joriy yozuv ustiga qo'riqchi yozuv qo'yiladi. Orqaga bosilganda brauzer shu
  * qo'riqchini olib tashlaydi (`popstate`) va sayt ochiq qoladi; foydalanuvchidan tasdiq so'raladi.
+ * Ilovada (Capacitor) ishlamaydi: u yerda «orqaga» tugmasini `mobile/native-shell.ts` boshqaradi.
  * «Ha» — `history.back()` bilan haqiqatan oldingi sahifaga; «Yo'q» — `history.forward()` bilan qo'riqchiga qaytadi.
  */
 export function ExitGuard() {
@@ -20,6 +22,7 @@ export function ExitGuard() {
   const askingRef = useRef(false);
 
   useEffect(() => {
+    if (detectPlatform() !== "web") return;
     try {
       window.history.pushState(GUARD_STATE, "", window.location.href);
     } catch {

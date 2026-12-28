@@ -144,7 +144,7 @@ export type WsClientMessage =
   | { type: "hand"; raised: boolean }
   | { type: "mod:grant_speaker"; targetUserId: string }
   | { type: "mod:revoke_speaker"; targetUserId: string }
-  | { type: "mod:kick"; targetUserId: string }
+  | { type: "mod:kick"; targetUserId: string; /** Shu suhbatga qayta kira olmasin. */ block?: boolean }
   | { type: "mod:delete_message"; messageId: number }
   | { type: "mod:start" }
   | { type: "mod:end" }
@@ -171,8 +171,8 @@ export type WsServerMessage =
   | { type: "hand_update"; userId: string; raised: boolean }
   | { type: "role_update"; userId: string; role: LiveRole }
   | { type: "message_deleted"; messageId: number }
-  /** `replaced` — shu hisob boshqa qurilmadan kirdi: yangisi qoladi, eskisi chiqariladi. */
-  | { type: "kicked"; reason?: "replaced" }
+  /** `replaced` — shu hisob boshqa qurilmadan kirdi: yangisi qoladi, eskisi chiqariladi. `blocked` — shu suhbatga kira olmaydi. */
+  | { type: "kicked"; reason?: "replaced" | "blocked" }
   | { type: "session_started"; startedAt: string }
   | { type: "session_ended"; endedAt: string }
   | { type: "recording"; active: boolean; paused?: boolean };

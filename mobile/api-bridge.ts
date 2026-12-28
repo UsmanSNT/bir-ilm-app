@@ -9,6 +9,7 @@
  * Yechim: `fetch` ni o'rab olamiz va har bir `/api/...` so'rovini
  *   1) `NEXT_PUBLIC_API_BASE_URL` dagi serverga yo'naltiramiz,
  *   2) `Authorization: Bearer <token>` bilan imzolaymiz.
+ * Himoyalangan rasmlar (`/media/...`, `lib/api/protected-image.ts`) ham shu yo'l bilan olinadi.
  *
  * Shu tufayli MAVJUD UI kodi bir qator ham o'zgartirilmasdan ilovada ishlaydi.
  * UI keyinchalik `lib/api` klientiga o'tkazilganda bu ko'prik ortiqcha bo'ladi
@@ -46,7 +47,7 @@ export function installApiBridge(): void {
     const url = new URL(request.url, globalThis.location.href);
 
     // Faqat o'z API'imizga ketayotgan so'rovlarni ushlaymiz.
-    const isOwnApi = url.origin === globalThis.location.origin && url.pathname.startsWith("/api/");
+    const isOwnApi = url.origin === globalThis.location.origin && /^\/(api|media)\//.test(url.pathname);
     if (!isOwnApi) return originalFetch(request);
 
     const headers = new Headers(request.headers);

@@ -20,6 +20,7 @@ import {
   sendRequisites,
   StoreError,
 } from "@/lib/api/store-client";
+import { useProtectedImage } from "@/lib/api/protected-image";
 import { useStoreRefresh } from "@/lib/api/store-live";
 import {
   formatPrice,
@@ -42,6 +43,15 @@ function dayOf(iso: string): string {
 }
 
 const RECEIPT_LABEL = { pending: "Chek · tekshirilmoqda", approved: "Chek · tasdiqlandi", rejected: "Chek · rad etildi" } as const;
+
+/** Himoyalangan chat rasmi. Ilovada u token bilan alohida yuklanadi — shu paytda o'rni bo'sh ko'rinadi. */
+function ChatImage({ src, alt }: { src: string; alt: string }) {
+  const image = useProtectedImage(src);
+  if (image.failed) return <span className="sc-image-note" role="status">Rasm yuklanmadi</span>;
+  if (!image.src) return <span className="sc-image-note" role="status">Rasm yuklanmoqda…</span>;
+  // eslint-disable-next-line @next/next/no-img-element -- chat rasmi himoyalangan media yo'lidan
+  return <img src={image.src} alt={alt} loading="lazy" />;
+}
 
 function Bubble({ m, mine, read, side, order, onZoom, onReview }: {
   m: StoreMessage; mine: boolean; read: boolean; side: "user" | "admin";
@@ -103,8 +113,7 @@ function Bubble({ m, mine, read, side, order, onZoom, onReview }: {
       {m.bookTitle && <span className="sc-tag"><BookOpen size={13} />{m.bookTitle}</span>}
       {m.imageUrl && (
         <button type="button" className="sc-image" onClick={() => onZoom(m.imageUrl!)} aria-label="Rasmni kattalashtirish">
-          {/* eslint-disable-next-line @next/next/no-img-element -- chat rasmi himoyalangan media yo'lidan */}
-          <img src={m.imageUrl} alt={m.body || (receipt ? "To‘lov cheki" : "Yuborilgan rasm")} loading="lazy" />
+          <ChatImage src={m.imageUrl} alt={m.body || (receipt ? "To‘lov cheki" : "Yuborilgan rasm")} />
         </button>
       )}
       {m.body && m.kind !== "receipt" && <p>{m.body}</p>}
@@ -332,8 +341,7 @@ export default function StoreChatThread({ side, customerId, orderId, shopId = nu
 
       {zoom && (
         <div className="sc-zoom" role="dialog" aria-modal="true" aria-label="Rasm" onClick={() => setZoom(null)}>
-          {/* eslint-disable-next-line @next/next/no-img-element -- chat rasmi himoyalangan media yo'lidan */}
-          <img src={zoom} alt="Kattalashtirilgan rasm" />
+          <ChatImage src={zoom} alt="Kattalashtirilgan rasm" />
         </div>
       )}
     </div>

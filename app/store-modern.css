@@ -33,14 +33,14 @@ html[data-ui="naqsh"] body {
 
 /* Yuqori panel: suzib yuruvchi oval (kapsula) shisha — chapda orqaga, o‘rtada nom, o‘ngda amal; ikki yon dumaloq. */
 html[data-ui="naqsh"] .sd-top.has-back {
-  top: 8px;
+  top: calc(8px + var(--safe-top, 0px));
   margin: 8px 12px 6px;
   min-height: 56px;
   padding: 6px;
   border-radius: 999px;
-  background: rgb(255 255 255 / .9);
-  backdrop-filter: blur(18px) saturate(170%);
-  -webkit-backdrop-filter: blur(18px) saturate(170%);
+  background: rgb(255 255 255 / .5);
+  backdrop-filter: blur(9px) saturate(170%);
+  -webkit-backdrop-filter: blur(9px) saturate(170%);
   box-shadow: 0 0 0 1px var(--chiziq), 0 12px 28px -18px rgb(20 22 43 / .4);
 }
 html[data-ui="naqsh"] .sd-top.has-back h1 {
@@ -99,9 +99,9 @@ html[data-ui="naqsh"] .zb-ai-panel .zb-ai-text { font-size: 14.5px; line-height:
 html[data-ui="naqsh"] .dock,
 html[data-ui="naqsh"] .dock[data-mode="store"] {
   color: var(--siyoh-2);
-  background: linear-gradient(160deg, rgb(255 255 255 / .82), rgb(255 255 255 / .5));
-  backdrop-filter: blur(22px) saturate(180%);
-  -webkit-backdrop-filter: blur(22px) saturate(180%);
+  background: linear-gradient(160deg, rgb(255 255 255 / .6), rgb(255 255 255 / .38));
+  backdrop-filter: blur(9px) saturate(180%);
+  -webkit-backdrop-filter: blur(9px) saturate(180%);
   border: 1px solid rgb(255 255 255 / .8);
   box-shadow: 0 18px 40px -18px rgb(20 22 43 / .32), inset 0 1px 0 rgb(255 255 255 / .9), inset 0 -1px 0 rgb(20 22 43 / .05);
 }

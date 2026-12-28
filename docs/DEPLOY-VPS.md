@@ -49,3 +49,27 @@ Brauzerda bosh sahifa, do'konlar ro'yxati (`/store`) va bitta do'kon sahifasi oc
 - Eski katta rasmlarni kichraytirish: avval `scripts/shrink-media.mjs` ni parametrsiz (faqat ko'rsatadi), keyin `--apply` bilan ishga tushiring. Asl nusxalar `media-originals-<sana>` papkasida qoladi.
 - Oldingi zaxira nusxasidan DB ni qaytarish: `scripts/` papkasidagi tegishli skriptga qarang yoki zaxirani qo'lda qaytaring.
 - Xizmat loglari: `journalctl -u bir-ilm -n 200 --no-pager`
+
+## 6. Google bilan kirish
+
+Tugma faqat serverda `GOOGLE_CLIENT_ID` va `GOOGLE_CLIENT_SECRET` bo'lsa ko'rinadi. Sayt ham, ilova ham bitta kalitdan foydalanadi.
+
+1. [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials) → *Create credentials → OAuth client ID* → turi **Web application** (Android emas: ilova kirishni telefon brauzerida, sayt orqali bajaradi).
+2. *Authorized redirect URIs*: `https://birilm.uz/api/auth/google/callback`.
+3. *OAuth consent screen* → **Publish app**. «Testing» holatida faqat sinovchilar kira oladi.
+4. Kalitlarni serverda yozing (repoga va chatga qo'yilmaydi):
+
+```bash
+read -rp 'Client ID: ' GID; read -rsp 'Client secret: ' GSEC; echo
+install -m 600 /dev/null /etc/bir-ilm-google.env
+printf 'GOOGLE_CLIENT_ID=%s\nGOOGLE_CLIENT_SECRET=%s\n' "$GID" "$GSEC" > /etc/bir-ilm-google.env; unset GSEC
+mkdir -p /etc/systemd/system/bir-ilm.service.d
+printf '[Service]\nEnvironmentFile=/etc/bir-ilm-google.env\n' > /etc/systemd/system/bir-ilm.service.d/google.conf
+systemctl daemon-reload && systemctl restart bir-ilm
+```
+
+Tekshirish — `"google":true` chiqishi kerak:
+
+```bash
+curl -s https://birilm.uz/api/v1/auth/session | grep -o '"google":[a-z]*'
+```

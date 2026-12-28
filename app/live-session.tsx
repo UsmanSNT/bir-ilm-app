@@ -22,9 +22,11 @@ import {
   Square,
   Trash2,
   UserMinus,
+  Ban,
   Users,
   Volume2,
 } from "lucide-react";
+import { APP_LINK_EVENT } from "@/lib/app-link";
 import type { Track } from "livekit-client";
 import { useLiveMedia } from "@/lib/api/live-media";
 import {
@@ -52,6 +54,13 @@ import { canModerate, type UserRole } from "@/shared/contract/roles";
 
 /** Efirda bir vaqtda ko'rinadigan izohlar: eskilari tepada yo'qoladi, xona to'lib ketmaydi. */
 const FLOAT_MAX = 6;
+
+/** Suhbatdan chiqarilganda ro'yxat ustida ko'rinadigan izoh. */
+const KICK_NOTICE = {
+  removed: "Moderator sizni suhbatdan chiqardi. Xohlasangiz, qayta qo‘shilishingiz mumkin.",
+  blocked: "Moderator sizni bu suhbatdan bloklagan — qayta qo‘shilib bo‘lmaydi.",
+  replaced: "Hisobingiz boshqa qurilmadan kirdi — bu qurilmada suhbat yopildi.",
+} as const;
 
 /**
  * Efirdagi izohlar (Instagram/TikTok live kabi): pastdan chiqadi, eskilari tepaga suriladi. Izohlar uchun
@@ -249,6 +258,13 @@ export default function LiveSession({
     };
   }, []);
 
+  // Ulashilgan havola ilovada ochilsa, suhbat uzilmaydi — oynasi kichrayadi, post ustida ko'rinmaydi.
+  useEffect(() => {
+    const minimize = () => setMinimized(true);
+    window.addEventListener(APP_LINK_EVENT, minimize);
+    return () => window.removeEventListener(APP_LINK_EVENT, minimize);
+  }, []);
+
   // Yon panel Escape bilan yopiladi.
   useEffect(() => {
     if (!peopleOpen) return;
@@ -381,7 +397,7 @@ export default function LiveSession({
       setActiveSessionId(null);
       setSessionData(null);
       setMedia(null);
-      setListNotice(reason === "replaced" ? "Hisobingiz boshqa qurilmadan kirdi — bu qurilmada suhbat yopildi." : "Moderator sizni suhbatdan chiqardi.");
+      setListNotice(KICK_NOTICE[reason ?? "removed"]);
       loadSessions();
     });
 
@@ -494,12 +510,13 @@ export default function LiveSession({
     clientRef.current?.toggleHand(next);
   }
 
-  function modAction(action: "grant" | "revoke" | "kick", target: LiveParticipant) {
+  function modAction(action: "grant" | "revoke" | "kick" | "block", target: LiveParticipant) {
     const client = clientRef.current;
     if (!client) return;
     if (action === "grant") client.grantSpeaker(target.userId);
     if (action === "revoke") client.revokeSpeaker(target.userId);
     if (action === "kick") client.kick(target.userId);
+    if (action === "block") client.kick(target.userId, true);
     setSelected(null);
   }
 
@@ -864,7 +881,10 @@ export default function LiveSession({
                     <button onClick={() => modAction("revoke", selected)}><MicOff size={17} /> So&apos;zni olish</button>
                   )}
                   {selected.role !== "moderator" && (
-                    <button className="danger" onClick={() => modAction("kick", selected)}><UserMinus size={17} /> Suhbatdan chiqarish</button>
+                    <>
+                      <button className="danger" onClick={() => modAction("kick", selected)}><UserMinus size={17} /> Suhbatdan chiqarish</button>
+                      <button className="danger" onClick={() => modAction("block", selected)}><Ban size={17} /> Bloklash (qayta kira olmaydi)</button>
+                    </>
                   )}
                   <button className="ghost" onClick={() => setSelected(null)}>Bekor qilish</button>
                 </div>

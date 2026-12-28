@@ -9,7 +9,7 @@ import { Briefcase, CalendarDays, ChevronRight, Crown, Gem, Headphones, Menu, Sh
 import { toast } from "sonner";
 import type { Viewer } from "@/shared/contract";
 import { USER_ROLE_LABELS } from "@/shared/contract/roles";
-import { absoluteUrl } from "@/lib/api/config";
+import { absoluteUrl, siteOrigin } from "@/lib/api/config";
 import { dayKey, useLibrarySave } from "./library-store";
 
 export type ProfileHeroProps = {
@@ -146,7 +146,7 @@ export default function ProfileHero(p: ProfileHeroProps) {
 
   async function share() {
     const text = viewer.username ? `Bir Ilm’da meni kuzating: @${viewer.username}` : `${viewer.name} — Bir Ilm kitobxoni`;
-    const url = window.location.origin;
+    const url = siteOrigin();
     try {
       if (navigator.share) {
         await navigator.share({ title: "Bir Ilm", text, url });

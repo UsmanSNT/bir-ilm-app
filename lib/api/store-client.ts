@@ -368,7 +368,6 @@ export const newOrderId = () => `BI-${crypto.randomUUID().replace(/-/g, "").slic
 
 // ── Do'kon chati (xaridor) ──────────────────────────────────────────
 
-const withChatUrl = (m: StoreMessage): StoreMessage => ({ ...m, imageUrl: absoluteUrl(m.imageUrl) });
 /** `orderId` berilsa — shu buyurtmaning yozishmasi, aks holda umumiy savollar. */
 const orderQuery = (orderId?: string | null) => (orderId ? `&order=${enc(orderId)}` : "");
 
@@ -376,7 +375,7 @@ const orderQuery = (orderId?: string | null) => (orderId ? `&order=${enc(orderId
 const shopQuery = (shopId?: string | null) => (shopId ? `&shop=${enc(shopId)}` : "");
 
 export const fetchChat = (after = 0, orderId?: string | null, shopId?: string | null) =>
-  call<StoreChat>(`/store/chat?after=${after}${orderQuery(orderId)}${orderId ? "" : shopQuery(shopId)}`).then((c) => ({ ...c, messages: c.messages.map(withChatUrl) }));
+  call<StoreChat>(`/store/chat?after=${after}${orderQuery(orderId)}${orderId ? "" : shopQuery(shopId)}`);
 export const fetchInbox = () => call<StoreInbox>("/store/inbox");
 export const sendChatMessage = (body: string, options: { bookId?: string; orderId?: string | null; viaAi?: boolean; shopId?: string | null } = {}) =>
   call<StoreMessage>("/store/chat", json("POST", {
@@ -385,10 +384,10 @@ export const sendChatMessage = (body: string, options: { bookId?: string; orderI
     ...(options.bookId ? { bookId: options.bookId } : {}),
     ...(options.orderId ? { orderId: options.orderId } : {}),
     ...(options.viaAi ? { via: "ai" } : {}),
-  })).then(withChatUrl);
+  }));
 export const sendChatImage = async (original: File, orderId?: string | null, receipt = false, shopId?: string | null) => {
   const file = await shrinkImage(original, IMAGE_SIDES.chat);
-  return call<StoreMessage>(`/store/chat/image?${orderQuery(orderId).slice(1)}${receipt ? "&receipt=1" : ""}${orderId ? "" : shopQuery(shopId)}`, { method: "POST", body: file, headers: { "Content-Type": file.type } }).then(withChatUrl);
+  return call<StoreMessage>(`/store/chat/image?${orderQuery(orderId).slice(1)}${receipt ? "&receipt=1" : ""}${orderId ? "" : shopQuery(shopId)}`, { method: "POST", body: file, headers: { "Content-Type": file.type } });
 };
 
 /** Xaridorning barcha yozishmalari (umumiy + har buyurtma). Jonli yangilanadi. */
@@ -425,18 +424,18 @@ export const fetchAdminOrders = (status?: OrderStatus) =>
 export const setAdminOrderStatus = (id: string, status: OrderStatus) => call<StoreOrder>(forShop(`/admin/orders/${enc(id)}`), json("PATCH", { status }));
 
 export const fetchAdminThread = (userId: string, after = 0, orderId?: string | null) =>
-  call<AdminStoreChat>(forShop(`/admin/store-chat/${enc(userId)}?after=${after}${orderQuery(orderId)}`)).then((c) => ({ ...c, messages: c.messages.map(withChatUrl) }));
+  call<AdminStoreChat>(forShop(`/admin/store-chat/${enc(userId)}?after=${after}${orderQuery(orderId)}`));
 export const sendAdminReply = (userId: string, body: string, orderId?: string | null) =>
-  call<StoreMessage>(forShop(`/admin/store-chat/${enc(userId)}`), json("POST", { body, ...(orderId ? { orderId } : {}) })).then(withChatUrl);
+  call<StoreMessage>(forShop(`/admin/store-chat/${enc(userId)}`), json("POST", { body, ...(orderId ? { orderId } : {}) }));
 export const sendAdminImage = async (userId: string, original: File, orderId?: string | null) => {
   const file = await shrinkImage(original, IMAGE_SIDES.chat);
-  return call<StoreMessage>(forShop(`/admin/store-chat/${enc(userId)}/image?${orderQuery(orderId).slice(1)}`), { method: "POST", body: file, headers: { "Content-Type": file.type } }).then(withChatUrl);
+  return call<StoreMessage>(forShop(`/admin/store-chat/${enc(userId)}/image?${orderQuery(orderId).slice(1)}`), { method: "POST", body: file, headers: { "Content-Type": file.type } });
 };
 
 export const fetchAdminInbox = (filter: AdminInboxFilter) => call<AdminInbox>(forShop(`/store/admin/inbox?filter=${filter}`));
 export const patchConversation = (input: ConversationPatch) => call<{ assigneeId: string | null; resolved: boolean }>(forShop("/store/admin/conversation"), json("PATCH", input));
 export const sendRequisites = (userId: string, orderId?: string | null) =>
-  call<StoreMessage>(forShop("/store/admin/requisites"), json("POST", { userId, ...(orderId ? { orderId } : {}) })).then(withChatUrl);
+  call<StoreMessage>(forShop("/store/admin/requisites"), json("POST", { userId, ...(orderId ? { orderId } : {}) }));
 export const reviewReceipt = (id: number, input: ReceiptDecision) =>
   call<{ message: StoreMessage; order: StoreOrder | null }>(forShop(`/store/admin/receipts/${id}`), json("POST", input));
 
