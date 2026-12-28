@@ -27,7 +27,6 @@ import { setAdminShop, useAdminShop } from "@/lib/api/admin-shop";
 import { resetStoreLive } from "@/lib/api/store-live";
 import { useTrackSection } from "@/lib/api/visits-client";
 import { inStock, MAIN_SHOP_ID, type MyShop, type ShopSummary, type StoreBook, type StoreMe, type StoreInboxItem, type StoreOrder, type VisitSection } from "@/shared/contract";
-import AdminPanel from "./admin-panel";
 import BookEditor from "./book-editor";
 import Dock, { type DockItem } from "./dock";
 import { writeNav } from "./nav-memory";
@@ -44,6 +43,7 @@ import { useMarketSlides } from "./store-carousel";
 import StoreMessages from "./store-messages";
 import { Catalog, Shelf, ShopHome, type CatalogPreset } from "./store-shop";
 import { MyShopsScreen, ShopScreen, ShopsScreen, ShopSwitcher } from "./store-market";
+import StoreStats from "./store-stats";
 
 /** Bir Ilm'dan do'konning qaysi joyini ochish (bildirishnoma, profil havolasi). `nonce` — har safar qayta ochish uchun. */
 export type StoreEntry = "home" | "messages" | "orders" | "admin" | "admin-chat" | "admin-orders";
@@ -55,6 +55,9 @@ export const storeEntryOf = (section: string): StoreEntry => SECTION_ENTRY[secti
 /** `restore` — sahifa qayta yuklanganda eslab qolingan do'kon holati (nav-memory.ts), tekshirilmagan. */
 export type StoreRoute = { entry: StoreEntry; nonce: number; restore?: unknown };
 
+/** Xodim paneli ustida ochiladigan sahifa. */
+type AdminSubPage = "settings" | "stats" | null;
+
 type BuyerTab = "home" | "catalog" | "shelf" | "account";
 type View =
   | { name: "book"; id: string }
@@ -63,7 +66,6 @@ type View =
   | { name: "shops" }
   | { name: "shop"; slug: string }
   | { name: "my-shops" }
-  | { name: "admin-shops" }
   | { name: "placed"; order: StoreOrder }
   | { name: "orders" }
   | { name: "order"; id: string }
@@ -83,7 +85,7 @@ type StoreMemory = {
   mode: "buyer" | "admin";
   adminTab: AdminTab;
   adminThread: AdminThreadRef | null;
-  adminSettings: boolean;
+  adminPage: AdminSubPage;
 };
 
 const id = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 200;
@@ -103,7 +105,6 @@ function keptView(v: unknown): v is View {
     case "ai":
     case "shops":
     case "my-shops":
-    case "admin-shops":
       return true;
     case "shop":
       return id(v.slug);
@@ -125,7 +126,7 @@ function readMemory(raw: unknown): StoreMemory | null {
     adminThread: record(thread) && id(thread.userId) && (thread.orderId === null || id(thread.orderId)) && typeof thread.title === "string"
       ? { userId: thread.userId, orderId: thread.orderId as string | null, title: thread.title.slice(0, 200) }
       : null,
-    adminSettings: raw.adminSettings === true,
+    adminPage: raw.adminPage === "settings" || raw.adminPage === "stats" ? raw.adminPage : null,
   };
 }
 
@@ -135,14 +136,14 @@ const firstStack = (route?: StoreRoute): View[] =>
 /** Tashriflar statistikasi uchun bo'lim: ochiq ekran, aks holda yorliq. */
 const VIEW_SECTIONS: Record<View["name"], VisitSection> = {
   book: "store-book", cart: "store-cart", checkout: "store-checkout", placed: "store-orders", orders: "store-orders", order: "store-orders",
-  shops: "store-shops", shop: "store-shops", "my-shops": "store-account", "admin-shops": "store-admin", reviews: "store-account",
+  shops: "store-shops", shop: "store-shops", "my-shops": "store-account", reviews: "store-account",
   settings: "store-account", inbox: "store-chat", chat: "store-chat", ai: "store-chat",
 };
 const TAB_SECTIONS: Record<BuyerTab, VisitSection> = { home: "store-home", catalog: "store-catalog", shelf: "store-account", account: "store-account" };
 
 const scrollTop = () => window.scrollTo({ top: 0 });
 
-export default function BookStore({ route, onBack }: { route?: StoreRoute; onBack: () => void }) {
+export default function BookStore({ route, onBack, onAdminCenter }: { route?: StoreRoute; onBack: () => void; onAdminCenter: () => void }) {
   const viewer = useViewer();
   const signedIn = Boolean(viewer?.signedIn);
   // Xodim bir nechta do'konda ishlashi mumkin: boshqaruv tanlangan do'kon uchun (`?shop=`).
@@ -170,7 +171,7 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
   const [adminTab, setAdminTab] = useState<AdminTab>(memory?.adminTab ?? entryTab ?? "panel");
   const [adminPreset, setAdminPreset] = useState<{ preset: AdminPreset; key: number }>({ preset: {}, key: 0 });
   const [adminThread, setAdminThread] = useState<AdminThreadRef | null>(memory?.adminThread ?? null);
-  const [adminSettings, setAdminSettings] = useState(memory?.adminSettings ?? false);
+  const [adminPage, setAdminPage] = useState<AdminSubPage>(memory?.adminPage ?? null);
   const admin = staff && mode === "admin";
   // Xodim ko'rinishi so'ralgan, hisob yoki rol hali kelmagan: xaridor sahifasi bir lahza ham ko'rinmasin.
   // Pastki menyu (Bir Ilm'ga qaytish) shu payt ham ishlaydi.
@@ -192,9 +193,9 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
 
   // Qayta yuklanganda shu joyga qaytish uchun (nav-memory.ts).
   useEffect(() => {
-    const kept: StoreMemory = { tab, stack: stack.filter(keptView), mode, adminTab, adminThread, adminSettings };
+    const kept: StoreMemory = { tab, stack: stack.filter(keptView), mode, adminTab, adminThread, adminPage };
     writeNav({ storeState: kept });
-  }, [tab, stack, mode, adminTab, adminThread, adminSettings]);
+  }, [tab, stack, mode, adminTab, adminThread, adminPage]);
 
   // Hisobga kirilgach jonli ulanish yangi hisob bilan qayta ochiladi.
   useEffect(() => { resetStoreLive(); }, [signedIn]);
@@ -218,7 +219,7 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
     setAdminTab(next);
     setAdminPreset((p) => ({ preset, key: p.key + 1 }));
     setAdminThread(null);
-    setAdminSettings(false);
+    setAdminPage(null);
     scrollTop();
   }
 
@@ -260,7 +261,7 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
     if (view === "reviews") return push({ name: "reviews" });
     if (view === "settings") return push({ name: "settings" });
     if (view === "my-shops") return push({ name: "my-shops" });
-    if (view === "admin-shops") return push({ name: "admin-shops" });
+    if (view === "admin-center") return onAdminCenter();
     push({ name: "ai" });
   }
 
@@ -272,7 +273,9 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
   const showMyShops = useCallback(() => { setStack((s) => [...s, { name: "my-shops" }]); scrollTop(); }, []);
   const showSale = useCallback(() => { setCatalogPreset((p) => ({ preset: { sale: true }, key: p.key + 1 })); scrollTop(); }, []);
   const showNew = useCallback(() => { setCatalogPreset((p) => ({ preset: { sort: "new" }, key: p.key + 1 })); scrollTop(); }, []);
-  const slides = useMarketSlides(banners, store.items, { onShopSlug: showShopSlug, onOpenShop: showMyShops, onSale: showSale, onNew: showNew });
+  const showBook = useCallback((id: string) => { setStack((s) => [...s, { name: "book", id }]); scrollTop(); }, []);
+  const showShops = useCallback(() => { setStack((s) => [...s, { name: "shops" }]); scrollTop(); }, []);
+  const slides = useMarketSlides(banners, store.items, { onShopSlug: showShopSlug, onOpenShop: showMyShops, onSale: showSale, onNew: showNew, onBook: showBook, onShops: showShops });
 
   // ── Savat tavsiyalari: faqat sotuvda borlari, mashhurlari birinchi ──
   const suggestions = useMemo(() => store.items.filter(inStock).sort((a, b) => b.reviews - a.reviews || b.rating - a.rating), [store.items]);
@@ -368,6 +371,8 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
               onBack={pop}
               onOpen={openBook}
               onAdd={addToCart}
+              signedIn={signedIn}
+              onLogin={needLogin}
               onChat={(shop) => (signedIn ? push({ name: "chat", orderId: null, shopId: shop.id, shopName: shop.name }) : needLogin())}
             />
           );
@@ -383,8 +388,6 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
               onChanged={() => { setMeNonce((n) => n + 1); reloadShops(); }}
             />
           );
-        case "admin-shops":
-          return birIlmAdmin && viewer ? <><TopBar onBack={pop} title="Boshqaruv paneli" sub="Do‘konlar, foydalanuvchilar, tashriflar, xavfsizlik" /><AdminPanel selfId={viewer.userId} initial="shops" /></> : <><TopBar onBack={pop} title="Boshqaruv paneli" /><Empty icon={Store} title="Faqat Bir Ilm admini uchun" /></>;
         case "ai":
           return <StoreAi onNeedLogin={needLogin} onBack={pop} onHandoff={() => replace({ name: "chat", orderId: null })} />;
       }
@@ -436,18 +439,19 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
     if (!me || !viewer) return <Loading />;
     return (
       <div key={adminShop}>
-        <ShopSwitcher me={me} current={adminShop} onChange={(shopId) => { setAdminShop(shopId); setAdminThread(null); setAdminSettings(false); }} />
+        <ShopSwitcher me={me} current={adminShop} onChange={(shopId) => { setAdminShop(shopId); setAdminThread(null); setAdminPage(null); }} />
         {adminContent(me, viewer.userId)}
       </div>
     );
   }
 
   function adminContent(me: StoreMe, myId: string): ReactNode {
-    if (adminSettings) return <AdminSettings me={me} myId={myId} onBack={() => { setAdminSettings(false); scrollTop(); }} />;
+    if (adminPage === "stats") return <><TopBar onBack={() => { setAdminPage(null); scrollTop(); }} title="Statistika" sub={me.shops.find((s) => s.id === adminShop)?.name} /><StoreStats key={adminShop} /></>;
+    if (adminPage === "settings") return <AdminSettings me={me} myId={myId} onBack={() => { setAdminPage(null); scrollTop(); }} />;
     if (adminThread) return <AdminThread key={`${adminThread.userId}-${adminThread.orderId ?? ""}`} thread={adminThread} myId={myId} onBack={() => { setAdminThread(null); scrollTop(); }} />;
     const open = (thread: AdminThreadRef) => { setAdminThread(thread); scrollTop(); };
     switch (adminTab) {
-      case "panel": return <AdminDashboard onTab={openAdminTab} onSettings={() => { setAdminSettings(true); scrollTop(); }} />;
+      case "panel": return <AdminDashboard onTab={openAdminTab} onSettings={() => { setAdminPage("settings"); scrollTop(); }} onStats={() => { setAdminPage("stats"); scrollTop(); }} />;
       case "orders": return <AdminOrders key={adminPreset.key} initial={adminPreset.preset.orders} onOpen={open} />;
       case "chat": return <AdminInboxScreen key={adminPreset.key} initial={adminPreset.preset.chat} onOpen={open} />;
       case "books": return <AdminBooks key={adminPreset.key} me={me} initial={adminPreset.preset.books} />;
@@ -458,7 +462,7 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
     id, label, icon, badge, active: tab === id && !top, onClick: () => goTab(id),
   });
   const adminItem = (id: AdminTab, label: string, icon: DockItem["icon"], badge?: number): DockItem => ({
-    id, label, icon, badge, active: adminTab === id && !adminThread && !adminSettings, onClick: () => openAdminTab(id),
+    id, label, icon, badge, active: adminTab === id && !adminThread && !adminPage, onClick: () => openAdminTab(id),
   });
   // Pastki yozish maydoni bor ekranlarda (chat, AI) telefonda dock yashiriladi.
   const composer = admin ? Boolean(adminThread) : top?.name === "chat" || top?.name === "ai";

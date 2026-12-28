@@ -555,8 +555,53 @@ export const shopBanners = sqliteTable("shop_banners", {
   /** Fon rasmi (BIR_ILM_MEDIA_DIR/banners/); null — do'kon rangidagi fon. */
   imageFile: text("image_file"),
   active: integer("active", { mode: "boolean" }).notNull().default(true),
+  /** Market admini yashirgan: do'kon o'zi yoqib qo'ya olmaydi. */
+  hidden: integer("hidden", { mode: "boolean" }).notNull().default(false),
+  /** Market admini belgilagan o'rin (market_slides bilan umumiy); null — tartiblanmagan, oxirida navbat bilan. */
+  position: integer("position"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 }, (t) => [index("idx_shop_banners_shop").on(t.shopId)]);
+
+/**
+ * Marketning o'z slaydlari (market admini boshqaradi): istalgan do'kon kitoblari, o'z rasmi va matni bilan.
+ * kind: new, sale, open — har doim mavjud tayyor slaydlar (migratsiya yozadi; rasm bo'lmasa public/assets/market/,
+ * kitob tanlanmasa — yangi yoki chegirmadagilar); custom — admin qo'shgani.
+ */
+export const marketSlides = sqliteTable("market_slides", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  kind: text("kind", { enum: ["new", "sale", "open", "custom"] }).notNull().default("custom"),
+  /** Tugma shu do'konga olib boradi; null — marketning o'ziga. */
+  shopId: text("shop_id").references(() => shops.id, { onDelete: "set null" }),
+  title: text("title").notNull(),
+  text: text("text").notNull().default(""),
+  layout: text("layout", { enum: ["books", "spotlight", "image"] }).notNull().default("books"),
+  bookIds: text("book_ids").notNull().default("[]"),
+  imageFile: text("image_file"),
+  active: integer("active", { mode: "boolean" }).notNull().default(true),
+  position: integer("position"),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+});
+
+/**
+ * Murojaat va shikoyatlar: Bir Ilm sayti (scope = site) yoki bozordagi do'kon (scope = shop) haqida.
+ * Faqat Bir Ilm admini ko'radi va javob beradi; do'kon bilan oddiy savol-javob esa store_threads da.
+ */
+export const appeals = sqliteTable("appeals", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  scope: text("scope", { enum: ["site", "shop"] }).notNull(),
+  shopId: text("shop_id").references(() => shops.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  kind: text("kind", { enum: ["complaint", "request"] }).notNull(),
+  body: text("body").notNull(),
+  status: text("status", { enum: ["new", "closed"] }).notNull().default("new"),
+  reply: text("reply").notNull().default(""),
+  /** Javob bergan yoki yopgan admin. */
+  handledBy: text("handled_by"),
+  handledAt: text("handled_at"),
+  /** Yuboruvchi javobni ko'rgan (qo'ng'iroqchada chiqmaydi). */
+  replySeen: integer("reply_seen", { mode: "boolean" }).notNull().default(false),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (t) => [index("idx_appeals_scope").on(t.scope, t.status, t.id), index("idx_appeals_user").on(t.userId, t.id), index("idx_appeals_shop").on(t.shopId)]);
 
 /** Do'kon sozlamalari: har do'konga bitta qator (id = shops.id). Bir Ilm sayt sozlamalari va donat rekvizitlaridan alohida. */
 export const storeSettings = sqliteTable("store_settings", {

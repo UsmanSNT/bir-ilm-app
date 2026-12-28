@@ -41,7 +41,7 @@ import { buyerCanCancel, CancelOrderSheet } from "./store-order-card";
 import { BookCover } from "./store-ui";
 import { Card, Chip, dateLabel, Empty, initialOf, Label, Loading, Row, Segmented, SwitchRow, TopBar } from "./store-kit";
 
-export type AccountView = "orders" | "inbox" | "cart" | "shelf" | "reviews" | "settings" | "ai" | "my-shops" | "admin-shops";
+export type AccountView = "orders" | "inbox" | "cart" | "shelf" | "reviews" | "settings" | "ai" | "my-shops" | "admin-center";
 
 export function AccountHome({ viewer, me, attention, cartCount, shelfCount, orders, unread, birIlmAdmin = false, onView, onAdmin, onLogin }: {
   viewer: Viewer | null; me: StoreMe | null; attention: StoreAttention; cartCount: number; shelfCount: number;
@@ -84,7 +84,7 @@ export function AccountHome({ viewer, me, attention, cartCount, shelfCount, orde
       <Label>Kitob bozori</Label>
       <Card>
         <Row icon={Store} tone="firuza" title="Do‘konim" sub={me?.shops.length ? `${me.shops.length} ta do‘kon · ochish va boshqarish` : "O‘z do‘koningizni oching va kitob soting"} onClick={() => onView("my-shops")} />
-        {birIlmAdmin && <Row icon={Crown} tone="anor" title="Boshqaruv paneli" sub="Do‘konlar, foydalanuvchilar, tashriflar, xavfsizlik" onClick={() => onView("admin-shops")} />}
+        {birIlmAdmin && <Row icon={Crown} tone="anor" title="Admin boshqaruvi" sub="Market, Bir Ilm va Bir Ilm do‘koni bir joyda" onClick={() => onView("admin-center")} />}
       </Card>
 
       <Label>Xaridlar</Label>

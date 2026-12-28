@@ -17,6 +17,7 @@ import {
   type DashboardPeriod,
   type MyReview,
   type MyShop,
+  type MarketSlide,
   type ShopBanner,
   type ShopCreateInput,
   type ShopDetail,
@@ -33,6 +34,8 @@ import {
   type StaffInput,
   type StoreAddress,
   type StoreAiInput,
+  type ShopStats,
+  type StatsPeriod,
   type StoreAttention,
   type StoreBook,
   type StoreChat,
@@ -64,7 +67,7 @@ export class StoreError extends Error {
   }
 }
 
-async function call<T>(path: string, init?: RequestInit): Promise<T> {
+export async function call<T>(path: string, init?: RequestInit): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${API_PREFIX}${path}`, {
@@ -86,7 +89,7 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body.data;
 }
 
-const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
+export const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
 const enc = encodeURIComponent;
 
 const withAbsoluteCover = (book: StoreBook): StoreBook => ({ ...book, coverUrl: absoluteUrl(book.coverUrl) });
@@ -157,15 +160,15 @@ export function useShops(): { shops: ShopSummary[]; loading: boolean; reload: ()
 
 // ── Market bannerlari ────────────────────────────────────────────────
 
-const withImages = (d: { items: ShopBanner[] }) => d.items.map((b) => ({ ...b, imageUrl: absoluteUrl(b.imageUrl) }));
+export const withImages = <T extends { imageUrl: string | null }>(d: { items: T[] }): T[] => d.items.map((b) => ({ ...b, imageUrl: absoluteUrl(b.imageUrl) }));
 
-/** Market tepasidagi bannerlar; yuklanmasa — bo'sh (namuna slaydlar ko'rinadi). `ready` — birinchi javob keldi. */
-export function useBanners(): { banners: ShopBanner[]; ready: boolean } {
-  const [state, setState] = useState<{ banners: ShopBanner[]; ready: boolean }>({ banners: [], ready: false });
+/** Market tepasidagi slaydlar; yuklanmasa — bo'sh. `ready` — birinchi javob keldi. */
+export function useBanners(): { banners: MarketSlide[]; ready: boolean } {
+  const [state, setState] = useState<{ banners: MarketSlide[]; ready: boolean }>({ banners: [], ready: false });
   useEffect(() => {
     let alive = true;
     const load = () => {
-      call<{ items: ShopBanner[] }>("/store/banners")
+      call<{ items: MarketSlide[] }>("/store/banners")
         .then((d) => { if (alive) setState({ banners: withImages(d), ready: true }); })
         .catch(() => { if (alive) setState((s) => ({ ...s, ready: true })); });
     };
@@ -441,6 +444,10 @@ export const fetchDashboard = (period: DashboardPeriod) => call<StoreDashboard>(
   ...d,
   topBooks: d.topBooks.map((b) => ({ ...b, coverUrl: absoluteUrl(b.coverUrl) })),
 }));
+/** Statistika: xodimga — joriy do'kon; `shopId` berilsa — Bir Ilm admini istalgan do'konni ko'radi. */
+export const fetchShopStats = (period: StatsPeriod, shopId?: string) =>
+  call<ShopStats>(shopId ? `/admin/shops/${enc(shopId)}/stats?period=${period}` : forShop(`/store/admin/stats?period=${period}`))
+    .then((d) => ({ ...d, books: d.books.map((b) => ({ ...b, coverUrl: absoluteUrl(b.coverUrl) })) }));
 export const fetchStoreSettings = () => call<StoreSettings>(forShop("/store/admin/settings"));
 export const saveStoreSettings = (input: StoreSettings) => call<StoreSettings>(forShop("/store/admin/settings"), json("PUT", input));
 export const fetchQuickReplies = () => call<{ items: QuickReply[] }>(forShop("/store/admin/quick-replies")).then((d) => d.items);

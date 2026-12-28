@@ -1,12 +1,12 @@
-/** Market tepasidagi aylanuvchi bannerlar (faol do'konlarniki). */
+/** Market tepasidagi aylanuvchi joy: faol do'konlar bannerlari va marketning o'z slaydlari. */
 import { defineRoute } from "@/server/http/handler";
-import { listPublicBanners } from "@/server/services/shop-banners";
-import type { ShopBanner } from "@/shared/contract";
+import { listPublicSlides } from "@/server/services/market-slides";
+import type { MarketSlide } from "@/shared/contract";
 
 export const runtime = "edge";
 
-export const GET = defineRoute<undefined, { items: ShopBanner[] }>({
-  handler: async ({ db }) => ({ items: await listPublicBanners(db) }),
+export const GET = defineRoute<undefined, { items: MarketSlide[] }>({
+  handler: async ({ db }) => ({ items: await listPublicSlides(db) }),
 });
 
 export const OPTIONS = GET;

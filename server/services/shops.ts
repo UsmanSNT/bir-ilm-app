@@ -76,6 +76,12 @@ export async function listAdminShops(db: Database): Promise<AdminShop[]> {
   return rows.map(({ createdAt, ownerName, ...row }) => ({ ...toSummary(row), createdAt, ownerName }));
 }
 
+/** Do'kon bor (holatidan qat'i nazar), aks holda 404. */
+export async function assertShopExists(db: Database, shopId: string): Promise<void> {
+  const row = await db.query.shops.findFirst({ where: eq(shops.id, shopId), columns: { id: true } });
+  if (!row) throw notFound("Do‘kon topilmadi.");
+}
+
 /** Do'kon sahifasi (slug yoki id bo'yicha). Faol bo'lmagan do'kon faqat xodimlariga ko'rinadi. */
 export async function getShop(db: Database, slugOrId: string, viewerId: string | null = null): Promise<ShopDetail> {
   await ensureMainShop(db);

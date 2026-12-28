@@ -1,6 +1,6 @@
 /**
  * Market tepasidagi aylanuvchi bannerlar. Do'kon egasi yoki menejeri o'z rasmi, matni va kitoblarini qo'yadi;
- * xaridor faqat faol do'konlarning yoqilgan bannerlarini ko'radi.
+ * marketda qaysi tartibda va qaysilari chiqishini market-slides.ts hal qiladi.
  * Rasmlar diskda: BIR_ILM_MEDIA_DIR/banners/<tasodifiy>.<ext>; fayl nomi har safar yangi (immutable kesh).
  */
 import { mkdir, rm, writeFile } from "node:fs/promises";
@@ -18,10 +18,7 @@ const { books, shopBanners, shops } = schema;
 export const BANNER_FILE = /^[a-z0-9]{16,32}\.(jpg|png|webp)$/;
 export const bannerDir = () => path.join(mediaRoot(), "banners");
 
-/** Bozorda bir vaqtda aylanadigan bannerlar soni. */
-const PUBLIC_LIMIT = 10;
-
-function parseIds(raw: string): string[] {
+export function parseIds(raw: string): string[] {
   try {
     const value: unknown = JSON.parse(raw);
     return Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
@@ -44,25 +41,13 @@ async function select(db: Database, where: SQL | undefined): Promise<ShopBanner[
       bookIds: shopBanners.bookIds,
       imageFile: shopBanners.imageFile,
       active: shopBanners.active,
+      hidden: shopBanners.hidden,
     })
     .from(shopBanners)
     .innerJoin(shops, eq(shops.id, shopBanners.shopId))
     .where(where)
     .orderBy(asc(shopBanners.id));
   return rows.map(({ imageFile, bookIds, ...row }) => ({ ...row, bookIds: parseIds(bookIds), imageUrl: imageFile ? `/media/banners/${imageFile}` : null }));
-}
-
-/** Xaridorga: do'konlar navbatma-navbat — bitta do'kon hamma o'rinni egallab olmaydi. */
-export async function listPublicBanners(db: Database): Promise<ShopBanner[]> {
-  const byShop = new Map<string, ShopBanner[]>();
-  for (const banner of await select(db, and(eq(shopBanners.active, true), eq(shops.status, "active")))) {
-    byShop.set(banner.shopId, [...(byShop.get(banner.shopId) ?? []), banner]);
-  }
-  const out: ShopBanner[] = [];
-  for (let turn = 0; turn < BANNER_LIMITS.perShop; turn += 1) {
-    for (const own of byShop.values()) if (own[turn]) out.push(own[turn]);
-  }
-  return out.slice(0, PUBLIC_LIMIT);
 }
 
 export const listShopBanners = (db: Database, shopId: string) => select(db, eq(shopBanners.shopId, shopId));
@@ -82,7 +67,7 @@ async function ownRow(db: Database, shopId: string, id: number) {
   return row;
 }
 
-const removeFile = async (file: string | null) => {
+export const removeBannerFile = async (file: string | null) => {
   if (file && BANNER_FILE.test(file)) await rm(path.join(bannerDir(), file), { force: true });
 };
 
@@ -103,19 +88,25 @@ export async function updateBanner(db: Database, shopId: string, id: number, inp
 export async function deleteBanner(db: Database, shopId: string, id: number): Promise<ShopBanner[]> {
   const row = await ownRow(db, shopId, id);
   await db.delete(shopBanners).where(own(shopId, id));
-  await removeFile(row.imageFile);
+  await removeBannerFile(row.imageFile);
   return listShopBanners(db, shopId);
 }
 
-export async function setBannerImage(db: Database, shopId: string, id: number, mime: string, bytes: Uint8Array): Promise<ShopBanner[]> {
-  const row = await ownRow(db, shopId, id);
+/** Rasmni tekshirib diskka yozadi; yangi fayl nomini qaytaradi. */
+export async function writeBannerFile(mime: string, bytes: Uint8Array): Promise<string> {
   if (!(mime in IMAGE_EXT)) throw badRequest("Faqat JPG, PNG yoki WebP rasm yuklang.");
   if (bytes.length > BANNER_LIMITS.imageBytes) throw new ApiException("bad_request", `Rasm ${BANNER_LIMITS.imageBytes / 1024 / 1024} MB dan oshmasin.`, 413);
   if (!hasImageSignature(mime, bytes.subarray(0, 16))) throw badRequest("Fayl rasm emas.");
   const file = `${crypto.randomUUID().replace(/-/g, "").slice(0, 24)}.${IMAGE_EXT[mime]}`;
   await mkdir(bannerDir(), { recursive: true });
   await writeFile(path.join(bannerDir(), file), bytes);
+  return file;
+}
+
+export async function setBannerImage(db: Database, shopId: string, id: number, mime: string, bytes: Uint8Array): Promise<ShopBanner[]> {
+  const row = await ownRow(db, shopId, id);
+  const file = await writeBannerFile(mime, bytes);
   await db.update(shopBanners).set({ imageFile: file }).where(own(shopId, id));
-  await removeFile(row.imageFile);
+  await removeBannerFile(row.imageFile);
   return listShopBanners(db, shopId);
 }

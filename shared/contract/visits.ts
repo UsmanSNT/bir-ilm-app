@@ -10,6 +10,7 @@ export const VISIT_SECTION_LABELS = {
   profile: "Profil",
   about: "Biz haqimizda",
   leaders: "Faollar",
+  admin: "Admin boshqaruvi",
   "store-home": "Do‘kon: bosh sahifa",
   "store-catalog": "Do‘kon: market",
   "store-book": "Do‘kon: kitob sahifasi",

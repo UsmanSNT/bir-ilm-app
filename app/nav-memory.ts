@@ -6,13 +6,14 @@
 const KEY = "birilm:nav:v1";
 
 /** Bir Ilm bo'limlari (page.tsx `go`). */
-export const MAIN_TABS = ["home", "community", "shelf", "talks", "profile", "about", "leaders"] as const;
+export const MAIN_TABS = ["home", "community", "shelf", "talks", "profile", "about", "leaders", "admin"] as const;
 export type MainTab = (typeof MAIN_TABS)[number];
 
 /** Do'kon ichidagi holat: book-store.tsx o'zi yozadi va o'qiydi (shakli o'sha yerda tekshiriladi). */
-export type NavMemory = { tab: MainTab; store: boolean; storeState: unknown };
+/** `adminPage` — «Admin boshqaruvi»dagi ochiq bo'lim (admin-center.tsx tekshiradi). */
+export type NavMemory = { tab: MainTab; store: boolean; storeState: unknown; adminPage: unknown };
 
-const EMPTY: NavMemory = { tab: "home", store: false, storeState: null };
+const EMPTY: NavMemory = { tab: "home", store: false, storeState: null, adminPage: null };
 
 export const toMainTab = (value: unknown): MainTab => (MAIN_TABS.includes(value as MainTab) ? (value as MainTab) : "home");
 
@@ -24,6 +25,7 @@ export function readNav(): NavMemory {
       tab: toMainTab(raw.tab),
       store: raw.store === true,
       storeState: raw.storeState ?? null,
+      adminPage: raw.adminPage ?? null,
     };
   } catch {
     return EMPTY;
@@ -31,7 +33,7 @@ export function readNav(): NavMemory {
 }
 
 /** `tab` — istalgan bo'lim nomi: noma'lumi o'qishda bosh sahifaga aylanadi. */
-export function writeNav(patch: { tab?: string; store?: boolean; storeState?: unknown }): void {
+export function writeNav(patch: { tab?: string; store?: boolean; storeState?: unknown; adminPage?: unknown }): void {
   try {
     window.sessionStorage.setItem(KEY, JSON.stringify({ ...readNav(), ...patch }));
   } catch {
