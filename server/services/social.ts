@@ -5,7 +5,7 @@
  * tekshirilgan, `userId` allaqachon serverda hisoblangan. Shu sababli aynan shu
  * funksiyalar web, Android va iOS uchun bir xil natija beradi.
  */
-import { and, desc, eq, inArray, lt, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, ne, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/sqlite-core";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
@@ -134,7 +134,7 @@ export async function listReaders(db: Database, limit = 100): Promise<ReaderProf
       followers: followersCountSql,
     })
     .from(users)
-    .where(sql`${users.id} LIKE 'reader_%'`)
+    .where(sql`${users.id} LIKE 'reader_%' and ${users.status} = 'active'`)
     .orderBy(desc(postsCountSql), desc(users.createdAt))
     .limit(limit);
 }
@@ -145,7 +145,8 @@ export async function getFeed(
   viewerId: string,
   query: FeedQuery,
 ): Promise<Page<Post>> {
-  const conditions = [];
+  // O'chirilgan hisoblarning postlari lentada ko'rinmaydi (hisob tiklansa — qaytadi).
+  const conditions: (SQL | undefined)[] = [ne(users.status, "deleted")];
 
   if (query.scope === "following") {
     const followed = db
@@ -186,7 +187,7 @@ export async function getFeed(
     })
     .from(readingPosts)
     .innerJoin(users, eq(users.id, readingPosts.userId))
-    .where(conditions.length ? and(...conditions) : undefined)
+    .where(and(...conditions))
     .orderBy(desc(readingPosts.createdAt), desc(readingPosts.id))
     .limit(query.limit + 1);
 
@@ -225,7 +226,7 @@ async function getRepliesFor(db: Database, postIds: string[]): Promise<Reply[]> 
     .innerJoin(users, eq(users.id, postReplies.userId))
     .leftJoin(parentReply, eq(parentReply.id, postReplies.parentId))
     .leftJoin(parentAuthor, eq(parentAuthor.id, parentReply.userId))
-    .where(inArray(postReplies.postId, postIds))
+    .where(and(inArray(postReplies.postId, postIds), ne(users.status, "deleted")))
     .orderBy(postReplies.createdAt, postReplies.id);
 }
 

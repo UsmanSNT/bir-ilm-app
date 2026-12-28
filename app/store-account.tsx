@@ -84,7 +84,7 @@ export function AccountHome({ viewer, me, attention, cartCount, shelfCount, orde
       <Label>Kitob bozori</Label>
       <Card>
         <Row icon={Store} tone="firuza" title="Do‘konim" sub={me?.shops.length ? `${me.shops.length} ta do‘kon · ochish va boshqarish` : "O‘z do‘koningizni oching va kitob soting"} onClick={() => onView("my-shops")} />
-        {birIlmAdmin && <Row icon={Crown} tone="anor" title="Do‘konlar arizalari" sub="Yangi do‘konlarni tasdiqlash, to‘xtatish" onClick={() => onView("admin-shops")} />}
+        {birIlmAdmin && <Row icon={Crown} tone="anor" title="Boshqaruv paneli" sub="Do‘konlar, foydalanuvchilar, tashriflar, xavfsizlik" onClick={() => onView("admin-shops")} />}
       </Card>
 
       <Label>Xaridlar</Label>

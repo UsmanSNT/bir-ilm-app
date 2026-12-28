@@ -1,142 +1,70 @@
 "use client";
 
+/**
+ * Bir Ilm boshqaruv paneli: foydalanuvchilar, do'konlar, tashriflar va xavfsizlik.
+ * Profil → «Boshqaruv paneli» va Book Store → «Hisobim» dan ochiladi (bitta panel, ikki kirish).
+ */
 import { useCallback, useEffect, useState } from "react";
-import { Crown, Search, ShieldCheck, UserCheck, UserRound, Users } from "lucide-react";
-import { fetchAdminSummary, fetchAdminUsers, updateUserRole } from "@/lib/api/roles-client";
-import { USER_ROLES, USER_ROLE_LABELS, type AdminUser, type AdminUsersSummary, type UserRole } from "@/shared/contract/roles";
+import { BarChart3, ShieldAlert, Store, Users } from "lucide-react";
+import { fetchSecurity } from "@/lib/api/roles-client";
+import { fetchAllShops } from "@/lib/api/store-client";
+import type { AdminShop, SecurityOverview } from "@/shared/contract";
+import AdminSecurity from "./admin-security";
+import AdminShops from "./admin-shops";
+import AdminUsers from "./admin-users";
+import AdminVisits from "./admin-visits";
 
-const PROVIDER_LABELS = { google: "Google", telegram: "Telegram", email: "Email" } as const;
+export type AdminSection = "users" | "shops" | "visits" | "security";
 
-type Kind = "registered" | "guests";
+const SECTIONS = [
+  { id: "users", label: "Foydalanuvchilar", icon: Users },
+  { id: "shops", label: "Do‘konlar", icon: Store },
+  { id: "visits", label: "Tashriflar", icon: BarChart3 },
+  { id: "security", label: "Xavfsizlik", icon: ShieldAlert },
+] as const;
 
-// Brauzer locale'iga bog'liq bo'lmasligi uchun sana qo'lda yoziladi: 14.10.2026.
-const dateLabel = (value: string) => {
-  const d = new Date(value.replace(" ", "T") + (value.endsWith("Z") ? "" : "Z"));
-  return `${String(d.getDate()).padStart(2, "0")}.${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`;
-};
+export default function AdminPanel({ selfId, initial = "users" }: { selfId: string; initial?: AdminSection }) {
+  const [section, setSection] = useState<AdminSection>(initial);
+  // Do'kon arizalari va xavfsizlik panel ochilishi bilan yuklanadi: yangilari bo'lim nomi yonida ko'rinsin.
+  const [shops, setShops] = useState<AdminShop[] | null>(null);
+  const [security, setSecurity] = useState<SecurityOverview | null>(null);
+  const [errors, setErrors] = useState<{ shops?: string; security?: string }>({});
 
-export default function AdminPanel({ selfId }: { selfId: string }) {
-  const [kind, setKind] = useState<Kind>("registered");
-  const [query, setQuery] = useState("");
-  const [users, setUsers] = useState<AdminUser[]>([]);
-  const [summary, setSummary] = useState<AdminUsersSummary | null>(null);
-  const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState<string | null>(null);
-
-  const loadSummary = useCallback(() => {
-    fetchAdminSummary().then(setSummary).catch(() => {});
+  const loadShops = useCallback(() => {
+    fetchAllShops()
+      .then((list) => { setShops(list); setErrors((e) => ({ ...e, shops: undefined })); })
+      .catch((e: Error) => setErrors((prev) => ({ ...prev, shops: e.message })));
   }, []);
+  const loadSecurity = useCallback(() => {
+    fetchSecurity()
+      .then((data) => { setSecurity(data); setErrors((e) => ({ ...e, security: undefined })); })
+      .catch((e: Error) => setErrors((prev) => ({ ...prev, security: e.message })));
+  }, []);
+  useEffect(() => { loadShops(); loadSecurity(); }, [loadShops, loadSecurity]);
 
-  useEffect(() => { loadSummary(); }, [loadSummary]);
-
-  useEffect(() => {
-    let alive = true;
-    const timer = setTimeout(() => {
-      setStatus("loading");
-      fetchAdminUsers(query, kind)
-        .then((list) => { if (alive) { setUsers(list); setError(""); setStatus("ready"); } })
-        .catch((e: Error) => { if (alive) { setError(e.message); setStatus("error"); } });
-    }, 250);
-    return () => { alive = false; clearTimeout(timer); };
-  }, [query, kind]);
-
-  async function change(user: AdminUser, role: UserRole) {
-    if (role === user.role) return;
-    setSaving(user.id);
-    setError("");
-    try {
-      const updated = await updateUserRole(user.id, role);
-      setUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
-      loadSummary();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSaving(null);
-    }
-  }
-
-  const tiles = [
-    { key: "registered", icon: UserCheck, value: summary?.registered, label: "Ro'yxatdan o'tgan", tone: "registered" },
-    { key: "guests", icon: Users, value: summary?.guests, label: "Mehmon", tone: "guests" },
-    { key: "moderators", icon: ShieldCheck, value: summary?.moderators, label: USER_ROLE_LABELS.moderator, tone: "role-moderator" },
-    { key: "admins", icon: Crown, value: summary?.admins, label: USER_ROLE_LABELS.admin, tone: "role-admin" },
-  ] as const;
+  const badges: Partial<Record<AdminSection, number>> = {
+    shops: shops?.filter((s) => s.status === "pending").length,
+    security: security?.open,
+  };
 
   return (
     <div className="admin-panel">
-      <div className="admin-counts">
-        {tiles.map(({ key, icon: Icon, value, label, tone }) => (
-          <span key={key} className={tone}><Icon size={15} /><b>{value ?? "–"}</b>{label}</span>
-        ))}
-      </div>
-
-      <div className="admin-tabs" role="tablist" aria-label="Foydalanuvchilar turi">
-        <button role="tab" aria-selected={kind === "registered"} className={kind === "registered" ? "on" : ""} onClick={() => setKind("registered")}>
-          Ro‘yxatdan o‘tganlar{summary ? ` · ${summary.registered}` : ""}
-        </button>
-        <button role="tab" aria-selected={kind === "guests"} className={kind === "guests" ? "on" : ""} onClick={() => setKind("guests")}>
-          Mehmonlar{summary ? ` · ${summary.guests}` : ""}
-        </button>
-      </div>
-
-      <p className="admin-hint">
-        {kind === "registered"
-          ? "Email, Google yoki Telegram bilan kirganlar. Rol faqat shularga beriladi."
-          : "Hali ro‘yxatdan o‘tmaganlar. Ularga rol berib bo‘lmaydi; kirgach «Ro‘yxatdan o‘tganlar» bo‘limida chiqadi."}
-      </p>
-
-      <label className="admin-search">
-        <Search size={17} />
-        <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={kind === "registered" ? "Ism, email yoki ID bo'yicha qidirish" : "Ism yoki ID bo'yicha qidirish"} aria-label="Foydalanuvchini qidirish" />
-      </label>
-
-      {error && <p className="admin-error" role="alert">{error}</p>}
-      {status === "loading" && <p className="admin-empty">Yuklanmoqda…</p>}
-      {status === "ready" && users.length === 0 && <p className="admin-empty">{kind === "registered" ? "Ro‘yxatdan o‘tgan hech kim topilmadi." : "Mehmon topilmadi."}</p>}
-
-      <ul className="admin-users">
-        {users.map((user) => {
-          const self = user.id === selfId;
+      <nav className="admin-sections" aria-label="Boshqaruv bo‘limlari">
+        {SECTIONS.map(({ id, label, icon: Icon }) => {
+          const badge = badges[id];
           return (
-            <li key={user.id}>
-              <span className="admin-avatar">{user.name.slice(0, 1).toUpperCase() || "K"}</span>
-              <span className="admin-user-info">
-                <strong>{user.name}{self ? " (siz)" : ""}</strong>
-                {user.registered ? (
-                  <span className="admin-accounts">
-                    {user.accounts.length
-                      ? user.accounts.map((a) => (
-                          <span key={`${a.provider}-${a.label}`} className={`admin-chip chip-${a.provider}`} title={a.label}>
-                            <b>{PROVIDER_LABELS[a.provider]}</b> {a.label}
-                          </span>
-                        ))
-                      : <span className="admin-chip">{USER_ROLE_LABELS[user.role]}</span>}
-                  </span>
-                ) : (
-                  <small title={user.id}>{user.id.slice(0, 18)}… · {dateLabel(user.createdAt)}</small>
-                )}
-              </span>
-              {user.registered && (
-                <div className="admin-role-switch" role="radiogroup" aria-label={`${user.name} roli`}>
-                  {USER_ROLES.map((role) => (
-                    <button
-                      key={role}
-                      role="radio"
-                      aria-checked={user.role === role}
-                      className={user.role === role ? `on role-${role}` : ""}
-                      disabled={self || saving === user.id}
-                      onClick={() => change(user, role)}
-                    >
-                      {USER_ROLE_LABELS[role]}
-                    </button>
-                  ))}
-                </div>
-              )}
-            </li>
+            <button key={id} type="button" aria-current={section === id ? "page" : undefined} onClick={() => setSection(id)}>
+              <Icon size={18} aria-hidden="true" />
+              <span>{label}</span>
+              {badge ? <b aria-label={`${badge} ta yangi`}>{badge > 99 ? "99+" : badge}</b> : null}
+            </button>
           );
         })}
-      </ul>
+      </nav>
+      {section === "users" && <AdminUsers selfId={selfId} />}
+      {section === "shops" && <AdminShops shops={shops} error={errors.shops} onChange={setShops} />}
+      {section === "visits" && <AdminVisits />}
+      {section === "security" && <AdminSecurity data={security} error={errors.security} onChange={setSecurity} onReload={loadSecurity} />}
     </div>
   );
 }

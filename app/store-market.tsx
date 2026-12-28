@@ -2,17 +2,17 @@
 
 /**
  * Kitob bozori (ko'p do'konli): bosh sahifa bloklari (hero, janrlar, Top kitoblar, do'konlar), do'konlar ro'yxati,
- * do'kon vitrinasi, «Do‘konim» (do'kon ochish, boshqarish) va Bir Ilm admini uchun do'kon arizalari.
+ * do'kon vitrinasi va «Do‘konim» (do'kon ochish, boshqarish).
  * Maket: BirIlm — Kitob bozori (desktop + mobil). Narxlar Koreya wonida (₩).
  */
 import { FormEvent, useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
-  ArrowLeft, ArrowRight, ArrowUpRight, Atom, BadgePercent, BookOpen, Check, Feather, Heart, Landmark, Leaf,
-  MessageCircle, MessagesSquare, Package, Pause, Play, Settings2, Sparkles, Star, Store, Truck,
+  ArrowLeft, ArrowRight, ArrowUpRight, Atom, BadgePercent, BookOpen, Feather, Heart, Landmark, Leaf,
+  MessageCircle, MessagesSquare, Package, Settings2, Sparkles, Star, Store, Truck,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
-  createShop, fetchAllShops, setShopStatus, updateMyShop, useShop, notifyStoreChanged,
+  createShop, updateMyShop, useShop, notifyStoreChanged,
 } from "@/lib/api/store-client";
 import {
   formatPrice, SHOP_STATUS_LABELS, type MyShop, type ShopDetail, type ShopStatus, type ShopSummary, type StoreBook, type StoreMe,
@@ -396,49 +396,5 @@ export function ShopSwitcher({ me, current, onChange }: { me: StoreMe; current: 
         {me.shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}{shop.status !== "active" ? ` (${SHOP_STATUS_LABELS[shop.status]})` : ""}</option>)}
       </select>
     </label>
-  );
-}
-
-// ── Bir Ilm admini: do'kon arizalari ────────────────────────────────
-
-export function AdminShopsScreen({ onBack }: { onBack: () => void }) {
-  const [shops, setShops] = useState<ShopSummary[] | null>(null);
-  const [busy, setBusy] = useState("");
-  useEffect(() => { fetchAllShops().then(setShops).catch((e: Error) => { toast.error(e.message); setShops([]); }); }, []);
-  const change = async (shop: ShopSummary, status: ShopStatus) => {
-    setBusy(shop.id);
-    try {
-      setShops(await setShopStatus(shop.id, status));
-      notifyStoreChanged();
-      toast.success(`«${shop.name}»: ${SHOP_STATUS_LABELS[status].toLocaleLowerCase()}`);
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Saqlanmadi.");
-    } finally {
-      setBusy("");
-    }
-  };
-  const pending = shops?.filter((s) => s.status === "pending").length ?? 0;
-  return (
-    <>
-      <TopBar onBack={onBack} title="Do‘konlar arizalari" sub={pending ? `${pending} ta ariza kutmoqda` : "Kitob bozori do‘konlari"} />
-      {shops === null ? <Loading /> : !shops.length ? <Empty icon={Store} title="Do‘kon yo‘q" /> : (
-        <ul className="sd-list">
-          {shops.map((shop) => (
-            <li key={shop.id} className="sd-line sm-admin-shop">
-              <ShopMark shop={shop} size={44} />
-              <div className="sd-line-info">
-                <strong>{shop.name}</strong>
-                <span className="sd-muted">/{shop.slug} · {shop.books} ta mahsulot</span>
-                <StatusText status={shop.status} />
-              </div>
-              <div className="sd-line-actions">
-                {shop.status !== "active" && <button type="button" className="sd-btn is-primary" disabled={busy === shop.id} onClick={() => void change(shop, "active")}>{shop.status === "pending" ? <><Check size={15} aria-hidden="true" />Tasdiqlash</> : <><Play size={15} aria-hidden="true" />Faollashtirish</>}</button>}
-                {shop.status === "active" && shop.id !== "main" && <button type="button" className="sd-btn is-ghost" disabled={busy === shop.id} onClick={() => void change(shop, "suspended")}><Pause size={15} aria-hidden="true" />To‘xtatish</button>}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-    </>
   );
 }

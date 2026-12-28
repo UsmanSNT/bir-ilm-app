@@ -140,7 +140,7 @@ export default function ProfileScreens(p: ProfileScreensProps) {
       : []),
     ...(role === "admin"
       ? [
-          { id: "admin", title: "Boshqaruv paneli", icon: Crown, tone: "tilla", value: "Rollar", onClick: () => open("admin") },
+          { id: "admin", title: "Boshqaruv paneli", icon: Crown, tone: "tilla", value: "Statistika, nazorat", onClick: () => open("admin") },
           { id: "site", title: "Ijtimoiy tarmoqlar va donat", icon: Globe, tone: "firuza", value: "Havolalar", onClick: () => open("site") },
           // Matn va video, jamoa, o'tgan kitoblar — bitta joyda: «Biz haqimizda» sahifasining sozlamalari.
           { id: "aboutAdmin", title: "Biz haqimizda", icon: Info, tone: "lojuvard", value: "Matn, jamoa, kitoblar", onClick: () => p.onNavigate("about:settings") },
@@ -240,7 +240,7 @@ export default function ProfileScreens(p: ProfileScreensProps) {
     {screen === "devices" && <DeviceSettings />}
     {screen === "site" && (role === "admin" ? <AdminSite /> : <div className="p-empty"><ShieldCheck /><h2>Ruxsat yo‘q</h2><p>Bu bo‘lim faqat adminlar uchun.</p></div>)}
     {screen === "posts" && <ReadingDashboard mode="profile" name={p.name} pages={p.page} shelf={p.shelf} shelfCount={p.shelfCount} streak={p.streak} />}
-    {screen === "privacy" && <div className="p-info"><ShieldCheck /><h2>Ma’lumotlaringiz haqida</h2><p>Mutolaa jarayoni va ilova sozlamalari ushbu brauzerda saqlanadi. Postlar, javoblar va obunalar xizmat bazasida saqlanadi.</p><p>Postlaringizni “Mening postlarim” bo‘limida boshqarishingiz mumkin. Brauzer ma’lumotlarini o‘chirish qurilmada saqlangan jarayonga kirishni yo‘qotishi mumkin.</p></div>}
+    {screen === "privacy" && <div className="p-info"><ShieldCheck /><h2>Ma’lumotlaringiz haqida</h2><p>Mutolaa jarayoni va ilova sozlamalari ushbu brauzerda saqlanadi. Postlar, javoblar va obunalar xizmat bazasida saqlanadi.</p><p>Ilovani yaxshilash uchun tashriflar statistikasi yuritiladi: qaysi bo‘lim ochilgani, qurilma turi, brauzer va qaysi saytdan kelingani. Bunda IP manzil saqlanmaydi; hisobingizga kirgan bo‘lsangiz, tashrif unga bog‘lanadi. Hujum aniqlansa, uning manba IP manzili 180 kungacha saqlanadi.</p><p>Postlaringizni “Mening postlarim” bo‘limida boshqarishingiz mumkin. Brauzer ma’lumotlarini o‘chirish qurilmada saqlangan jarayonga kirishni yo‘qotishi mumkin.</p></div>}
     {screen === "faq" && <div className="p-faq">{[["Mutolaa jarayonini qanday yangilayman?", "Shaxsiy sahifadagi «Hozirgi mutolaa» kartasini bosing va o‘qilgan sahifa sonini kiriting."], ["Kitobni qanday saqlayman?", "Javonim bo‘limida kitobni tanlab, javonga qo‘shish tugmasini bosing."], ["Suhbatga qanday qo‘shilaman?", "Suhbatlar bo‘limini oching. U yerda jonli suhbat va muhokamalarni topasiz."]].map(([question, answer]) => <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}</div>}
   </section>;
 }

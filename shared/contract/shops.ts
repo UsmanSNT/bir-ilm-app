@@ -11,12 +11,13 @@ export const MAIN_SHOP_ID = "main";
 export const SHOP_SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
 export const SHOP_ID_PATTERN = /^[a-z0-9][a-z0-9-]{0,47}$/;
 
-export const SHOP_STATUSES = ["pending", "active", "suspended"] as const;
+export const SHOP_STATUSES = ["pending", "active", "suspended", "deleted"] as const;
 export type ShopStatus = (typeof SHOP_STATUSES)[number];
 export const SHOP_STATUS_LABELS: Record<ShopStatus, string> = {
   pending: "Tasdiq kutilmoqda",
   active: "Faol",
-  suspended: "To‘xtatilgan",
+  suspended: "Bloklangan",
+  deleted: "O‘chirilgan",
 };
 
 /** Vitrinadagi do'kon kartasi. */
@@ -33,6 +34,9 @@ export type ShopSummary = {
   /** Do'kon kitoblarining o'rtacha bahosi (0 — baho yo'q). */
   rating: number;
 };
+
+/** Bir Ilm admini ro'yxati: karta + egasi va ochilgan sana. */
+export type AdminShop = ShopSummary & { ownerName: string | null; createdAt: string };
 
 /** Do'kon sahifasi: karta + tavsif va yetkazish shartlari. */
 export type ShopDetail = ShopSummary & {
@@ -65,7 +69,7 @@ export type ShopCreateInput = z.infer<typeof shopCreateSchema>;
 export const shopPatchSchema = shopCreateSchema.omit({ slug: true }).partial();
 export type ShopPatchInput = z.infer<typeof shopPatchSchema>;
 
-/** Bir Ilm admini: do'kon holatini o'zgartiradi (arizani tasdiqlash, to'xtatish). */
+/** Bir Ilm admini: do'kon holatini o'zgartiradi (tasdiqlash, bloklash, o'chirish, tiklash). */
 export const shopStatusSchema = z.object({ status: z.enum(SHOP_STATUSES) });
 export type ShopStatusInput = z.infer<typeof shopStatusSchema>;
 

@@ -9,6 +9,7 @@ import {
   type AddressPatch,
   type AdminInbox,
   type AdminInboxFilter,
+  type AdminShop,
   type AdminStoreChat,
   type BannerInput,
   type CartLine,
@@ -136,9 +137,9 @@ export const createShop = (input: ShopCreateInput) => call<MyShop>("/store/shops
 /** Xodim: joriy boshqarilayotgan do'kon ma'lumotini tahrirlash. */
 export const updateMyShop = (input: ShopPatchInput, shopId?: string) => call<ShopDetail>(forShop("/store/admin/shop", shopId), json("PATCH", input)).then(withLogo);
 /** Bir Ilm admini: barcha do'konlar va arizalar; holatni o'zgartirish. */
-export const fetchAllShops = () => call<{ items: ShopSummary[] }>("/admin/shops").then((d) => d.items.map(withLogo));
+export const fetchAllShops = () => call<{ items: AdminShop[] }>("/admin/shops").then((d) => d.items.map(withLogo));
 export const setShopStatus = (id: string, status: ShopStatus) =>
-  call<{ items: ShopSummary[] }>(`/admin/shops/${enc(id)}`, json("PATCH", { status })).then((d) => d.items.map(withLogo));
+  call<{ items: AdminShop[] }>(`/admin/shops/${enc(id)}`, json("PATCH", { status })).then((d) => d.items.map(withLogo));
 
 /** Faol do'konlar ro'yxati (vitrina). */
 export function useShops(): { shops: ShopSummary[]; loading: boolean; reload: () => void } {

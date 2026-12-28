@@ -52,10 +52,11 @@ import { ResetPasswordForm } from "./password-auth";
 import { TwoFactorDialog } from "./two-factor";
 import { useCatalog } from "@/lib/api/books-client";
 import { useViewer } from "@/lib/api/roles-client";
+import { useTrackSection } from "@/lib/api/visits-client";
 import { markNotificationsRead, refreshNotifications, useNotifications } from "@/lib/api/notifications-client";
 import { absoluteUrl } from "@/lib/api/config";
 import { ExitGuard } from "./exit-guard";
-import { readNav, writeNav } from "./nav-memory";
+import { readNav, toMainTab, writeNav } from "./nav-memory";
 
 
 type State = {
@@ -290,6 +291,8 @@ export default function App() {
   useEffect(() => {
     if (navReady) writeNav(store ? { tab, store } : { tab, store, storeState: null });
   }, [tab, store, navReady]);
+  // Do'kon o'z bo'limlarini o'zi hisoblaydi (book-store.tsx).
+  useTrackSection(navReady && !store ? toMainTab(tab) : null);
   // Zamonaviy dizayn faqat asosiy ilovaga tegishli: Book Store (va uning oynalari) eski ko'rinishida qoladi.
   useEffect(() => {
     document.documentElement.dataset.ui = store ? "naqsh" : "zamonaviy";

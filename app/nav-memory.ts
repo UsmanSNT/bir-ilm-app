@@ -14,12 +14,14 @@ export type NavMemory = { tab: MainTab; store: boolean; storeState: unknown };
 
 const EMPTY: NavMemory = { tab: "home", store: false, storeState: null };
 
+export const toMainTab = (value: unknown): MainTab => (MAIN_TABS.includes(value as MainTab) ? (value as MainTab) : "home");
+
 export function readNav(): NavMemory {
   try {
     const raw = JSON.parse(window.sessionStorage.getItem(KEY) ?? "null") as Partial<NavMemory> | null;
     if (!raw || typeof raw !== "object") return EMPTY;
     return {
-      tab: MAIN_TABS.includes(raw.tab as MainTab) ? (raw.tab as MainTab) : "home",
+      tab: toMainTab(raw.tab),
       store: raw.store === true,
       storeState: raw.storeState ?? null,
     };

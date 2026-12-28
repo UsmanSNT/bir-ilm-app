@@ -18,3 +18,5 @@ export * from "./audio-link";
 export * from "./ebook";
 export * from "./team";
 export * from "./about";
+export * from "./visits";
+export * from "./security";

@@ -1,5 +1,6 @@
 /** Google/Telegram qaytgandan keyingi umumiy qadam: akkaunt, sessiya, cookie, qaytish. */
 import { tryGetDb, type Database } from "@/server/db/client";
+import { ApiException } from "@/server/http/errors";
 import { signInWithProvider } from "@/server/services/accounts";
 import { resolveIdentity, sessionCookie } from "./identity";
 import { createHandoff, peekAppFlow, takeAppFlow } from "./link-codes";
@@ -109,8 +110,9 @@ export async function finishLogin(request: Request, loadProfile: () => Promise<P
     headers.append("Set-Cookie", sessionCookie(request, token));
     return backToApp(request, "ok", undefined, headers);
   } catch (error) {
-    const message = error instanceof LoginError ? error.message : "Kirishda kutilmagan xato.";
-    if (!(error instanceof LoginError)) console.error("[auth] login failed:", error);
+    const known = error instanceof LoginError || error instanceof ApiException;
+    const message = known ? error.message : "Kirishda kutilmagan xato.";
+    if (!known) console.error("[auth] login failed:", error);
     return flow ? returnToApp({ error: message }, headers) : backToApp(request, "error", message, headers);
   }
 }

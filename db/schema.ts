@@ -161,9 +161,16 @@ export const users = sqliteTable("users", {
   gender: text("gender", { enum: ["male", "female"] }),
   /** Kasb / soha: profilda ko'rinadi. */
   profession: text("profession").notNull().default(""),
+  /** active — oddiy; blocked — admin blokladi; deleted — admin o'chirdi (yumshoq: tiklash mumkin). */
+  status: text("status", { enum: ["active", "blocked", "deleted"] }).notNull().default("active"),
+  /** Bloklash/o'chirish sababi (blokda foydalanuvchiga kirishda ko'rsatiladi). */
+  statusReason: text("status_reason").notNull().default(""),
+  statusAt: text("status_at"),
+  /** Holatni o'zgartirgan admin. */
+  statusBy: text("status_by"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
-}, (t) => [uniqueIndex("idx_users_username").on(t.username)]);
+}, (t) => [uniqueIndex("idx_users_username").on(t.username), index("idx_users_status").on(t.status)]);
 
 /**
  * Kirish (login) sessiyalari: token xeshi → foydalanuvchi.
@@ -501,7 +508,7 @@ export const MAIN_SHOP_ID = "main";
 
 /**
  * Bozordagi do'konlar (sotuvchilar). Har sotuvchining o'z vitrinasi, kitoblari, buyurtmalari, chati va sozlamalari bor.
- * pending — ariza (Bir Ilm admini tasdiqlaydi), active — vitrinada ko'rinadi, suspended — vaqtincha yopilgan.
+ * pending — ariza (Bir Ilm admini tasdiqlaydi), active — vitrinada ko'rinadi, suspended — bloklangan, deleted — o'chirilgan (tiklash mumkin).
  */
 export const shops = sqliteTable("shops", {
   id: text("id").primaryKey(),
@@ -514,7 +521,7 @@ export const shops = sqliteTable("shops", {
   color: text("color").notNull().default("#123e32"),
   /** Logotip fayli (BIR_ILM_MEDIA_DIR/shops/<id>/); null — bosh harf ko'rsatiladi. */
   logoFile: text("logo_file"),
-  status: text("status", { enum: ["pending", "active", "suspended"] }).notNull().default("pending"),
+  status: text("status", { enum: ["pending", "active", "suspended", "deleted"] }).notNull().default("pending"),
   /** Do'konni ochgan foydalanuvchi (egasi ham shop_members da owner sifatida yoziladi). */
   ownerId: text("owner_id").references(() => users.id, { onDelete: "set null" }),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
@@ -949,3 +956,53 @@ export const journeyBooks = sqliteTable("journey_books", {
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
   updatedAt: text("updated_at").notNull().default(sql`CURRENT_TIMESTAMP`),
 }, (t) => [index("idx_journey_books_book").on(t.bookId)]);
+
+/**
+ * Saytga tashriflar. Bitta tashrif — 30 daqiqadan uzoq tanaffussiz faollik; shu qurilma keyinroq qaytsa, yangi qator.
+ * visitor_id — brauzerdagi tasodifiy ID (hisobga bog'liq emas). IP manzil saqlanmaydi.
+ */
+export const siteVisits = sqliteTable("site_visits", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  visitorId: text("visitor_id").notNull(),
+  /** Tashrif davomida hisobga kirgan foydalanuvchi; null — mehmon. */
+  userId: text("user_id").references(() => users.id, { onDelete: "set null" }),
+  startedAt: text("started_at").notNull(),
+  lastAt: text("last_at").notNull(),
+  views: integer("views").notNull().default(1),
+  platform: text("platform", { enum: ["web", "android", "ios"] }).notNull(),
+  device: text("device", { enum: ["mobile", "tablet", "desktop"] }).notNull(),
+  browser: text("browser").notNull().default(""),
+  os: text("os").notNull().default(""),
+  /** Qaysi saytdan kelgan (faqat domen); bo'sh — to'g'ridan-to'g'ri. */
+  source: text("source").notNull().default(""),
+}, (t) => [
+  index("idx_site_visits_started").on(t.startedAt),
+  index("idx_site_visits_visitor").on(t.visitorId, t.lastAt),
+  index("idx_site_visits_user").on(t.userId, t.lastAt),
+]);
+
+/** Tashrif ichida ochilgan bo'limlar. */
+export const siteViews = sqliteTable("site_views", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  visitId: integer("visit_id").notNull().references(() => siteVisits.id, { onDelete: "cascade" }),
+  section: text("section").notNull(),
+  createdAt: text("created_at").notNull(),
+}, (t) => [index("idx_site_views_created").on(t.createdAt), index("idx_site_views_visit").on(t.visitId)]);
+
+/** Shubhali harakatlar (hujum belgilari). Bir manbaning bir soat ichidagi takrorlari bitta qatorga yig'iladi. */
+export const securityEvents = sqliteTable("security_events", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  kind: text("kind").notNull(),
+  severity: text("severity", { enum: ["medium", "high", "critical"] }).notNull(),
+  /** Manba IP (IPv6 — /64 tarmoq); "*" — ko'p manbali. */
+  ip: text("ip").notNull(),
+  detail: text("detail").notNull().default(""),
+  hits: integer("hits").notNull(),
+  firstAt: text("first_at").notNull(),
+  lastAt: text("last_at").notNull(),
+  /** Adminlarga xabar yetkazilgan vaqt; null — yuborilmagan. */
+  alertedAt: text("alerted_at"),
+  /** Admin ko'rib chiqdi. */
+  resolvedAt: text("resolved_at"),
+  resolvedBy: text("resolved_by"),
+}, (t) => [index("idx_security_events_last").on(t.lastAt), index("idx_security_events_source").on(t.kind, t.ip, t.lastAt)]);

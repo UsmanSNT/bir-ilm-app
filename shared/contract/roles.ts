@@ -16,8 +16,21 @@ export const setUserRoleSchema = z.object({
 });
 export type SetUserRoleInput = z.infer<typeof setUserRoleSchema>;
 
-/** all — eski ilovalar uchun; registered — email/Google/Telegram bilan kirganlar; guests — ro'yxatdan o'tmaganlar. */
-export const ADMIN_USER_KINDS = ["all", "registered", "guests"] as const;
+export const USER_STATUSES = ["active", "blocked", "deleted"] as const;
+export type UserStatus = (typeof USER_STATUSES)[number];
+
+export const setUserStatusSchema = z.object({
+  status: z.enum(USER_STATUSES),
+  reason: z.string().trim().max(200).default(""),
+});
+export type SetUserStatusInput = z.infer<typeof setUserStatusSchema>;
+
+/**
+ * Admin bo'limlari: guests — ro'yxatdan o'tmagan (mehmon); active — ro'yxatdan o'tgan va faol;
+ * blocked — bloklangan; deleted — o'chirilgan. Har foydalanuvchi aynan bitta bo'limda.
+ * all va registered — eski ilovalar uchun.
+ */
+export const ADMIN_USER_KINDS = ["all", "registered", "guests", "active", "blocked", "deleted"] as const;
 export type AdminUserKind = (typeof ADMIN_USER_KINDS)[number];
 
 export const adminUsersQuerySchema = z.object({
@@ -35,6 +48,11 @@ export type AdminUser = {
   registered: boolean;
   /** Bog'langan hisoblar: provayder va email/ism. Mehmonda bo'sh. */
   accounts: LinkedAccount[];
+  status: UserStatus;
+  statusReason: string;
+  statusAt: string | null;
+  /** Oxirgi tashrif vaqti; null — tashrif hisobi yoqilgandan beri kirmagan. */
+  lastVisitAt: string | null;
 };
 
 export type AdminUsersSummary = {
@@ -42,6 +60,9 @@ export type AdminUsersSummary = {
   guests: number;
   moderators: number;
   admins: number;
+  active: number;
+  blocked: number;
+  deleted: number;
 };
 
 export function canModerate(role: UserRole | undefined): boolean {

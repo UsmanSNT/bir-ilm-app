@@ -146,15 +146,7 @@ button.p-row:hover { background: #fcf9f2; }
 .p-admin-entry { border-color: #ecdfb6; background: #fffbef; }
 .p-admin-entry .p-row { background: transparent; }
 .p-admin-entry .p-row-icon { color: #a57b12; }
-.admin-panel { max-width: 640px; margin: 0 auto; padding-bottom: 12px; }
-.admin-intro { color: var(--p-muted); font-size: 12px; line-height: 1.7; text-align: center; padding: 2px 6px 16px; }
-.admin-counts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 14px; }
-.admin-counts span { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; border-radius: 12px; background: #fcf8f1; color: var(--p-muted); font-size: 10px; }
-.admin-counts b { color: var(--p-ink); font-size: 18px; }
-.admin-counts .registered svg { color: #0f6f4a; }
-.admin-counts .guests svg { color: #9997a8; }
-.admin-counts .role-admin svg { color: #a57b12; }
-.admin-counts .role-moderator svg { color: var(--p-green); }
+.admin-panel { max-width: 760px; margin: 0 auto; padding-bottom: 12px; }
 .admin-tabs { display: flex; padding: 3px; border-radius: 12px; background: #f8f2e6; margin-bottom: 8px; }
 .admin-tabs button { flex: 1; border: 0; background: none; padding: 9px 6px; border-radius: 10px; font-size: 12.5px; color: #6b687d; cursor: pointer; }
 .admin-tabs button.on { background: #fff; color: var(--p-ink); font-weight: 700; box-shadow: 0 1px 3px #1217311f; }
@@ -181,7 +173,6 @@ button.p-row:hover { background: #fcf9f2; }
 .admin-role-switch button.on.role-admin { color: #8a6511; }
 .admin-role-switch button.on.role-moderator { color: var(--p-green); }
 .admin-role-switch button:disabled:not(.on) { opacity: .45; cursor: default; }
-@media (max-width: 420px) { .admin-role-switch { width: calc(100% - 51px); margin-left: 51px; } .admin-role-switch button { flex: 1; } }
 
 /* Profil tepasi: ekran tepasiga ulangan, pastki ikki burchagi yumaloq, alohida ajralib turadigan panel */
 .p-hero {

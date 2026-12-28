@@ -8,6 +8,7 @@
 import { eq } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
+import { assertCanSignIn } from "@/server/services/user-status";
 import { generateToken } from "./identity";
 
 export async function hashToken(token: string): Promise<string> {
@@ -24,7 +25,9 @@ export async function userIdForToken(db: Database, token: string): Promise<strin
   return row?.userId ?? `reader_${tokenHash}`;
 }
 
+/** Barcha kirish yo'llari shu yerdan o'tadi: bloklangan yoki o'chirilgan hisobga sessiya ochilmaydi. */
 export async function createSession(db: Database, userId: string): Promise<string> {
+  await assertCanSignIn(db, userId);
   const token = generateToken();
   await db.insert(schema.userSessions).values({ tokenHash: await hashToken(token), userId });
   return token;

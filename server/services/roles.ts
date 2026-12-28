@@ -1,18 +1,18 @@
 /** Global rollar: kim admin, kim moderator. HTTP va WebSocket ikkalasi ham shu yerdan so'raydi. */
-import { and, desc, eq, inArray, like, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, like, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
 import { badRequest, forbidden, notFound } from "@/server/http/errors";
-import type { AdminUser, AdminUserKind, AdminUsersSummary, UserRole } from "@/shared/contract";
+import type { AdminUser, AdminUserKind, AdminUsersSummary, SetUserStatusInput, UserRole } from "@/shared/contract";
 
-const { authAccounts, users } = schema;
+const { authAccounts, loginChallenges, loginCodes, passwordResets, userSessions, users } = schema;
 
 export async function getUserRole(db: Database, userId: string): Promise<UserRole> {
   const row = await db.query.users.findFirst({
     where: eq(users.id, userId),
-    columns: { role: true },
+    columns: { role: true, status: true },
   });
-  return row?.role ?? "user";
+  return row?.status === "active" ? row.role : "user";
 }
 
 export async function requireRole(
@@ -29,7 +29,28 @@ export async function requireRole(
 /** Ro'yxatdan o'tgan: email/Google/Telegram hisobi bor yoki admin/moderator roli berilgan. */
 const registeredSql = sql`(exists (select 1 from auth_accounts a where a.user_id = ${users.id}) or ${users.role} != 'user')`;
 
-type UserRow = { id: string; name: string; role: UserRole; createdAt: string };
+const activeSql = sql`${users.status} = 'active'`;
+const KIND_FILTERS: Record<AdminUserKind, SQL | undefined> = {
+  all: undefined,
+  registered: registeredSql,
+  guests: sql`(${activeSql} and not ${registeredSql})`,
+  active: sql`(${activeSql} and ${registeredSql})`,
+  blocked: eq(users.status, "blocked"),
+  deleted: eq(users.status, "deleted"),
+};
+
+const userColumns = {
+  id: users.id,
+  name: users.name,
+  role: users.role,
+  createdAt: users.createdAt,
+  status: users.status,
+  statusReason: users.statusReason,
+  statusAt: users.statusAt,
+  // Jadval nomi to'g'ridan-to'g'ri: drizzle korrelyatsion subquery'da ustunni jadvalsiz yozadi.
+  lastVisitAt: sql<string | null>`(select max(v.last_at) from site_visits v where v.user_id = users.id)`,
+};
+type UserRow = Omit<AdminUser, "accounts" | "registered">;
 
 async function withAccounts(db: Database, rows: UserRow[]): Promise<AdminUser[]> {
   const accounts = rows.length
@@ -56,28 +77,42 @@ export async function listUsers(db: Database, q?: string, kind: AdminUserKind = 
           sql`exists (select 1 from auth_accounts a where a.user_id = ${users.id} and (a.email like ${pattern} or a.display_name like ${pattern}))`,
         )
       : undefined,
-    kind === "registered" ? registeredSql : kind === "guests" ? sql`not ${registeredSql}` : undefined,
+    KIND_FILTERS[kind],
   ];
   const rows = await db
-    .select({ id: users.id, name: users.name, role: users.role, createdAt: users.createdAt })
+    .select(userColumns)
     .from(users)
     .where(and(...conditions))
-    .orderBy(desc(users.createdAt))
+    .orderBy(desc(sql`coalesce(${users.statusAt}, ${users.createdAt})`))
     .limit(100);
   return withAccounts(db, rows);
 }
+
+/** Lokal bazada bir xil nomli ustunlar aralashmasin — har biriga nom beriladi. */
+const countIf = (name: keyof AdminUsersSummary, condition: SQL) => sql<number>`coalesce(sum(case when ${condition} then 1 else 0 end), 0)`.as(name);
 
 /** Panel tepasidagi sonlar: ro'yxat 100 tagacha kesilgani uchun alohida hisoblanadi. */
 export async function usersSummary(db: Database): Promise<AdminUsersSummary> {
   const [row] = await db
     .select({
-      registered: sql<number>`coalesce(sum(case when ${registeredSql} then 1 else 0 end), 0)`,
-      guests: sql<number>`coalesce(sum(case when ${registeredSql} then 0 else 1 end), 0)`,
-      moderators: sql<number>`coalesce(sum(case when ${users.role} = 'moderator' then 1 else 0 end), 0)`,
-      admins: sql<number>`coalesce(sum(case when ${users.role} = 'admin' then 1 else 0 end), 0)`,
+      registered: countIf("registered", registeredSql),
+      guests: countIf("guests", KIND_FILTERS.guests!),
+      moderators: countIf("moderators", eq(users.role, "moderator")),
+      admins: countIf("admins", eq(users.role, "admin")),
+      active: countIf("active", KIND_FILTERS.active!),
+      blocked: countIf("blocked", KIND_FILTERS.blocked!),
+      deleted: countIf("deleted", KIND_FILTERS.deleted!),
     })
     .from(users);
-  return { registered: Number(row.registered), guests: Number(row.guests), moderators: Number(row.moderators), admins: Number(row.admins) };
+  return {
+    registered: Number(row.registered),
+    guests: Number(row.guests),
+    moderators: Number(row.moderators),
+    admins: Number(row.admins),
+    active: Number(row.active),
+    blocked: Number(row.blocked),
+    deleted: Number(row.deleted),
+  };
 }
 
 export async function setUserRole(
@@ -91,10 +126,11 @@ export async function setUserRole(
   if (actorId === targetId) throw badRequest("O'z rolingizni o'zgartira olmaysiz.");
 
   const [target] = await db
-    .select({ id: users.id, name: users.name, role: users.role, createdAt: users.createdAt })
+    .select(userColumns)
     .from(users)
     .where(eq(users.id, targetId));
   if (!target) throw notFound("Foydalanuvchi topilmadi.");
+  if (target.status !== "active") throw badRequest("Avval hisobni faollashtiring, keyin rol bering.");
   // Rol faqat ro'yxatdan o'tganga beriladi: mehmonni keyin tanib bo'lmaydi va u hisobni yo'qotishi mumkin.
   const [registered] = await withAccounts(db, [target]);
   if (!registered.registered) {
@@ -103,4 +139,41 @@ export async function setUserRole(
 
   await db.update(users).set({ role }).where(eq(users.id, targetId));
   return { ...registered, role, registered: registered.accounts.length > 0 || role !== "user" };
+}
+
+/**
+ * Bloklash, o'chirish (yumshoq — ma'lumot bazada qoladi) va qayta faollashtirish. Bloklash va o'chirishda barcha
+ * sessiyalar va kirish kodlari shu zahoti bekor bo'ladi.
+ */
+export async function setUserStatus(db: Database, actorId: string, targetId: string, input: SetUserStatusInput): Promise<AdminUser> {
+  await requireRole(db, actorId, ["admin"], "Foydalanuvchi holatini faqat admin o'zgartiradi.");
+  if (actorId === targetId) throw badRequest("O'z hisobingizni bloklab yoki o'chirib bo'lmaydi.");
+  const load = async () => {
+    const [row] = await db.select(userColumns).from(users).where(eq(users.id, targetId));
+    return row ? (await withAccounts(db, [row]))[0] : null;
+  };
+  const target = await load();
+  if (!target) throw notFound("Foydalanuvchi topilmadi.");
+  if (input.status !== "active" && target.role === "admin") throw badRequest("Adminni bloklash yoki o'chirish uchun avval admin rolini oling.");
+  if (input.status === "blocked" && !target.registered) {
+    throw badRequest("Mehmonni bloklab bo'lmaydi: u cookie'ni tozalab qayta kiradi. Kerak bo'lsa, o'chiring.");
+  }
+  const stamp = new Date().toISOString();
+  const update = db
+    .update(users)
+    .set({ status: input.status, statusReason: input.status === "active" ? "" : input.reason, statusAt: stamp, statusBy: actorId })
+    .where(eq(users.id, targetId));
+  if (input.status === "active") await update;
+  else {
+    await db.batch([
+      update,
+      db.delete(userSessions).where(eq(userSessions.userId, targetId)),
+      db.delete(loginCodes).where(eq(loginCodes.userId, targetId)),
+      db.delete(loginChallenges).where(eq(loginChallenges.userId, targetId)),
+      db.delete(passwordResets).where(eq(passwordResets.userId, targetId)),
+    ]);
+  }
+  const updated = await load();
+  if (!updated) throw notFound("Foydalanuvchi topilmadi.");
+  return updated;
 }
