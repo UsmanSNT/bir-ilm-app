@@ -58,6 +58,7 @@ import { markNotificationsRead, refreshNotifications, useNotifications } from "@
 import { absoluteUrl } from "@/lib/api/config";
 import { ExitGuard } from "./exit-guard";
 import { readNav, toMainTab, writeNav } from "./nav-memory";
+import { APP_LINK_EVENT, appLinkPath, takeAppOffer, type AppLink } from "@/lib/app-link";
 
 
 type State = {
@@ -456,6 +457,36 @@ export default function App() {
     setFocusPost((prev) => ({ postId, replyId, nonce: (prev?.nonce ?? 0) + 1 }));
   };
 
+  // Ilova ochiq turganda bosilgan havola (mobile/app-links.ts): post Gurungda, viktorina bosh sahifada ochiladi.
+  const [homeKey, setHomeKey] = useState(0);
+  const openAppLink = useRef<(link: AppLink) => void>(() => {});
+  useEffect(() => {
+    openAppLink.current = (link) => {
+      setStore(false);
+      if (link.kind === "post") {
+        openPost(link.id);
+        return;
+      }
+      // Bosh sahifa viktorinani manzildan o'qiydi — yangidan ochiladi.
+      setModal("");
+      window.history.replaceState(null, "", appLinkPath(link));
+      setHomeKey((key) => key + 1);
+      go("home");
+    };
+  });
+  useEffect(() => {
+    const onLink = (event: Event) => openAppLink.current((event as CustomEvent<AppLink>).detail);
+    window.addEventListener(APP_LINK_EVENT, onLink);
+    return () => window.removeEventListener(APP_LINK_EVENT, onLink);
+  }, []);
+
+  // Havola telefon brauzerida ochilgan bo'lsa — ilovada davom etish taklifi.
+  useEffect(() => {
+    const href = takeAppOffer();
+    // Ochiq post oynasi sahifaning qolgan qismini bosib bo'lmaydigan qiladi — taklif bundan mustasno.
+    if (href) toast("Bir Ilm ilovasi bormi?", { duration: 12_000, style: { pointerEvents: "auto" }, action: { label: "Ilovada ochish", onClick: () => { window.location.href = href; } } });
+  }, []);
+
   // Parolni tiklash havolasi (/?reset=<token>): token manzildan darhol olib tashlanadi.
   const [resetToken, setResetToken] = useState("");
   const [twoFactorOpen, setTwoFactorOpen] = useState(false);
@@ -715,6 +746,7 @@ export default function App() {
                   <ReadingDashboard mode="feed" name={shownName} pages={data.page} total={data.total} shelf={data.shelf} shelfCount={data.shelf.length} streak={streak} />
                 </div>
                 <MobileScreens
+                  key={homeKey}
                   session={session}
                   now={now}
                   reminderOn={data.talk}

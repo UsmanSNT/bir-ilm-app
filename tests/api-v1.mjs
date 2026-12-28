@@ -1395,6 +1395,13 @@ try {
     assert.match(html, /property="og:title" content="Kitob &amp; &lt;maqola&gt;"/);
     assert.match(html, new RegExp(`og:image" content="[^"]+/media/posts/${file}`));
     assert.doesNotMatch(html, /<maqola>/);
+    // Qisqa havola: sahifa ham, ilova so'raydigan API ham o'sha postni topadi; boshqa kod — topilmaydi.
+    const code = postId.replaceAll("-", "").slice(0, 10);
+    assert.match(html, new RegExp(`og:url" content="[^"]+/p/${code}"`));
+    const short = await sharePage.GET(request(`/p/${code}`), { params: Promise.resolve({ id: code }) });
+    assert.ok((await short.text()).includes(`/?post=${postId}`), "qisqa havola to'liq postga olib boradi");
+    const missing = `${code.slice(0, 9)}${code[9] === "0" ? "1" : "0"}`;
+    assert.equal((await sharePage.GET(request(`/p/${missing}`), { params: Promise.resolve({ id: missing }) })).status, 302);
     assert.equal((await sharePage.GET(request("/p/yoq"), { params: Promise.resolve({ id: "yoq" }) })).status, 302);
 
     // Tahrirlash: faqat muallif; olib tashlangan fayl diskdan ham o'chadi.

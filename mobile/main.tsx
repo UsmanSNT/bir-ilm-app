@@ -26,6 +26,8 @@ import KeyboardWatch from "@/app/keyboard-watch";
 import Page from "@/app/page";
 import { configureApiClient } from "@/lib/api";
 import { installApiBridge } from "./api-bridge";
+import { listenAppLinks, openLaunchLink } from "./app-links";
+import { installNativeShare } from "./native-share";
 import { capacitorStorage } from "./native-storage";
 import { setupNativeAuth } from "./native-auth";
 import { isNative, setupNativeShell } from "./native-shell";
@@ -45,6 +47,11 @@ if (isNative()) {
 
   // Google/Telegram telefon brauzerida ochiladi va `uz.birilm.app://auth` orqali qaytadi.
   setupNativeAuth(capacitorStorage());
+
+  installNativeShare();
+  listenAppLinks();
+  // Ilova ulashilgan havola bilan ochilgan bo'lsa, sahifa birinchi renderdayoq o'sha postni ochadi.
+  await openLaunchLink();
 }
 
 createRoot(container).render(

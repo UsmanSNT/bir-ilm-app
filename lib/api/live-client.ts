@@ -29,7 +29,7 @@ export type LiveEventMap = {
   };
   chat: LiveMessage;
   message_deleted: { messageId: number };
-  kicked: "replaced" | undefined;
+  kicked: "replaced" | "blocked" | undefined;
   participant_joined: { participant: LiveParticipant; count: number };
   participant_left: { userId: string; count: number };
   hand_update: { userId: string; raised: boolean };
@@ -234,8 +234,9 @@ export class LiveClient {
     this.send({ type: "mod:revoke_speaker", targetUserId });
   }
 
-  kick(targetUserId: string) {
-    this.send({ type: "mod:kick", targetUserId });
+  /** Suhbatdan chiqarish; `block` — shu suhbatga qayta ham kira olmaydi. */
+  kick(targetUserId: string, block = false) {
+    this.send({ type: "mod:kick", targetUserId, block });
   }
 
   deleteMessage(messageId: number) {

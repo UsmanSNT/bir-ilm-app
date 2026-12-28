@@ -1,13 +1,14 @@
 /**
- * Ulashiladigan post havolasi: /p/<id>.
+ * Ulashiladigan post havolasi: /p/<qisqa kod> (eski havolalardagi to'liq id ham ishlaydi).
  *
  * Telegram, WhatsApp va boshqalar havola uchun oldindan ko'rinish (sarlavha, matn,
  * rasm) chizishi uchun Open Graph teglari bilan kichik HTML qaytaradi, brauzer
  * esa darhol ilovaning o'zidagi postga (`/?post=<id>`) o'tadi.
  */
-import { eq } from "drizzle-orm";
+import { and, asc, eq, gte, lt } from "drizzle-orm";
 import { schema, tryGetDb } from "@/server/db/client";
 import { loadPostExtras } from "@/server/services/community";
+import { shortPostId, shortPostRange } from "@/shared/contract/community";
 
 type Segment = { params: Promise<Record<string, string | string[]>> };
 
@@ -20,11 +21,11 @@ const clip = (text: string, max: number) => {
 };
 
 export async function GET(request: Request, segment: Segment) {
-  const id = String((await segment.params).id);
+  const id = String((await segment.params).id).toLowerCase();
   const base = (process.env.PUBLIC_URL?.trim() || new URL(request.url).origin).replace(/\/+$/, "");
-  const target = `/?post=${encodeURIComponent(id)}`;
+  const range = shortPostRange(id);
 
-  const db = /^[0-9a-f-]{36}$/.test(id) ? await tryGetDb() : null;
+  const db = range || /^[0-9a-f-]{36}$/.test(id) ? await tryGetDb() : null;
   const post = db
     ? await db
         .select({
@@ -38,17 +39,19 @@ export async function GET(request: Request, segment: Segment) {
         })
         .from(schema.readingPosts)
         .innerJoin(schema.users, eq(schema.users.id, schema.readingPosts.userId))
-        .where(eq(schema.readingPosts.id, id))
+        .where(range ? and(gte(schema.readingPosts.id, range[0]), lt(schema.readingPosts.id, range[1])) : eq(schema.readingPosts.id, id))
+        .orderBy(asc(schema.readingPosts.id))
         .limit(1)
         .then((rows) => rows[0])
     : undefined;
   if (!post || !db) return Response.redirect(`${base}/`, 302);
 
+  const target = `/?post=${encodeURIComponent(post.id)}`;
   const extras = await loadPostExtras(db, [post.id], "");
   const image = extras.media.get(post.id)?.find((item) => item.kind === "image");
   const title = clip(post.title || (post.book ? `${post.name} · ${post.book}` : `${post.name} — Bir Ilm`), 120);
   const description = clip(post.body, 200);
-  const url = `${base}/p/${post.id}`;
+  const url = `${base}/p/${shortPostId(post.id)}`;
 
   const meta = [
     ["og:site_name", "Bir Ilm"],

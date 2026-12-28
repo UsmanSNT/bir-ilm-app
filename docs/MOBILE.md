@@ -187,7 +187,24 @@ so'ng:
 npx capacitor-assets generate
 ```
 
-## 9. Qolgan ishlar
+## 9. Havolalar ilovada ochilishi va ulashish
+
+`birilm.uz/p/…` (post) va `birilm.uz/q/…` (viktorina) havolalari brauzer o'rniga ilovada ochiladi (Android App Links):
+
+- `AndroidManifest.xml` — `autoVerify` filtri; `mobile/app-links.ts` havolani qabul qiladi, `lib/app-link.ts` o'qiydi.
+- `app/.well-known/assetlinks.json/route.ts` — server APK imzosining SHA-256 izini e'lon qiladi. Android uni ilova
+  **o'rnatilayotganda** tekshiradi: avval server chiqariladi, keyin APK o'rnatiladi. Imzo kaliti almashsa, yangi izni qo'shing:
+
+```bash
+apksigner verify --print-certs app.apk
+```
+
+Tasdiqlanganini telefonda ko'rish: Sozlamalar → Ilovalar → Bir Ilm → «Birlamchi ochish» (Open by default).
+
+Android WebView'da `navigator.share` yo'q — uni `mobile/native-share.ts` tizim oynasi orqali qo'shadi. UI'da oddiy
+`navigator.share({ files, text })` yoziladi, u saytda ham, ilovada ham bir xil ishlaydi.
+
+## 10. Qolgan ishlar
 
 - [ ] Push-bildirishnomalar (FCM): ilova yopiq turganda yangi xabar
 - [ ] Android imzo kaliti (keystore) va Play Console hisobi

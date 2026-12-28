@@ -3,7 +3,7 @@ import type { ReadingPost, PostReply, Reader } from "@/app/social-types";
 import { resolveIdentity, sessionCookie } from "@/server/auth/identity";
 import { corsHeaders, isAllowedOrigin, parseAllowedOrigins, preflightResponse } from "@/server/http/cors";
 import { canModerate, type UserRole } from "@/shared/contract/roles";
-import { COMMUNITY_LIMITS, plainToDoc, readingMinutes } from "@/shared/contract/community";
+import { COMMUNITY_LIMITS, plainToDoc, readingMinutes, shortPostRange } from "@/shared/contract/community";
 import { FEED_PAGE, HOT_POOL, parseOffset, rankHot, type HotCandidate } from "@/server/services/feed-rank";
 import { tryGetDb } from "@/server/db/client";
 import { isSignedIn } from "@/server/services/accounts";
@@ -121,7 +121,12 @@ export async function GET(request: Request) {
     }
     if (author) { conditions.push("p.user_id=?"); args.push(author); }
     if (before) { conditions.push("p.rowid < (SELECT rowid FROM reading_posts WHERE id=?)"); args.push(before); }
-    if (single) { conditions.push("p.id=?"); args.push(single); }
+    if (single) {
+      // Ilova qisqa havolani o'zi ochadi — bu yerga to'liq id yoki qisqa kod keladi.
+      const range = shortPostRange(single);
+      if (range) { conditions.push("p.id>=? AND p.id<?"); args.push(...range); }
+      else { conditions.push("p.id=?"); args.push(single); }
+    }
     if (mainFeed) conditions.push("COALESCE(p.kind,'')<>'announcement'");
     const reportsColumn = moderator ? "(SELECT count(*) FROM post_reports r WHERE r.post_id=p.id)" : "0";
     const postColumns = `p.id, p.user_id AS userId, u.name, u.avatar_url AS avatarUrl, p.book, p.body, p.kind, p.format, p.title, p.content, p.design, p.edited_at AS editedAt, p.created_at AS createdAt, ${reportsColumn} AS reports`;
