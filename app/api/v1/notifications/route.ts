@@ -8,7 +8,7 @@ export const runtime = "edge";
 export const GET = defineRoute<NotificationsQuery, NotificationInbox>({
   schema: notificationsQuerySchema,
   source: "query",
-  handler: ({ db, identity, input }) => listNotifications(db, identity.userId, input.week === "1"),
+  handler: ({ db, identity, input }) => listNotifications(db, identity.userId, input.week === "1", input.appeals === "1"),
 });
 
 export const OPTIONS = GET;

@@ -6,7 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle, Bot, BookOpen, CheckCircle2, Eye, EyeOff, Info, MessageCircle, Package, Pencil, Phone, Plus, Receipt, RotateCcw, Search, Settings, UserCheck, UserMinus, Wallet,
+  AlertTriangle, Bot, BookOpen, CheckCircle2, Eye, EyeOff, Info, MessageCircle, Package, Pencil, Phone, Plus, Receipt, RotateCcw, Search, Settings, TrendingUp, UserCheck, UserMinus, Wallet,
 } from "lucide-react";
 import { toast } from "sonner";
 import { notifyCatalogChanged, updateBook, useStoreCatalog } from "@/lib/api/books-client";
@@ -52,7 +52,7 @@ export type AdminThreadRef = { userId: string; orderId: string | null; title: st
 
 const PERIODS: [DashboardPeriod, string][] = [["today", "Bugun"], ["week", "Hafta"], ["month", "Oy"]];
 
-export function AdminDashboard({ onTab, onSettings }: { onTab: (tab: AdminTab, preset?: AdminPreset) => void; onSettings: () => void }) {
+export function AdminDashboard({ onTab, onSettings, onStats }: { onTab: (tab: AdminTab, preset?: AdminPreset) => void; onSettings: () => void; onStats: () => void }) {
   const [period, setPeriod] = useState<DashboardPeriod>("today");
   const [data, setData] = useState<StoreDashboard | null>(null);
   const [error, setError] = useState("");
@@ -72,7 +72,7 @@ export function AdminDashboard({ onTab, onSettings }: { onTab: (tab: AdminTab, p
 
   return (
     <>
-      <TopBar large title="Panel" sub="Do‘kon boshqaruvi" right={<IconButton icon={Settings} label="Do‘kon sozlamalari" onClick={onSettings} />} />
+      <TopBar large title="Panel" sub="Do‘kon boshqaruvi" right={<><IconButton icon={TrendingUp} label="Statistika" onClick={onStats} /><IconButton icon={Settings} label="Do‘kon sozlamalari" onClick={onSettings} /></>} />
       <Segmented label="Davr" value={period} onChange={(p) => { setData(null); setPeriod(p); }} options={PERIODS} />
       {error && <p className="sd-error" role="alert">{error}</p>}
       {!data ? <Loading /> : (
@@ -87,7 +87,7 @@ export function AdminDashboard({ onTab, onSettings }: { onTab: (tab: AdminTab, p
               </button>
             ))}
           </div>
-          <Label>Ko‘p sotilgan</Label>
+          <Label action={<button type="button" className="sd-link" onClick={onStats}>To‘liq statistika</button>}>Ko‘p sotilgan</Label>
           {!data.topBooks.length ? <p className="sd-note">Bu davrda sotuv yo‘q.</p> : (
             <ol className="sd-top-books">
               {data.topBooks.map((b, i) => (

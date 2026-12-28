@@ -114,3 +114,124 @@
   .admin-user-actions .admin-role-switch { width: 100%; margin-left: 0; }
   .admin-user-actions .admin-role-switch button { flex: 1; }
 }
+
+/* ── Admin boshqaruvi (admin-center.tsx) ── */
+.admin-entry { display: inline-flex; align-items: center; gap: 7px; flex: none; min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: #162250; color: #fff; font: 700 13px var(--f-ui); cursor: pointer; }
+.admin-entry svg { color: #f0c869; }
+.admin-entry i { font-style: normal; }
+.admin-entry:hover { background: #22316c; }
+.admin-entry:focus-visible { outline: 2px solid #0d7a79; outline-offset: 2px; }
+
+.ac { --p-green: #162250; --p-ink: #161b39; --p-muted: #6b687d; max-width: 1040px; margin: 0 auto; padding: 18px; border: 1px solid #ece4d4; border-radius: 22px; background: #fff; color: var(--p-ink); }
+.ac button { font-family: inherit; }
+.ac > nav button:focus-visible { outline: 2px solid var(--p-green); outline-offset: 2px; }
+.ac-scopes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 4px; border-radius: 16px; background: #f4eee1; }
+.ac-scopes button { position: relative; display: grid; justify-items: center; align-content: center; gap: 1px; min-height: 52px; padding: 6px; border: 0; border-radius: 13px; background: none; color: var(--p-muted); cursor: pointer; }
+.ac-scopes strong { font-size: 14.5px; line-height: 1.2; }
+.ac-scopes small { font-size: 11px; }
+.ac-scopes button[aria-current] { background: var(--p-green); }
+.ac .ac-scopes button[aria-current] :is(strong, small) { color: #fff; }
+.ac :is(.ac-scopes, .ac-pages) b { min-width: 19px; padding: 0 5px; border-radius: 999px; background: #b4232f; color: #fff; font-size: 10.5px; line-height: 19px; text-align: center; }
+.ac-scopes b { position: absolute; top: 5px; right: 7px; }
+.ac-pages { display: flex; flex-wrap: wrap; gap: 7px; margin: 12px 0 18px; }
+.ac-pages button { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 13px; border: 1px solid #ece4d4; border-radius: 12px; background: #fff; color: var(--p-muted); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.ac-pages button:hover { background: #fcf9f3; }
+.ac-pages button[aria-current] { border-color: var(--p-green); background: #eef0f8; color: var(--p-ink); }
+.ac-body { min-width: 0; }
+.ac-body .admin-panel { max-width: none; }
+
+/* Do'kon ekranlari sahifa ichida: o'z chekinishi, foni va yopishqoq sarlavhasi shart emas. */
+.sd.is-embedded { min-height: 0; margin: 0; padding: 0; background: none; }
+.sd.is-embedded .sd-top { position: static; margin: 0 0 6px; padding: 0; background: none; box-shadow: none; }
+.sd.is-embedded .sc-composer { margin-inline: 0; }
+
+.admin-shop-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+.admin-shop-head h2 { min-width: 0; margin: 0; font-size: 17px; overflow-wrap: anywhere; }
+.admin-todo { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.admin-todo > * { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 2px 9px; padding: 13px; border: 1px solid #ece4d4; border-radius: 14px; background: #fcf9f3; color: var(--p-muted); font-size: 12px; line-height: 1.4; text-align: left; }
+.admin-todo button { cursor: pointer; }
+.admin-todo b { color: var(--p-ink); font-size: 20px; line-height: 1.2; }
+.admin-todo span { grid-column: 1 / -1; }
+.admin-todo .is-new { border-color: #ecc9b3; background: #fdf1e9; color: #7d3413; }
+.admin-tiles.is-three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.admin-shoplist { list-style: none; margin: 0; padding: 0; }
+.admin-shoplist li + li { border-top: 1px solid #f3ecde; }
+.admin-shoplist button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 2px; border: 0; background: none; color: var(--p-ink); text-align: left; cursor: pointer; }
+.admin-shoplist button > span:not(.sm-mark) { display: grid; flex: 1; gap: 2px; min-width: 0; }
+.admin-shoplist strong { font-size: 14px; overflow-wrap: anywhere; }
+.admin-shoplist small { color: var(--p-muted); font-size: 11.5px; line-height: 1.5; }
+.admin-shoplist small.is-warn { color: #93370d; font-weight: 600; }
+.admin-shoplist i { height: 6px; margin-top: 4px; border-radius: 4px; background: #f1ece0; overflow: hidden; }
+.admin-shoplist u { display: block; height: 100%; border-radius: 0 4px 4px 0; background: var(--admin-bar); }
+.admin-shoplist b { flex: none; font-size: 13px; font-variant-numeric: tabular-nums; }
+
+/* Kitoblar statistikasi */
+.admin-books { list-style: none; margin: 10px 0 0; padding: 0; }
+.admin-books li { display: grid; grid-template-columns: 44px minmax(0, 1fr) minmax(300px, 1.1fr); align-items: center; gap: 12px; padding: 11px 0; border-bottom: 1px solid #f3ecde; }
+.admin-books li > div { display: grid; gap: 2px; min-width: 0; }
+.admin-books strong { font-size: 13.5px; overflow-wrap: anywhere; }
+.admin-books .zb-cover-sm { width: 44px; padding: 5px 3px 5px 6px; }
+.admin-books .zb-cover-sm :is(strong, small) { display: none; }
+.admin-books small { color: var(--p-muted); font-size: 11px; line-height: 1.4; }
+.admin-books dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin: 0; }
+.admin-books dl > div { display: grid; align-content: start; padding: 6px 4px; border-radius: 9px; text-align: center; }
+.admin-books dl > div.is-key { background: #e7f3f2; }
+.admin-books dt { color: var(--p-muted); font-size: 10.5px; }
+.admin-books dd { display: grid; margin: 0; font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.admin-books dd small { font-size: 10px; font-weight: 400; }
+.admin-books .is-out dd { color: #b4232f; font-size: 12px; }
+.admin-books + .admin-all { margin-top: 12px; }
+.admin-panel .admin-books-note { margin: 12px 0 0; }
+
+/* Shikoyat va murojaatlar */
+.admin-appeals { list-style: none; display: grid; gap: 10px; margin: 0; padding: 0; }
+.admin-appeals li { display: grid; gap: 8px; padding: 14px; border: 1px solid #f0e9da; border-radius: 14px; background: #fff; }
+.admin-appeals header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
+.admin-appeals header time { margin-left: auto; color: var(--p-muted); font-size: 11px; }
+.admin-appeals .admin-level { display: inline-flex; align-items: center; gap: 4px; }
+.admin-appeals li > p { margin: 0; font-size: 13.5px; line-height: 1.6; overflow-wrap: anywhere; white-space: pre-wrap; }
+.admin-appeals blockquote { display: grid; gap: 2px; margin: 0; padding: 10px 12px; border-radius: 11px; background: #edf7f0; font-size: 13px; line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
+.admin-appeals blockquote small { color: #17703f; font-size: 11px; font-weight: 700; }
+.admin-appeals footer { display: flex; flex-wrap: wrap; gap: 7px; }
+.admin-reply, .appeal-form { display: grid; gap: 9px; }
+.admin-reply > div, .appeal-form > div:last-child { display: flex; justify-content: flex-end; gap: 8px; }
+.admin-reply textarea, .appeal-form textarea { width: 100%; padding: 11px 12px; border: 1px solid #e2d9c6; border-radius: 12px; background: #fff; color: var(--p-ink); font: 400 16px/1.5 var(--f-ui); resize: vertical; }
+.appeal-form label, .appeal-title { font-size: 13.5px; font-weight: 700; }
+.admin-panel.appeal-form .admin-hint { margin: 0; }
+.appeal-title { margin: 26px 0 10px !important; }
+.sm-appeal { margin-top: 22px; }
+.sd-link.sm-appeal { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; }
+
+/* Market rasmlari */
+.mk-order { list-style: none; margin: 14px 0 0; padding: 0; }
+.mk-admin-row.is-off .mk-preview { opacity: .5; }
+.mk-state { font-size: 12px; font-weight: 700; color: #93370d; }
+.mk-state.is-on { color: #17703f; }
+.mk-order .sd-btn.is-small { gap: 5px; }
+
+@media (max-width: 760px) {
+  .admin-books li { grid-template-columns: 44px minmax(0, 1fr); }
+  .admin-books dl { grid-column: 1 / -1; }
+}
+@media (max-width: 620px) {
+  .ac { padding: 0; border: 0; border-radius: 0; background: none; }
+  .ac-scopes strong { font-size: 13px; }
+  .ac-pages { flex-wrap: nowrap; margin-inline: -16px; padding: 2px 16px; overflow-x: auto; scrollbar-width: none; }
+  .ac-pages button { flex: none; }
+  .admin-todo { grid-template-columns: minmax(0, 1fr); gap: 7px; }
+  .admin-todo > * { grid-template-columns: auto auto 1fr; padding: 10px 13px; }
+  .admin-todo b { font-size: 16px; }
+  .admin-todo span { grid-column: auto; }
+  .admin-tiles.is-three { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .admin-tiles.is-three > :last-child { grid-column: 1 / -1; }
+}
+@media (max-width: 980px) {
+  .app-header .admin-entry { min-height: 38px; padding: 0 11px; }
+  .admin-entry i { display: none; }
+}
+@media (max-width: 460px) {
+  .app-header .admin-entry { justify-content: center; width: 38px; padding: 0; }
+  .admin-entry span { display: none; }
+  /* Tor ekranda sarlavhaga admin tugmasi sig'ishi uchun: logotip belgisi o'rniga faqat nomi. */
+  .app-header:has(.admin-entry) .brand-mark { display: none; }
+}

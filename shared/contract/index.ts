@@ -20,3 +20,5 @@ export * from "./team";
 export * from "./about";
 export * from "./visits";
 export * from "./security";
+export * from "./appeals";
+export * from "./store-stats";

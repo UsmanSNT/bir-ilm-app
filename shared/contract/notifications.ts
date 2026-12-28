@@ -4,7 +4,7 @@
  */
 import { z } from "zod";
 
-export const NOTIFICATION_TYPES = ["reaction", "reply", "reply_to_reply", "week_book"] as const;
+export const NOTIFICATION_TYPES = ["reaction", "reply", "reply_to_reply", "week_book", "appeal"] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 /** Qo'ng'iroqchada bir martada ko'rsatiladigan eng ko'p bildirishnoma. */
@@ -18,7 +18,7 @@ export type AppNotification = {
   id: string;
   type: NotificationType;
   actor: NotificationActor;
-  /** Post; hafta kitobida bo'sh. */
+  /** Post; hafta kitobi va murojaat javobida bo'sh. */
   postId: string;
   /** Hafta kitobi (`week_book`); boshqa turlarda yo'q. */
   bookId?: string;
@@ -33,8 +33,8 @@ export type AppNotification = {
   createdAt: string;
 };
 
-/** `week=1` — mijoz hafta kitobi turini biladi. Eski ilovalar noma'lum turda buzilmasligi uchun so'ralmasa yuborilmaydi. */
-export const notificationsQuerySchema = z.object({ week: z.literal("1").optional() });
+/** `week=1`, `appeals=1` — mijoz hafta kitobi va murojaat javobi turlarini biladi. Eski ilovalar noma'lum turda buzilmasligi uchun so'ralmasa yuborilmaydi. */
+export const notificationsQuerySchema = z.object({ week: z.literal("1").optional(), appeals: z.literal("1").optional() });
 export type NotificationsQuery = z.infer<typeof notificationsQuerySchema>;
 
 export type NotificationInbox = {

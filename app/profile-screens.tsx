@@ -1,16 +1,15 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Activity, ArrowRight, Bell, BookOpen, HeartHandshake, Bookmark, CalendarDays, Camera, ChartNoAxesColumnIncreasing, ChevronLeft, ChevronRight, CircleHelp, Crown, Download, ListChecks, Globe, Heart, Info, KeyRound, Languages, LogOut, Mail, MessageCircle, ShieldCheck, ShoppingBag, Smartphone, Store, Lock, UserRound, Users } from "lucide-react";
+import { Activity, ArrowRight, Bell, BookOpen, HeartHandshake, Bookmark, CalendarDays, Camera, ChartNoAxesColumnIncreasing, ChevronLeft, ChevronRight, CircleHelp, Crown, Download, Flag, ListChecks, Heart, Info, KeyRound, Languages, LogOut, Mail, MessageCircle, ShieldCheck, ShoppingBag, Smartphone, Store, Lock, UserRound, Users } from "lucide-react";
 import { useViewer } from "@/lib/api/roles-client";
 import { useCatalog } from "@/lib/api/books-client";
 import { useStoreAttention, useStoreMe } from "@/lib/api/store-client";
 import type { Book, ReceivedReaction } from "@/shared/contract";
 import { fetchReceivedReactions } from "@/lib/api/notifications-client";
 import { canModerate } from "@/shared/contract/roles";
-import AdminPanel from "./admin-panel";
+import AppealsScreen from "./appeals";
 import DeviceSettings from "./device-settings";
-import AdminSite from "./admin-site";
 import AdminQuizzes from "./admin-quizzes";
 import SocialLinks from "./social-links";
 import { ChangePasswordForm } from "./password-auth";
@@ -31,10 +30,10 @@ import ScrollIcon from "./scroll-icon";
 
 
 /** Bir Ilm shaxsiy sahifasi: o‘qish, postlar, faollik va Bir Ilm sozlamalari (do‘kon ma’lumotlari bu yerda emas). */
-export type ProfileScreensProps = { name: string; page: number; total: number; shelf: string[]; shelfCount: number; streak: number; rank: number; points: number; onNavigate: (tab: string) => void; onRename: (name: string) => void; onNotifications: () => void; onOpenPost: (postId: string, replyId?: string | null) => void };
+export type ProfileScreensProps = { name: string; page: number; total: number; shelf: string[]; shelfCount: number; streak: number; rank: number; points: number; onNavigate: (tab: string) => void; onRename: (name: string) => void; onNotifications: () => void; onOpenPost: (postId: string, replyId?: string | null) => void; /** Darrov ochiladigan ichki ekran (bildirishnomadan). */ initialScreen?: "appeals" };
 type ProfileTab = "reading" | "posts" | "activity";
 const PROFILE_TABS: [ProfileTab, string][] = [["posts", "Postlar"], ["reading", "Mutolaa"], ["activity", "Faollik"]];
-type Screen = "profile" | "activity" | "settings" | "posts" | "privacy" | "faq" | "admin" | "site" | "quizzes" | "devices" | "password" | "account" | "twofactor";
+type Screen = "profile" | "activity" | "settings" | "posts" | "privacy" | "faq" | "appeals" | "quizzes" | "devices" | "password" | "account" | "twofactor";
 
 function Cover({ small = false, book }: { small?: boolean; book: Book | null }) {
   if (book?.coverUrl) return <span className={`p-book p-book-image ${small ? "p-book-small" : ""}`} aria-hidden="true"><img src={book.coverUrl} alt="" /></span>;
@@ -46,7 +45,7 @@ function Row({ icon, title, value, onClick }: { icon: ReactNode; title: string; 
 }
 
 export default function ProfileScreens(p: ProfileScreensProps) {
-  const [screen, setScreen] = useState<Screen>("profile");
+  const [screen, setScreen] = useState<Screen>(p.initialScreen ?? "profile");
   // Ichki ekrandan «Orqaga» — qayerdan ochilgan bo'lsa, o'sha yerga.
   const [backTo, setBackTo] = useState<Screen>("profile");
   const [linkOpen, setLinkOpen] = useState(false);
@@ -96,7 +95,7 @@ export default function ProfileScreens(p: ProfileScreensProps) {
   }, [tab, activity, reactionsRetry]);
   // Postlaringizga boshqalar yozgan izohlar (ism emas, foydalanuvchi ID si bo'yicha — bir xil ismlilar ham to'g'ri ajraladi).
   const replies = (social?.posts ?? []).flatMap(post => post.replies.filter(reply => reply.userId !== social?.userId).map(reply => ({ ...reply, book: post.book }))).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const titles: Record<Screen, string> = { profile: "Shaxsiy sahifa", activity: "Faollik", settings: "Menyu", posts: "Mening postlarim", privacy: "Maxfiylik va xavfsizlik", account: "Shaxsiy ma’lumotlar", twofactor: "Ikki bosqichli himoya", faq: "Ko‘p so‘raladigan savollar", admin: "Boshqaruv paneli", quizzes: "Viktorinalar", site: "Ijtimoiy tarmoqlar", devices: "Kamera va mikrofon", password: "Parol" };
+  const titles: Record<Screen, string> = { profile: "Shaxsiy sahifa", activity: "Faollik", settings: "Menyu", posts: "Mening postlarim", privacy: "Maxfiylik va xavfsizlik", account: "Shaxsiy ma’lumotlar", twofactor: "Ikki bosqichli himoya", faq: "Ko‘p so‘raladigan savollar", appeals: "Murojaat va shikoyat", quizzes: "Viktorinalar", devices: "Kamera va mikrofon", password: "Parol" };
   const count = (value: number | undefined) => status === "ready" ? value ?? 0 : "—";
 
   const empty = (icon: ReactNode, title: string, text: string) => <div className="p-empty">{icon}<h2>{title}</h2><p>{text}</p><button className="p-primary" onClick={() => p.onNavigate("community")}>Hamjamiyatga o‘tish <ArrowRight size={16} /></button></div>;
@@ -134,20 +133,13 @@ export default function ProfileScreens(p: ProfileScreensProps) {
   if (viewer?.accounts.some(a => a.provider === "email")) securityItems.push({ id: "password", title: viewer.hasPassword ? "Parolni o‘zgartirish" : "Parol o‘rnatish", icon: KeyRound, tone: "kulrang", onClick: () => open("password") });
   // Yangi xabar yoki chek bo'lsa — chatga, yangi buyurtma bo'lsa — buyurtmalarga, aks holda panelga.
   const storeSection = storeAttention.chats + storeAttention.receipts ? "admin-chat" : storeAttention.orders ? "admin-orders" : "admin";
-  const adminItems: MenuItem[] = [
-    ...(storeStaff
-      ? [{ id: "storeAdmin", title: "Do‘kon boshqaruvi", icon: Store, tone: "yashil", value: storeAttention.total ? `${storeAttention.total} ta yangi` : "Buyurtma, chat", onClick: () => p.onNavigate(`store:${storeSection}`) } satisfies MenuItem]
-      : []),
-    ...(role === "admin"
-      ? [
-          { id: "admin", title: "Boshqaruv paneli", icon: Crown, tone: "tilla", value: "Statistika, nazorat", onClick: () => open("admin") },
-          { id: "site", title: "Ijtimoiy tarmoqlar va donat", icon: Globe, tone: "firuza", value: "Havolalar", onClick: () => open("site") },
-          // Matn va video, jamoa, o'tgan kitoblar — bitta joyda: «Biz haqimizda» sahifasining sozlamalari.
-          { id: "aboutAdmin", title: "Biz haqimizda", icon: Info, tone: "lojuvard", value: "Matn, jamoa, kitoblar", onClick: () => p.onNavigate("about:settings") },
-        ] satisfies MenuItem[]
-      : []),
-  ];
-  if (canModerate(role)) adminItems.push({ id: "quizzes", title: "Viktorinalar", icon: ListChecks, tone: "binafsha", value: "Savollar", onClick: () => open("quizzes") });
+  // Bir Ilm adminida hamma boshqaruv bitta sahifada; moderator va do'kon xodimlarida — o'z bo'limlari.
+  const adminItems: MenuItem[] = role === "admin"
+    ? [{ id: "admin", title: "Admin boshqaruvi", icon: Crown, tone: "tilla", value: "Market, Bir Ilm, do‘kon", onClick: () => p.onNavigate("admin") }]
+    : storeStaff
+      ? [{ id: "storeAdmin", title: "Do‘kon boshqaruvi", icon: Store, tone: "yashil", value: storeAttention.total ? `${storeAttention.total} ta yangi` : "Buyurtma, chat", onClick: () => p.onNavigate(`store:${storeSection}`) }]
+      : [];
+  if (role !== "admin" && canModerate(role)) adminItems.push({ id: "quizzes", title: "Viktorinalar", icon: ListChecks, tone: "binafsha", value: "Savollar", onClick: () => open("quizzes") });
   const menuGroups: MenuGroup[] = [
     { id: "account", title: "Shaxsiy hisob", items: accountItems },
     { id: "settings", title: "Sozlamalar", items: [
@@ -164,11 +156,12 @@ export default function ProfileScreens(p: ProfileScreensProps) {
       ...(donationAvailable
         ? [{ id: "donate", title: "Loyihani qo‘llab-quvvatlash", icon: HeartHandshake, tone: "anor", value: "Donat", onClick: () => setDonateOpen(true) } satisfies MenuItem]
         : role === "admin"
-          ? [{ id: "donate", title: "Loyihani qo‘llab-quvvatlash", icon: HeartHandshake, tone: "anor", value: "Sozlanmagan", onClick: () => open("site") } satisfies MenuItem]
+          ? [{ id: "donate", title: "Loyihani qo‘llab-quvvatlash", icon: HeartHandshake, tone: "anor", value: "Sozlanmagan", onClick: () => p.onNavigate("admin:links") } satisfies MenuItem]
           : []),
       { id: "faq", title: "Ko‘p so‘raladigan savollar", icon: CircleHelp, tone: "lojuvard", onClick: () => open("faq") },
       { id: "about", title: "Biz haqimizda", icon: Info, tone: "pushti", onClick: () => p.onNavigate("about") },
       { id: "support", title: "Biz bilan bog‘lanish", icon: MessageCircle, tone: "yashil", onClick: () => p.onNavigate("store:messages") },
+      { id: "appeals", title: "Murojaat va shikoyat", icon: Flag, tone: "tilla", onClick: () => open("appeals") },
     ] },
     ...(viewer && viewer.accounts.length > 0 ? [{ id: "exit", title: "Chiqish", items: [{ id: "signout", title: "Hisobdan chiqish", icon: LogOut, tone: "anor", danger: true, onClick: signOut } satisfies MenuItem] }] : []),
   ];
@@ -233,12 +226,11 @@ export default function ProfileScreens(p: ProfileScreensProps) {
     <LinkDeviceDialog open={linkOpen} onClose={() => setLinkOpen(false)} />
     <DonationDialog open={donateOpen} onOpenChange={setDonateOpen} />
     {screen === "password" && <div className="p-settings"><ChangePasswordForm hasPassword={Boolean(viewer?.hasPassword)} /></div>}
-    {screen === "admin" && (role === "admin" && viewer ? <AdminPanel selfId={viewer.userId} /> : <div className="p-empty"><ShieldCheck /><h2>Ruxsat yo‘q</h2><p>Bu bo‘lim faqat adminlar uchun.</p></div>)}
+    {screen === "appeals" && <AppealsScreen />}
     {screen === "account" && (viewer ? <AccountEditor viewer={viewer} onRename={p.onRename} /> : <div className="p-empty"><UserRound /><h2>Yuklanmoqda…</h2></div>)}
     {screen === "twofactor" && (viewer?.signedIn ? <div className="p-settings"><TwoFactorSettings viewer={viewer} /></div> : <div className="p-empty"><Lock /><h2>Avval hisobga kiring</h2><p>Xavfsizlik kodi email, Google yoki Telegram bilan kirgan hisob uchun qo‘yiladi.</p></div>)}
     {screen === "quizzes" && (canModerate(role) ? <AdminQuizzes /> : <div className="p-empty"><ShieldCheck /><h2>Ruxsat yo‘q</h2><p>Bu bo‘lim faqat adminlar uchun.</p></div>)}
     {screen === "devices" && <DeviceSettings />}
-    {screen === "site" && (role === "admin" ? <AdminSite /> : <div className="p-empty"><ShieldCheck /><h2>Ruxsat yo‘q</h2><p>Bu bo‘lim faqat adminlar uchun.</p></div>)}
     {screen === "posts" && <ReadingDashboard mode="profile" name={p.name} pages={p.page} shelf={p.shelf} shelfCount={p.shelfCount} streak={p.streak} />}
     {screen === "privacy" && <div className="p-info"><ShieldCheck /><h2>Ma’lumotlaringiz haqida</h2><p>Mutolaa jarayoni va ilova sozlamalari ushbu brauzerda saqlanadi. Postlar, javoblar va obunalar xizmat bazasida saqlanadi.</p><p>Ilovani yaxshilash uchun tashriflar statistikasi yuritiladi: qaysi bo‘lim ochilgani, qurilma turi, brauzer va qaysi saytdan kelingani. Bunda IP manzil saqlanmaydi; hisobingizga kirgan bo‘lsangiz, tashrif unga bog‘lanadi. Hujum aniqlansa, uning manba IP manzili 180 kungacha saqlanadi.</p><p>Postlaringizni “Mening postlarim” bo‘limida boshqarishingiz mumkin. Brauzer ma’lumotlarini o‘chirish qurilmada saqlangan jarayonga kirishni yo‘qotishi mumkin.</p></div>}
     {screen === "faq" && <div className="p-faq">{[["Mutolaa jarayonini qanday yangilayman?", "Shaxsiy sahifadagi «Hozirgi mutolaa» kartasini bosing va o‘qilgan sahifa sonini kiriting."], ["Kitobni qanday saqlayman?", "Javonim bo‘limida kitobni tanlab, javonga qo‘shish tugmasini bosing."], ["Suhbatga qanday qo‘shilaman?", "Suhbatlar bo‘limini oching. U yerda jonli suhbat va muhokamalarni topasiz."]].map(([question, answer]) => <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}</div>}

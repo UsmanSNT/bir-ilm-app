@@ -20,7 +20,7 @@ import {
   type ReceivedReaction,
 } from "@/shared/contract";
 
-const { notificationReads, notifications, postReactions, postReplies, readingPosts, users } = schema;
+const { appeals, notificationReads, notifications, postReactions, postReplies, readingPosts, users } = schema;
 
 /** Faollik → Reaksiyalar ro'yxatining uzunligi. */
 const RECEIVED_REACTIONS_LIMIT = 30;
@@ -166,9 +166,33 @@ async function weekBookNotification(db: Database, userId: string): Promise<AppNo
   };
 }
 
-/** Qo'ng'iroqcha: o'qilmagan bildirishnomalar (yangisi tepada) va ularning jami soni. `withWeek` — hafta kitobi bilan. */
-export async function listNotifications(db: Database, userId: string, withWeek = false): Promise<NotificationInbox> {
+const unseenReply = (userId: string) => and(eq(appeals.userId, userId), eq(appeals.replySeen, false), ne(appeals.reply, ""));
+
+/** Murojaatlarga kelgan, hali ko'rilmagan admin javoblari. */
+async function appealNotifications(db: Database, userId: string): Promise<AppNotification[]> {
+  const rows = await db
+    .select({ id: appeals.id, body: appeals.body, reply: appeals.reply, handledAt: appeals.handledAt, createdAt: appeals.createdAt })
+    .from(appeals)
+    .where(unseenReply(userId))
+    .orderBy(desc(appeals.handledAt))
+    .limit(NOTIFICATION_PAGE);
+  return rows.map((row) => ({
+    id: `a:${row.id}`,
+    type: "appeal",
+    actor: { id: "bir-ilm", name: "Bir Ilm", avatarUrl: null },
+    postId: "",
+    postExcerpt: excerpt(row.body),
+    replyId: null,
+    replyExcerpt: excerpt(row.reply),
+    emoji: "",
+    createdAt: row.handledAt ?? row.createdAt,
+  }));
+}
+
+/** Qo'ng'iroqcha: o'qilmagan bildirishnomalar (yangisi tepada) va ularning jami soni. `withWeek`, `withAppeals` — hafta kitobi va murojaat javoblari bilan. */
+export async function listNotifications(db: Database, userId: string, withWeek = false, withAppeals = false): Promise<NotificationInbox> {
   const week = withWeek ? await weekBookNotification(db, userId) : null;
+  const replies = withAppeals ? await appealNotifications(db, userId) : [];
   const [rows, unread] = await Promise.all([
     inboxQuery(db)
       .where(visibleFor(userId))
@@ -187,7 +211,8 @@ export async function listNotifications(db: Database, userId: string, withWeek =
     emoji: row.emoji,
     createdAt: row.createdAt,
   }));
-  return week ? { items: [week, ...items], unread: unread + 1 } : { items, unread };
+  const top = week ? [week, ...replies] : replies;
+  return { items: [...top, ...items], unread: unread + top.length };
 }
 
 /** Ochilgan bildirishnomalar o'chiriladi (faqat o'ziniki). Qolgan o'qilmaganlar sonini qaytaradi. */
@@ -199,6 +224,10 @@ export async function markNotificationsRead(
   const week = await weekBookNotification(db, userId);
   if (week && (input.all || input.ids?.includes(week.id))) {
     await db.insert(notificationReads).values({ userId, notificationId: week.id }).onConflictDoNothing();
+  }
+  const seen = (input.ids ?? []).flatMap((id) => (/^a:\d+$/.test(id) ? [Number(id.slice(2))] : []));
+  if (input.all || seen.length) {
+    await db.update(appeals).set({ replySeen: true }).where(input.all ? unseenReply(userId) : and(unseenReply(userId), inArray(appeals.id, seen)));
   }
   const mine = eq(notifications.userId, userId);
   await db.delete(notifications).where(input.all ? mine : and(mine, inArray(notifications.id, input.ids ?? [])));

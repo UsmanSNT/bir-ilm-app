@@ -98,6 +98,8 @@ export type ShopBanner = {
   /** Fon rasmi; null — do'kon rangi. */
   imageUrl: string | null;
   active: boolean;
+  /** Market admini yashirgan: do'kon yoqqan bo'lsa ham marketda chiqmaydi. */
+  hidden: boolean;
 };
 
 export const bannerSchema = z.object({
@@ -108,3 +110,32 @@ export const bannerSchema = z.object({
   active: z.boolean().default(true),
 });
 export type BannerInput = z.infer<typeof bannerSchema>;
+
+/**
+ * Market tepasidagi slayd: do'kon banneri (`shop`) yoki marketning o'ziniki. `new`, `sale`, `open` — tayyor slaydlar
+ * (o'chirilmaydi, faqat yashiriladi); kitob tanlanmasa yangi yoki chegirmadagi kitoblar o'zi chiqadi.
+ */
+export type MarketSlideSource = "shop" | "custom" | "new" | "sale" | "open";
+export type MarketSlide = Omit<ShopBanner, "shopId" | "shopSlug" | "shopName"> & {
+  /** Ikki jadval uchun yagona kalit: `b<id>` — do'kon banneri, `m<id>` — market slaydi. */
+  key: string;
+  source: MarketSlideSource;
+  /** Tugma olib boradigan do'kon; null — marketning o'zi. */
+  shopId: string | null;
+  shopSlug: string | null;
+  shopName: string | null;
+};
+/** Market admini ko'rinishi: `shown` — hozir xaridorga ko'rinadi (yoqilgan, yashirilmagan, do'koni faol, chegaraga sig'adi). */
+export type AdminMarketSlide = MarketSlide & { shown: boolean };
+
+export const MARKET_SLIDE_KEY = /^[bm][1-9]\d{0,9}$/;
+/** Market admini qo'shadigan slaydlar chegarasi (tayyor slaydlardan tashqari). */
+export const MARKET_CUSTOM_LIMIT = 10;
+
+/** Market slaydi: banner kabi, lekin istalgan do'kon kitoblari va ixtiyoriy do'kon havolasi bilan. */
+export const marketSlideSchema = bannerSchema.extend({ shopId: z.string().trim().min(1).max(64).nullable().default(null) });
+export type MarketSlideInput = z.infer<typeof marketSlideSchema>;
+export const marketVisibilitySchema = z.object({ visible: z.boolean() });
+export type MarketVisibilityInput = z.infer<typeof marketVisibilitySchema>;
+export const marketOrderSchema = z.object({ keys: z.array(z.string().regex(MARKET_SLIDE_KEY)).min(1).max(500) });
+export type MarketOrderInput = z.infer<typeof marketOrderSchema>;

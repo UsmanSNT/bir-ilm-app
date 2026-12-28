@@ -7,7 +7,7 @@
  */
 import { FormEvent, useEffect, useMemo, useState, type CSSProperties } from "react";
 import {
-  ArrowLeft, ArrowRight, ArrowUpRight, Atom, BadgePercent, BookOpen, Feather, Heart, Landmark, Leaf,
+  ArrowLeft, ArrowRight, ArrowUpRight, Atom, BadgePercent, BookOpen, Feather, Flag, Heart, Landmark, Leaf,
   MessageCircle, MessagesSquare, Package, Settings2, Sparkles, Star, Store, Truck,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -17,6 +17,7 @@ import {
 import {
   formatPrice, SHOP_STATUS_LABELS, type MyShop, type ShopDetail, type ShopStatus, type ShopSummary, type StoreBook, type StoreMe,
 } from "@/shared/contract";
+import { AppealForm } from "./appeals";
 import { BookCover } from "./store-ui";
 import { BookTile } from "./store-shop";
 import { Card, Empty, Label, Loading, TopBar } from "./store-kit";
@@ -206,10 +207,11 @@ export function ShopsScreen({ shops, loading, onBack, onShop, onMine }: {
 }
 
 /** Do'kon vitrinasi: belgisi, tavsifi, yetkazish shartlari, operator bilan chat va kitoblari. */
-export function ShopScreen({ slug, books, onBack, onOpen, onAdd, onChat }: {
-  slug: string; books: StoreBook[]; onBack: () => void; onOpen: Open; onAdd: Open; onChat: (shop: ShopDetail) => void;
+export function ShopScreen({ slug, books, signedIn, onLogin, onBack, onOpen, onAdd, onChat }: {
+  slug: string; books: StoreBook[]; signedIn: boolean; onLogin: () => void; onBack: () => void; onOpen: Open; onAdd: Open; onChat: (shop: ShopDetail) => void;
 }) {
   const { shop, error } = useShop(slug);
+  const [appealing, setAppealing] = useState(false);
   const own = useMemo(() => (shop ? books.filter((b) => b.shopId === shop.id) : []), [books, shop]);
   if (error) return <><TopBar onBack={onBack} title="Do‘kon" /><Empty icon={Store} title="Do‘kon topilmadi" text={error} /></>;
   if (!shop) return <><TopBar onBack={onBack} title="Do‘kon" /><Loading /></>;
@@ -237,6 +239,9 @@ export function ShopScreen({ slug, books, onBack, onOpen, onAdd, onChat }: {
       </section>
       {shop.description && <p className="sm-shop-about">{shop.description}</p>}
       {own.length ? <BookGrid books={own} onOpen={onOpen} onAdd={onAdd} /> : <Empty icon={BookOpen} title="Vitrina hozircha bo‘sh" text="Do‘kon kitob qo‘shgach shu yerda chiqadi." />}
+      {appealing
+        ? <Card className="sd-pad sm-appeal" label="Do‘kon haqida murojaat"><AppealForm shop={shop} onSent={() => setAppealing(false)} onCancel={() => setAppealing(false)} /></Card>
+        : <button type="button" className="sd-link sm-appeal" onClick={() => (signedIn ? setAppealing(true) : onLogin())}><Flag size={14} aria-hidden="true" />Do‘kon haqida shikoyat yoki murojaat</button>}
     </>
   );
 }

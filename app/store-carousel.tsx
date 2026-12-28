@@ -1,19 +1,19 @@
 "use client";
 
 /**
- * Market tepasidagi aylanuvchi bannerlar: do'konlar o'zi qo'ygan rasm, matn va kitoblar (`shop_banners`).
- * Bannerlar kam bo'lsa, o'rnini Bozorning namuna slaydlari (public/assets/market/*.jpg) to'ldiradi.
+ * Market tepasidagi aylanuvchi joy: do'konlar bannerlari va marketning o'z slaydlari (tartibi serverdan, admin boshqaradi).
+ * Tayyor slaydlarda rasm yuklanmagan bo'lsa public/assets/market/*.jpg, kitob tanlanmagan bo'lsa yangi yoki chegirmadagilar chiqadi.
  * Avtomatik aylanish: kursor yoki fokus ustida bo'lsa, pauza bosilsa yoki «harakatni kamaytirish» yoqilsa to'xtaydi.
  */
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ArrowLeft, ArrowRight, Pause, Play, Store } from "lucide-react";
-import { formatPrice, priceOf, type BannerLayout, type ShopBanner, type StoreBook } from "@/shared/contract";
+import { formatPrice, priceOf, type BannerLayout, type MarketSlide, type MarketSlideSource, type StoreBook } from "@/shared/contract";
 import { availableFirst } from "@/lib/store-related";
 import { BookCover } from "./store-ui";
 
 const INTERVAL_MS = 6500;
-/** Shundan kam banner bo'lsa namuna slaydlar qo'shiladi. */
-const MIN_SLIDES = 3;
+/** Tayyor slaydlarning asl rasmlari. */
+export const DEFAULT_SLIDE_IMAGES: Partial<Record<MarketSlideSource, string>> = { new: "/assets/market/javon.jpg", sale: "/assets/market/oqshom.jpg", open: "/assets/market/kocha.jpg" };
 
 export type Slide = {
   key: string;
@@ -27,27 +27,38 @@ export type Slide = {
   action: { label: string; run: () => void };
 };
 
-type Actions = { onShopSlug: (slug: string) => void; onSale: () => void; onNew: () => void; onOpenShop: () => void };
+type Actions = { onShopSlug: (slug: string) => void; onSale: () => void; onNew: () => void; onOpenShop: () => void; onBook: (id: string) => void; onShops: () => void };
 
-/** Do'kon bannerlari + yetmasa namuna slaydlar. */
-export function useMarketSlides(banners: ShopBanner[], books: StoreBook[], { onShopSlug, onSale, onNew, onOpenShop }: Actions): Slide[] {
+/** Slaydda chiqadigan kitoblar: tanlanganlari, tanlanmagan bo'lsa tayyor slaydlarda avtomatik. */
+export function slideBooks(source: MarketSlideSource, bookIds: string[], books: StoreBook[]): StoreBook[] {
+  if (bookIds.length) return bookIds.flatMap((id) => books.find((b) => b.id === id) ?? []);
+  if (source === "new") return availableFirst([...books].sort((a, b) => b.createdAt.localeCompare(a.createdAt))).slice(0, 3);
+  if (source === "sale") return availableFirst(books.filter((b) => b.salePrice > 0)).slice(0, 3);
+  return [];
+}
+
+/** Serverdagi slaydlar → karusel. Chegirma yo'q paytda «chegirmalar» slaydi chiqmaydi. */
+export function useMarketSlides(items: MarketSlide[], books: StoreBook[], { onShopSlug, onSale, onNew, onOpenShop, onBook, onShops }: Actions): Slide[] {
   return useMemo(() => {
-    const byId = new Map(books.map((b) => [b.id, b]));
-    const slides: Slide[] = banners.map((b) => ({
-      key: `b${b.id}`, title: b.title, text: b.text, layout: b.layout, image: b.imageUrl, color: b.color, shopName: b.shopName,
-      books: b.bookIds.flatMap((id) => byId.get(id) ?? []),
-      action: { label: "Do‘konga o‘tish", run: () => onShopSlug(b.shopSlug) },
-    }));
-    if (slides.length >= MIN_SLIDES) return slides;
-    const sale = availableFirst(books.filter((b) => b.salePrice > 0)).slice(0, 3);
-    const fresh = availableFirst([...books].sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
-    const samples: Slide[] = [
-      { key: "new", title: "Javonlarga yangi kitoblar keldi", text: "Eng so‘nggi qo‘shilgan asarlarni birinchi bo‘lib ko‘ring.", layout: "books", image: "/assets/market/javon.jpg", color: "#143737", books: fresh.slice(0, 3), action: { label: "Yangi kitoblar", run: onNew } },
-      ...(sale.length ? [{ key: "sale", title: "Kechki mutolaa uchun chegirmalar", text: "Arzonlashgan kitoblar tugamasidan tanlab oling.", layout: "spotlight" as const, image: "/assets/market/oqshom.jpg", color: "#1b2450", books: sale, action: { label: "Chegirmalar", run: onSale } }] : []),
-      { key: "open", title: "O‘z kitob do‘koningizni oching", text: "Vitrina, buyurtma va xaridorlar bilan chat bitta joyda.", layout: "image", image: "/assets/market/kocha.jpg", color: "#7a3b22", books: [], action: { label: "Do‘kon ochish", run: onOpenShop } },
-    ];
-    return [...slides, ...samples.slice(0, Math.max(0, MIN_SLIDES - slides.length))];
-  }, [banners, books, onShopSlug, onSale, onNew, onOpenShop]);
+    const actionOf = ({ source, shopSlug }: MarketSlide, own: StoreBook[]): Slide["action"] => {
+      if (shopSlug) return { label: "Do‘konga o‘tish", run: () => onShopSlug(shopSlug) };
+      if (source === "new") return { label: "Yangi kitoblar", run: onNew };
+      if (source === "sale") return { label: "Chegirmalar", run: onSale };
+      if (source === "open") return { label: "Do‘kon ochish", run: onOpenShop };
+      if (own.length) return { label: "Kitobni ko‘rish", run: () => onBook(own[0].id) };
+      return { label: "Do‘konlar", run: onShops };
+    };
+    const toSlide = (item: MarketSlide): Slide => {
+      const own = slideBooks(item.source, item.bookIds, books);
+      return {
+        key: item.key, title: item.title, text: item.text, layout: item.layout, color: item.color, shopName: item.shopName ?? undefined,
+        image: item.imageUrl ?? DEFAULT_SLIDE_IMAGES[item.source] ?? null,
+        books: own,
+        action: actionOf(item, own),
+      };
+    };
+    return items.map(toSlide).filter((slide, i) => items[i].source !== "sale" || slide.books.length > 0);
+  }, [items, books, onShopSlug, onSale, onNew, onOpenShop, onBook, onShops]);
 }
 
 export function SlideView({ slide, onOpen, preview = false }: { slide: Slide; onOpen: (book: StoreBook) => void; preview?: boolean }) {

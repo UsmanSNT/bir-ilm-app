@@ -1,11 +1,11 @@
 "use client";
 
 /**
- * Qo'ng'iroqcha oynasi: faqat o'qilmaganlar — postlaringizga reaksiya va izohlar, e'lonlar.
+ * Qo'ng'iroqcha oynasi: faqat o'qilmaganlar — postlaringizga reaksiya va izohlar, murojaat javoblari, e'lonlar.
  * Do'kon xabarlari bu yerda emas: ular faqat Book Store ichida (do'kon Bir Ilm'dan alohida).
  * Ochilgan bildirishnoma ro'yxatdan chiqadi va foydalanuvchi o'sha post yoki izohga olib boriladi.
  */
-import { BookOpen, CheckCheck, ChevronRight, CornerDownRight, Heart, Megaphone, MessageCircle } from "lucide-react";
+import { BookOpen, CheckCheck, ChevronRight, CornerDownRight, Flag, Heart, Megaphone, MessageCircle } from "lucide-react";
 import type { AppNotification, NotificationType } from "@/shared/contract";
 import { absoluteUrl } from "@/lib/api/config";
 import { formatDate } from "./community/post-card";
@@ -16,6 +16,7 @@ const ACTION_TEXT: Record<NotificationType, (emoji: string) => string> = {
   reply: () => "postingizga izoh qoldirdi",
   reply_to_reply: () => "izohingizga javob yozdi",
   week_book: () => "yangi hafta kitobini e’lon qildi",
+  appeal: () => "murojaatingizga javob berdi",
 };
 
 const TYPE_ICON: Record<NotificationType, typeof Heart> = {
@@ -23,6 +24,7 @@ const TYPE_ICON: Record<NotificationType, typeof Heart> = {
   reply: MessageCircle,
   reply_to_reply: CornerDownRight,
   week_book: BookOpen,
+  appeal: Flag,
 };
 
 export type NotificationCenterProps = {

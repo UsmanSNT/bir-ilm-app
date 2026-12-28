@@ -42,6 +42,7 @@ import EbookSourceNote from "./ebook-source";
 import ProfileScreens from "./profile-screens";
 import { LoginDialog } from "./login-dialog";
 import About from "./about";
+import AdminCenter, { toAdminPage, type AdminPage } from "./admin-center";
 import { InnerHeaderProvider, useInnerHeader, useInnerHeaderHost, type InnerHeader } from "./inner-header";
 import { nextSessionAfter } from "@/shared/journey";
 import { GUEST_NAME, IDENTITY_KEY, LEGACY_STATE_KEY, STATE_KEY } from "@/lib/local-profile";
@@ -266,7 +267,9 @@ export default function App() {
   // Ichki sahifadan («Biz haqimizda», «Faollar») «Orqaga» — qaysi bo'limdan ochilgan bo'lsa, o'shanga.
   const returnTab = useRef<Record<string, string>>({});
   // «Biz haqimizda» sozlamalari: ochiq bo'lsa — qayerdan ochilgani (boshqa bo'limdan bo'lsa, yopilganda o'shanga qaytiladi).
-  const [aboutSettings, setAboutSettings] = useState<{ from: string | null } | null>(null);
+  const [adminPage, setAdminPage] = useState<AdminPage>("overview");
+  const [profileEntry, setProfileEntry] = useState<{ screen?: "appeals"; nonce: number }>({ nonce: 0 });
+  const [aboutSettings, setAboutSettings] = useState(false);
   const inner = useInnerHeaderHost();
   const [now, setNow] = useState(0);
   const [session, setSession] = useState(0);
@@ -289,8 +292,8 @@ export default function App() {
   // Qayta yuklanganda turgan bo'limga qaytish (nav-memory.ts): tiklanmaguncha hech narsa yozilmaydi.
   const [navReady, setNavReady] = useState(false);
   useEffect(() => {
-    if (navReady) writeNav(store ? { tab, store } : { tab, store, storeState: null });
-  }, [tab, store, navReady]);
+    if (navReady) writeNav(store ? { tab, store, adminPage } : { tab, store, adminPage, storeState: null });
+  }, [tab, store, adminPage, navReady]);
   // Do'kon o'z bo'limlarini o'zi hisoblaydi (book-store.tsx).
   useTrackSection(navReady && !store ? toMainTab(tab) : null);
   // Zamonaviy dizayn faqat asosiy ilovaga tegishli: Book Store (va uning oynalari) eski ko'rinishida qoladi.
@@ -419,28 +422,30 @@ export default function App() {
       openStoreAccount(storeEntryOf(value.slice("store:".length)));
       return;
     }
+    // "admin" yoki "admin:<bo'lim>" — yagona admin sahifasi; bo'lim aytilmasa — oxirgi ochilgani.
+    if (value.startsWith("admin:")) {
+      setAdminPage(toAdminPage(value.slice("admin:".length)));
+      value = "admin";
+    }
+    // "profile:appeals" — profilning «Murojaat va shikoyat» ekrani (javob bildirishnomasidan).
+    const appeals = value === "profile:appeals";
+    if (appeals) value = "profile";
+    setProfileEntry((prev) => (appeals ? { screen: "appeals", nonce: prev.nonce + 1 } : { nonce: prev.nonce }));
     // Mehmon uchun profil = kirish oynasi; joriy bo'lim saqlanadi.
     if (value === "profile" && viewer && !viewer.signedIn) {
       setLoginOpen(true);
       return;
     }
-    // Profil → Boshqaruv → «Biz haqimizda»: sahifaning o'zida, sozlamalar ochiq holda.
-    const settings = value === "about:settings";
-    if (settings) value = "about";
-    if ((value === "about" || value === "leaders") && tab !== value) returnTab.current[value] = tab;
-    setAboutSettings(settings ? { from: tab === "about" ? null : tab } : null);
+    if ((value === "about" || value === "leaders" || value === "admin") && tab !== value) returnTab.current[value] = tab;
+    setAboutSettings(false);
     setTab(value);
     window.scrollTo({ top: 0 });
   };
 
   const back = (from: string) => go(returnTab.current[from] ?? "home");
-  const closeAboutSettings = () => {
-    const from = aboutSettings?.from;
-    if (from) go(from);
-    else {
-      setAboutSettings(null);
-      window.scrollTo({ top: 0 });
-    }
+  const showAboutSettings = (open: boolean) => {
+    setAboutSettings(open);
+    window.scrollTo({ top: 0 });
   };
   const innerHeader = inner.header;
 
@@ -503,6 +508,7 @@ export default function App() {
       setCachedSignedIn(readStoredIdentity()?.signedIn === true);
       const nav = readNav();
       if (nav.tab !== "home") setTab(nav.tab);
+      setAdminPage(toAdminPage(nav.adminPage));
       if (nav.store) {
         setStoreRoute({ entry: "home", nonce: 0, restore: nav.storeState });
         setStore(true);
@@ -648,6 +654,7 @@ export default function App() {
           key={storeRoute?.nonce ?? 0}
           route={storeRoute}
           onBack={() => { setStore(false); window.scrollTo({ top: 0 }); }}
+          onAdminCenter={() => { setStore(false); go("admin"); }}
         />
       )}
       <div hidden={store} className={`app-shell${tab === "home" ? " show-mobile-home" : ""}${tab === "community" ? " show-community" : ""}${tab === "shelf" ? " show-mobile-shelf" : ""}${tab === "talks" ? " show-talks" : ""}${tab === "profile" ? " show-profile" : ""}${innerHeader ? " has-inner" : ""}`}>
@@ -668,6 +675,7 @@ export default function App() {
                 <span className="streak-flame" aria-hidden="true"><Flame size={17} strokeWidth={2.2} /></span>
                 <b>{streak}</b><small>kun</small>
               </button>
+              {viewer?.role === "admin" && <button type="button" className="admin-entry" aria-label="Admin boshqaruvi" title="Admin boshqaruvi" onClick={() => go("admin")}><Crown size={17} aria-hidden="true" /><span>Admin<i> boshqaruvi</i></span></button>}
               <PomodoroButton className="icon-btn" />
               <button className="icon-btn" aria-label="Bildirishnomalar" onClick={() => setModal("notifications")}><Bell size={21} strokeWidth={1.9} />{badge}</button>
               <button className="topbar-avatar" aria-label="Profil" onClick={() => go("profile")}>{viewer?.avatarUrl ? <img src={absoluteUrl(viewer.avatarUrl)} alt="" referrerPolicy="no-referrer" /> : <span>{shownName.slice(0, 1).toUpperCase()}</span>}</button>
@@ -758,16 +766,19 @@ export default function App() {
               </TabsContent>
 
               <TabsContent value="profile">
-                <ProfileScreens name={data.name} page={data.page} total={data.total} shelf={data.shelf} shelfCount={data.shelf.length} streak={streak} rank={myRank} points={serverMe?.score ?? 0} onNavigate={go} onRename={(name) => setData((value) => ({ ...value, name }))} onNotifications={() => setModal("notifications")} onOpenPost={openPost} />
+                <ProfileScreens key={profileEntry.nonce} initialScreen={profileEntry.screen} name={data.name} page={data.page} total={data.total} shelf={data.shelf} shelfCount={data.shelf.length} streak={streak} rank={myRank} points={serverMe?.score ?? 0} onNavigate={go} onRename={(name) => setData((value) => ({ ...value, name }))} onNotifications={() => setModal("notifications")} onOpenPost={openPost} />
               </TabsContent>
               <TabsContent value="about">
                 <About
                   onBack={() => back("about")}
                   onOpenTalks={() => go("talks")}
-                  settingsOpen={aboutSettings !== null}
-                  onOpenSettings={() => { setAboutSettings({ from: null }); window.scrollTo({ top: 0 }); }}
-                  onCloseSettings={closeAboutSettings}
+                  settingsOpen={aboutSettings}
+                  onOpenSettings={() => showAboutSettings(true)}
+                  onCloseSettings={() => showAboutSettings(false)}
                 />
+              </TabsContent>
+              <TabsContent value="admin">
+                <AdminCenter page={adminPage} onPage={setAdminPage} onBack={() => back("admin")} onOpenPost={openPost} />
               </TabsContent>
               <TabsContent value="leaders">
                 <LeadersHeader onBack={() => back("leaders")} />
@@ -939,6 +950,11 @@ export default function App() {
                   announcements={unreadAnnouncements}
                   onOpenNotification={(item) => {
                     void markNotificationsRead({ ids: [item.id] });
+                    if (item.type === "appeal") {
+                      setModal("");
+                      go("profile:appeals");
+                      return;
+                    }
                     if (item.type === "week_book") {
                       const book = catalogItems.find((entry) => entry.id === item.bookId);
                       setModal("");
