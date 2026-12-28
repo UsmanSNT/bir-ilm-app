@@ -94,7 +94,8 @@ export async function listAccounts(db: Database, userId: string): Promise<Linked
 export async function isSignedIn(db: Database, userId: string): Promise<boolean> {
   const [account, user] = await Promise.all([
     db.query.authAccounts.findFirst({ where: eq(authAccounts.userId, userId), columns: { id: true } }),
-    db.query.users.findFirst({ where: eq(users.id, userId), columns: { role: true } }),
+    db.query.users.findFirst({ where: eq(users.id, userId), columns: { role: true, status: true } }),
   ]);
+  if (user && user.status !== "active") return false;
   return Boolean(account) || (user?.role ?? "user") !== "user";
 }

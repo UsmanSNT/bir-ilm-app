@@ -6,7 +6,7 @@
  * Qabul qiluvchilar — buyurtmalarni ko'ra oladigan do'kon xodimlari (Bir Ilm rolidan mustaqil). Do'konda hali
  * xodim yo'q bo'lsa (boshlang'ich holat) — Bir Ilm adminlari, chunki ular birinchi kirishda do'kon egasi bo'ladi.
  */
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
 import { formatPrice, MAIN_SHOP_ID, type StoreOrder } from "@/shared/contract";
@@ -39,8 +39,7 @@ export function cancelAlertText(order: StoreOrder, reason = ""): string {
 async function orderRecipients(db: Database, shopId: string): Promise<string[]> {
   const staff = await staffIds(db, shopId, "orders");
   if (staff.length || shopId !== MAIN_SHOP_ID) return staff;
-  const admins = await db.select({ id: users.id }).from(users).where(eq(users.role, "admin"));
-  return admins.map((a) => a.id);
+  return siteAdminIds(db);
 }
 
 /** Buyurtma xodimlariga yuboradi. Xato bo'lsa buyurtmaga ta'sir qilmaydi; nechta kanalga ketgani qaytadi. */
@@ -54,7 +53,17 @@ export function alertAdminsOfCancel(db: Database, order: StoreOrder, reason = ""
 
 async function alertOrderStaff(db: Database, shopId: string, text: string, subject: string): Promise<number> {
   if (!canSendEmail() && !canSendTelegram()) return 0;
-  const recipients = await orderRecipients(db, shopId);
+  return notifyUsers(db, await orderRecipients(db, shopId), text, subject);
+}
+
+/** Bir Ilm adminlarining (faol hisoblar) id lari. */
+export async function siteAdminIds(db: Database): Promise<string[]> {
+  const rows = await db.select({ id: users.id }).from(users).where(and(eq(users.role, "admin"), eq(users.status, "active")));
+  return rows.map((row) => row.id);
+}
+
+/** Foydalanuvchilarga Telegram va email orqali yuboradi; nechta kanalga yetgani qaytadi. */
+export async function notifyUsers(db: Database, recipients: string[], text: string, subject: string): Promise<number> {
   if (!recipients.length) return 0;
   const accounts = await db
     .select({ provider: authAccounts.provider, subject: authAccounts.subject, email: authAccounts.email })

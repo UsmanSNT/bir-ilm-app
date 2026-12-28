@@ -18,7 +18,8 @@ import {
   type ClientPlatform,
 } from "@/shared/contract";
 import { tryGetDb } from "@/server/db/client";
-import { userIdForToken } from "./sessions";
+import { isActiveUser } from "@/server/services/user-status";
+import { hashToken, userIdForToken } from "./sessions";
 
 /** Token bir yil amal qiladi; har so'rovda cookie yangilanmaydi. */
 export const TOKEN_MAX_AGE_SECONDS = 60 * 60 * 24 * 365;
@@ -70,10 +71,17 @@ export function readPlatform(request: Request): ClientPlatform {
   return value === "android" || value === "ios" ? value : "web";
 }
 
+/** Ketma-ket bloklangan o'rinbosarlar chegarasi; undan keyin tasodifiy token beriladi. */
+const MAX_REPLACEMENTS = 10;
+
 /**
  * So'rovdan identifikatorni aniqlaydi. Token bo'lmasa yangisini yaratadi —
  * shuning uchun mehmon (guest) foydalanuvchi ro'yxatdan o'tmasdan ham
  * ishlatishi mumkin.
+ *
+ * Bloklangan yoki o'chirilgan hisobning tokeni endi u hisobni bermaydi: o'rniga shu tokendan hosil qilingan
+ * yangi mehmon ishlaydi. Token barqaror, shuning uchun uni o'zgartira olmaydigan native ilovada ham qurilma
+ * keyin boshqa hisob bilan kira oladi.
  */
 export async function resolveIdentity(request: Request): Promise<Identity> {
   const existing = readToken(request);
@@ -82,9 +90,17 @@ export async function resolveIdentity(request: Request): Promise<Identity> {
 
   // Login qilgan token `user_sessions` orqali o'z akkauntiga bog'langan; yangi token esa har doim mehmon.
   const db = isNew ? null : await tryGetDb();
-  const userId = db ? await userIdForToken(db, token) : await deriveUserId(token);
+  const platform = readPlatform(request);
+  if (!db) return { userId: await deriveUserId(token), token, isNew, platform };
 
-  return { userId, token, isNew, platform: readPlatform(request) };
+  let current = token;
+  for (let i = 0; i <= MAX_REPLACEMENTS; i++) {
+    const userId = await userIdForToken(db, current);
+    if (await isActiveUser(db, userId)) return { userId, token: current, isNew: current !== token, platform };
+    current = await hashToken(`suspended:${current}`);
+  }
+  const fresh = generateToken();
+  return { userId: await deriveUserId(fresh), token: fresh, isNew: true, platform };
 }
 
 /**

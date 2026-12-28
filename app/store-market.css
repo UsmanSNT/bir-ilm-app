@@ -102,7 +102,6 @@
 .sm-status.is-active { color: var(--firuza); }
 .sm-status.is-pending { color: #a6712e; }
 .sm-status.is-suspended { color: var(--anor); }
-.sm-admin-shop { align-items: center; }
 .sm-switch { display: flex; align-items: center; gap: 8px; width: fit-content; margin: 8px 0 4px; padding: 6px 12px; border: 1px solid var(--chiziq); border-radius: 999px; background: #fff; color: var(--siyoh-2); }
 .sm-switch select { border: 0; background: transparent; color: var(--siyoh); font: inherit; font-weight: 700; outline: none; }
 

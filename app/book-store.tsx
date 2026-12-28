@@ -25,7 +25,9 @@ import {
 } from "@/lib/api/store-client";
 import { setAdminShop, useAdminShop } from "@/lib/api/admin-shop";
 import { resetStoreLive } from "@/lib/api/store-live";
-import { inStock, MAIN_SHOP_ID, type MyShop, type ShopSummary, type StoreBook, type StoreMe, type StoreInboxItem, type StoreOrder } from "@/shared/contract";
+import { useTrackSection } from "@/lib/api/visits-client";
+import { inStock, MAIN_SHOP_ID, type MyShop, type ShopSummary, type StoreBook, type StoreMe, type StoreInboxItem, type StoreOrder, type VisitSection } from "@/shared/contract";
+import AdminPanel from "./admin-panel";
 import BookEditor from "./book-editor";
 import Dock, { type DockItem } from "./dock";
 import { writeNav } from "./nav-memory";
@@ -41,7 +43,7 @@ import { Empty, Loading, TopBar } from "./store-kit";
 import { useMarketSlides } from "./store-carousel";
 import StoreMessages from "./store-messages";
 import { Catalog, Shelf, ShopHome, type CatalogPreset } from "./store-shop";
-import { AdminShopsScreen, MyShopsScreen, ShopScreen, ShopsScreen, ShopSwitcher } from "./store-market";
+import { MyShopsScreen, ShopScreen, ShopsScreen, ShopSwitcher } from "./store-market";
 
 /** Bir Ilm'dan do'konning qaysi joyini ochish (bildirishnoma, profil havolasi). `nonce` — har safar qayta ochish uchun. */
 export type StoreEntry = "home" | "messages" | "orders" | "admin" | "admin-chat" | "admin-orders";
@@ -130,6 +132,14 @@ function readMemory(raw: unknown): StoreMemory | null {
 const firstStack = (route?: StoreRoute): View[] =>
   route?.entry === "messages" ? [{ name: "inbox" }] : route?.entry === "orders" ? [{ name: "orders" }] : [];
 
+/** Tashriflar statistikasi uchun bo'lim: ochiq ekran, aks holda yorliq. */
+const VIEW_SECTIONS: Record<View["name"], VisitSection> = {
+  book: "store-book", cart: "store-cart", checkout: "store-checkout", placed: "store-orders", orders: "store-orders", order: "store-orders",
+  shops: "store-shops", shop: "store-shops", "my-shops": "store-account", "admin-shops": "store-admin", reviews: "store-account",
+  settings: "store-account", inbox: "store-chat", chat: "store-chat", ai: "store-chat",
+};
+const TAB_SECTIONS: Record<BuyerTab, VisitSection> = { home: "store-home", catalog: "store-catalog", shelf: "store-account", account: "store-account" };
+
 const scrollTop = () => window.scrollTo({ top: 0 });
 
 export default function BookStore({ route, onBack }: { route?: StoreRoute; onBack: () => void }) {
@@ -190,6 +200,7 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
   useEffect(() => { resetStoreLive(); }, [signedIn]);
 
   const top = stack[stack.length - 1] ?? null;
+  useTrackSection(roleLoading ? null : admin ? "store-admin" : top ? VIEW_SECTIONS[top.name] : TAB_SECTIONS[tab]);
   const push = (view: View) => { setStack((s) => [...s, view]); scrollTop(); };
   const replace = (view: View) => { setStack((s) => [...s.slice(0, -1), view]); scrollTop(); };
   const pop = () => {
@@ -373,7 +384,7 @@ export default function BookStore({ route, onBack }: { route?: StoreRoute; onBac
             />
           );
         case "admin-shops":
-          return birIlmAdmin ? <AdminShopsScreen onBack={pop} /> : <><TopBar onBack={pop} title="Do‘konlar arizalari" /><Empty icon={Store} title="Faqat Bir Ilm admini uchun" /></>;
+          return birIlmAdmin && viewer ? <><TopBar onBack={pop} title="Boshqaruv paneli" sub="Do‘konlar, foydalanuvchilar, tashriflar, xavfsizlik" /><AdminPanel selfId={viewer.userId} initial="shops" /></> : <><TopBar onBack={pop} title="Boshqaruv paneli" /><Empty icon={Store} title="Faqat Bir Ilm admini uchun" /></>;
         case "ai":
           return <StoreAi onNeedLogin={needLogin} onBack={pop} onHandoff={() => replace({ name: "chat", orderId: null })} />;
       }

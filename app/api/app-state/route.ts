@@ -125,6 +125,7 @@ async function handleGet(userId: string): Promise<Response> {
            streak,
            score
          FROM user_activity
+         WHERE user_id NOT IN (SELECT id FROM users WHERE status <> 'active')
          ORDER BY score DESC, streak DESC, pages_read DESC
          LIMIT 20`,
       )

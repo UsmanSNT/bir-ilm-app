@@ -1,6 +1,6 @@
 /** Rol va admin boshqaruvi uchun REST yordamchilari. */
 import { useEffect, useState } from "react";
-import type { AdminUser, AdminUserKind, AdminUsersSummary, LinkCode, Session, UserRole, Viewer } from "@/shared/contract";
+import type { AdminUser, AdminUserKind, AdminUsersSummary, LinkCode, SecurityOverview, Session, SetUserStatusInput, UserRole, Viewer, VisitPeriod, VisitStats } from "@/shared/contract";
 import { API_PREFIX } from "./config";
 import { shareRequest } from "./share-request";
 
@@ -46,6 +46,17 @@ export function updateUserRole(userId: string, role: UserRole): Promise<AdminUse
     body: JSON.stringify({ role }),
   });
 }
+
+export function updateUserStatus(userId: string, input: SetUserStatusInput): Promise<AdminUser> {
+  return call<AdminUser>(`/admin/users/${encodeURIComponent(userId)}/status`, { method: "PATCH", body: JSON.stringify(input) });
+}
+
+export const fetchVisitStats = (period: VisitPeriod) => call<VisitStats>(`/admin/visits?period=${period}`);
+
+export const fetchSecurity = () => call<SecurityOverview>("/admin/security");
+/** `id` berilmasa — barcha hodisalar ko'rib chiqilgan bo'ladi. */
+export const resolveSecurity = (id?: number) => call<SecurityOverview>("/admin/security", { method: "PATCH", body: JSON.stringify({ id }) });
+export const sendSecurityTest = () => call<{ sent: number }>("/admin/security/test", { method: "POST" });
 
 /** Joriy foydalanuvchi va uning roli. Yuklanguncha `null`. */
 export function useViewer(): Viewer | null {

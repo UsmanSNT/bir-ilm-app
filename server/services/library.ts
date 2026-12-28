@@ -100,6 +100,7 @@ export async function getLeaderboard(db: Database, limit = 20): Promise<Leaderbo
       score: userActivity.score,
     })
     .from(userActivity)
+    .where(sql`${userActivity.userId} not in (select id from users where status <> 'active')`)
     .orderBy(desc(userActivity.score), desc(userActivity.streak), desc(userActivity.pagesRead))
     .limit(limit);
 }

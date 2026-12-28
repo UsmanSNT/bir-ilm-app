@@ -12,6 +12,7 @@ import { userIdForToken } from "@/server/auth/sessions";
 import { isSignedIn } from "@/server/services/accounts";
 import * as live from "@/server/services/live";
 import { getUserRole } from "@/server/services/roles";
+import { isActiveUser } from "@/server/services/user-status";
 import { closeMediaRoom, issueMediaToken, mediaEnabled, removeFromMedia, syncMediaRole } from "@/server/services/media";
 import { ApiException } from "@/server/http/errors";
 import { GameError, type QuizGame } from "@/server/services/quiz-game-engine";
@@ -115,6 +116,11 @@ export function startWsServer(db: Database, port = 8788) {
       try {
         const msg: WsClientMessage | GameClientMessage = JSON.parse(String(raw));
         if (isStoreLiveMessage(msg)) await handleStoreLiveMessage(db, ws, msg);
+        // Ulanib turgan paytda bloklangan hisob: keyingi xabaridayoq uziladi.
+        else if (client.userId && !(await isActiveUser(db, client.userId))) {
+          send(ws, { type: "kicked" });
+          ws.close();
+        }
         else if (isGameMessage(msg)) await handleQuizMessage(db, client, msg);
         else await handleMessage(db, client, msg);
       } catch (err) {

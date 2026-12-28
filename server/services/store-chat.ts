@@ -228,10 +228,10 @@ function limitSend(userId: string, now = Date.now()): void {
 
 const threadOf = (shopId: string, userId: string) => and(eq(storeThreads.shopId, shopId), eq(storeThreads.userId, userId));
 
-/** Xaridor yozishi mumkin bo'lgan do'kon: mavjud va to'xtatilmagan. */
+/** Xaridor yozishi mumkin bo'lgan do'kon: mavjud, bloklanmagan va o'chirilmagan. */
 async function openShop(db: Database, shopId: string): Promise<void> {
   const row = await db.query.shops.findFirst({ where: eq(shops.id, shopId), columns: { status: true } });
-  if (!row || row.status === "suspended") throw notFound("Do‘kon topilmadi.");
+  if (!row || row.status === "suspended" || row.status === "deleted") throw notFound("Do‘kon topilmadi.");
 }
 
 /** Buyurtma shu xaridorniki bo'lsa qaytaradi; boshqasining buyurtmasi "topilmadi" deb ko'rinadi. */

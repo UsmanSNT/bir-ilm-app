@@ -2,7 +2,7 @@
  * Kitob bozori: do'konlar. Xaridor faol do'konlarni ko'radi; ro'yxatdan o'tgan foydalanuvchi do'kon ochish
  * arizasini yuboradi (egasi bo'ladi, holati «pending»); Bir Ilm admini arizani tasdiqlaydi yoki do'konni to'xtatadi.
  */
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, ne, sql } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
 import { ApiException, notFound } from "@/server/http/errors";
@@ -12,6 +12,7 @@ import { getPublicSettings } from "./store-settings";
 import { ensureMainShop, requireStore } from "./store-staff";
 import {
   MAIN_SHOP_ID,
+  type AdminShop,
   type MyShop,
   type ShopCreateInput,
   type ShopDetail,
@@ -20,7 +21,7 @@ import {
   type ShopSummary,
 } from "@/shared/contract";
 
-const { shopMembers, shops } = schema;
+const { shopMembers, shops, users } = schema;
 
 /** Bitta foydalanuvchi ochishi mumkin bo'lgan do'konlar (ariza bilan birga). */
 const SHOPS_PER_OWNER = 3;
@@ -53,15 +54,26 @@ function toSummary({ logoFile, updatedAt, books, rating, ...row }: SummaryRow): 
   };
 }
 
-/** Xaridorga: faol do'konlar — asosiy do'kon birinchi, keyin kitobi ko'plari. Admin `all` bilan hammasini ko'radi. */
-export async function listShops(db: Database, all = false): Promise<ShopSummary[]> {
+/** Xaridorga: faol do'konlar — asosiy do'kon birinchi, keyin kitobi ko'plari. */
+export async function listShops(db: Database): Promise<ShopSummary[]> {
   await ensureMainShop(db);
   const rows = await db
     .select(summaryColumns)
     .from(shops)
-    .where(all ? undefined : eq(shops.status, "active"))
+    .where(eq(shops.status, "active"))
     .orderBy(sql`${shops.id} = ${MAIN_SHOP_ID} desc`, sql`${booksSql} desc`, asc(shops.name));
   return rows.map(toSummary);
+}
+
+/** Bir Ilm admini: barcha holatdagi do'konlar egasi bilan; oxirgi o'zgarganlari birinchi. */
+export async function listAdminShops(db: Database): Promise<AdminShop[]> {
+  await ensureMainShop(db);
+  const rows = await db
+    .select({ ...summaryColumns, createdAt: shops.createdAt, ownerName: sql<string | null>`${users.name}`.as("owner_name") })
+    .from(shops)
+    .leftJoin(users, eq(users.id, shops.ownerId))
+    .orderBy(sql`${shops.id} = ${MAIN_SHOP_ID} desc`, desc(shops.updatedAt));
+  return rows.map(({ createdAt, ownerName, ...row }) => ({ ...toSummary(row), createdAt, ownerName }));
 }
 
 /** Do'kon sahifasi (slug yoki id bo'yicha). Faol bo'lmagan do'kon faqat xodimlariga ko'rinadi. */
@@ -74,7 +86,7 @@ export async function getShop(db: Database, slugOrId: string, viewerId: string |
     .limit(1);
   if (!row) throw notFound("Do‘kon topilmadi.");
   if (row.status !== "active") {
-    const member = viewerId
+    const member = viewerId && row.status !== "deleted"
       ? await db.query.shopMembers.findFirst({ where: and(eq(shopMembers.shopId, row.id), eq(shopMembers.userId, viewerId)), columns: { role: true } })
       : null;
     if (!member) throw notFound("Do‘kon topilmadi.");
@@ -98,7 +110,7 @@ export async function getShop(db: Database, slugOrId: string, viewerId: string |
  */
 export async function createShop(db: Database, userId: string, input: ShopCreateInput): Promise<MyShop> {
   await requireSignedIn(db, userId, "Do‘kon ochish");
-  const [owned] = await db.select({ n: sql<number>`count(*)` }).from(shops).where(eq(shops.ownerId, userId));
+  const [owned] = await db.select({ n: sql<number>`count(*)` }).from(shops).where(and(eq(shops.ownerId, userId), ne(shops.status, "deleted")));
   if (Number(owned?.n ?? 0) >= SHOPS_PER_OWNER) throw new ApiException("bad_request", `Bitta hisobdan ${SHOPS_PER_OWNER} tagacha do‘kon ochiladi.`, 400);
   const taken = await db.query.shops.findFirst({ where: sql`${shops.slug} = ${input.slug} or ${shops.id} = ${input.slug}`, columns: { id: true } });
   if (taken || input.slug === MAIN_SHOP_ID) throw new ApiException("validation_failed", "Bu manzil band.", 400, { slug: ["Bu manzil band. Boshqasini tanlang."] });
@@ -117,12 +129,12 @@ export async function updateShop(db: Database, shopId: string, actorId: string, 
   return getShop(db, shopId, actorId);
 }
 
-/** Bir Ilm admini: arizani tasdiqlash, to'xtatish yoki qayta ochish. Asosiy do'konni to'xtatib bo'lmaydi. */
-export async function setShopStatus(db: Database, actorId: string, shopId: string, status: ShopStatus): Promise<ShopSummary[]> {
-  await requireRole(db, actorId, ["admin"], "Do‘konlarni faqat Bir Ilm admini tasdiqlaydi.");
-  if (shopId === MAIN_SHOP_ID && status !== "active") throw new ApiException("bad_request", "Asosiy do‘konni to‘xtatib bo‘lmaydi.", 400);
+/** Bir Ilm admini: tasdiqlash, bloklash, o'chirish (yumshoq) yoki tiklash. Asosiy do'kon doim faol. */
+export async function setShopStatus(db: Database, actorId: string, shopId: string, status: ShopStatus): Promise<AdminShop[]> {
+  await requireRole(db, actorId, ["admin"], "Do‘kon holatini faqat Bir Ilm admini o‘zgartiradi.");
+  if (shopId === MAIN_SHOP_ID && status !== "active") throw new ApiException("bad_request", "Asosiy do‘konni bloklab yoki o‘chirib bo‘lmaydi.", 400);
   const row = await db.query.shops.findFirst({ where: eq(shops.id, shopId), columns: { id: true } });
   if (!row) throw notFound("Do‘kon topilmadi.");
   await db.update(shops).set({ status, updatedAt: new Date().toISOString() }).where(eq(shops.id, shopId));
-  return listShops(db, true);
+  return listAdminShops(db);
 }

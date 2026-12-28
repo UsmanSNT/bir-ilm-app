@@ -16,6 +16,7 @@ import "./journey-shelf.css";
 import "./mobile-screens.css";
 import "./mobile-library.css";
 import "./profile-screens.css";
+import "./admin-panel.css";
 import "./community/community.css";
 import "./talks.css";
 import "./store.css";

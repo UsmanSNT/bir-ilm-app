@@ -47,8 +47,12 @@ export function shopFrom(request: Request): string {
 
 /** Foydalanuvchining shu do'kondagi roli; null — oddiy xaridor. */
 export async function storeRoleOf(db: Database, shopId: string, userId: string): Promise<StoreRole | null> {
-  const row = await db.query.shopMembers.findFirst({ where: and(eq(shopMembers.shopId, shopId), eq(shopMembers.userId, userId)), columns: { role: true } });
-  if (row) return row.role;
+  const [row] = await db
+    .select({ role: shopMembers.role, status: shops.status })
+    .from(shopMembers)
+    .innerJoin(shops, eq(shops.id, shopMembers.shopId))
+    .where(and(eq(shopMembers.shopId, shopId), eq(shopMembers.userId, userId)));
+  if (row) return row.status === "deleted" ? null : row.role;
   if (shopId !== MAIN_SHOP_ID) return null;
   const owner = await db.query.shopMembers.findFirst({ where: and(eq(shopMembers.shopId, shopId), eq(shopMembers.role, "owner")), columns: { userId: true } });
   if (owner || (await getUserRole(db, userId)) !== "admin") return null;
@@ -66,11 +70,11 @@ export async function ensureMainShop(db: Database): Promise<void> {
     .onConflictDoNothing();
 }
 
-/** Do'kon mavjud va (to'xtatilmagan bo'lsa ham) xodimlari kira oladi. Yo'q do'kon — 404. */
+/** Bloklangan do'kon xodimlari ham kira oladi (mavjud buyurtmalarni yakunlash uchun). Yo'q yoki o'chirilgan do'kon — 404. */
 async function assertShop(db: Database, shopId: string): Promise<void> {
   if (shopId === MAIN_SHOP_ID) return ensureMainShop(db);
-  const row = await db.query.shops.findFirst({ where: eq(shops.id, shopId), columns: { id: true } });
-  if (!row) throw notFound("Do‘kon topilmadi.");
+  const row = await db.query.shops.findFirst({ where: eq(shops.id, shopId), columns: { status: true } });
+  if (!row || row.status === "deleted") throw notFound("Do‘kon topilmadi.");
 }
 
 export async function requireStore(db: Database, shopId: string, userId: string, capability: StoreCapability): Promise<StoreRole> {
@@ -85,7 +89,7 @@ export async function myShops(db: Database, userId: string): Promise<MyShop[]> {
     .select({ id: shops.id, slug: shops.slug, name: shops.name, status: shops.status, role: shopMembers.role })
     .from(shopMembers)
     .innerJoin(shops, eq(shops.id, shopMembers.shopId))
-    .where(eq(shopMembers.userId, userId))
+    .where(and(eq(shopMembers.userId, userId), ne(shops.status, "deleted")))
     .orderBy(asc(shopMembers.createdAt));
 }
 
@@ -102,7 +106,12 @@ export async function getStoreMe(db: Database, userId: string, shopId: string | 
 
 /** Do'kon xodimlarining id lari (bildirishnoma va realtime uchun). */
 export async function staffIds(db: Database, shopId: string, capability: StoreCapability): Promise<string[]> {
-  const rows = await db.select({ userId: shopMembers.userId, role: shopMembers.role }).from(shopMembers).where(eq(shopMembers.shopId, shopId));
+  // Bloklangan xodimga xaridorlar ma'lumoti (buyurtma xabari) ketmasin.
+  const rows = await db
+    .select({ userId: shopMembers.userId, role: shopMembers.role })
+    .from(shopMembers)
+    .innerJoin(users, eq(users.id, shopMembers.userId))
+    .where(and(eq(shopMembers.shopId, shopId), eq(users.status, "active")));
   return rows.filter((row) => storeCan(row.role, capability)).map((row) => row.userId);
 }
 
@@ -126,6 +135,7 @@ export async function findStaffCandidates(db: Database, shopId: string, query: s
     .leftJoin(shopMembers, and(eq(shopMembers.userId, users.id), eq(shopMembers.shopId, shopId)))
     .where(and(
       or(like(users.name, pattern), like(users.username, pattern), eq(users.id, q)),
+      eq(users.status, "active"),
       sql`exists (select 1 from auth_accounts a where a.user_id = ${users.id})`,
     ))
     .limit(10);
