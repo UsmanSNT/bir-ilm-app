@@ -38,6 +38,7 @@ export type LiveEventMap = {
   session_started: { startedAt: string };
   session_ended: { endedAt: string };
   recording: { active: boolean; paused: boolean };
+  screen_token: LiveMedia | null;
   error: string;
 };
 
@@ -294,6 +295,9 @@ export class LiveClient {
       case "session_ended":
         this.emit("session_ended", { endedAt: msg.endedAt });
         break;
+      case "screen_token":
+        this.emit("screen_token", msg.media);
+        break;
       case "recording":
         this.emit("recording", { active: msg.active, paused: msg.paused === true });
         break;
@@ -334,6 +338,22 @@ export class LiveClient {
 
   toggleHand(raised: boolean) {
     this.send({ type: "hand", raised });
+  }
+
+  /** Ilovadan ekran ulashish ruxsati. `null` — server ruxsat bermadi; javob kelmasa — xato. */
+  requestScreen(): Promise<LiveMedia | null> {
+    return new Promise((resolve, reject) => {
+      const off = this.on("screen_token", (media) => {
+        clearTimeout(timer);
+        off();
+        resolve(media);
+      });
+      const timer = setTimeout(() => {
+        off();
+        reject(new Error("Server ekran ulashish ruxsatini bermadi. Internetni tekshirib, qayta urinib ko'ring."));
+      }, JOIN_TIMEOUT_MS);
+      this.send({ type: "screen" });
+    });
   }
 
   grantSpeaker(targetUserId: string) {

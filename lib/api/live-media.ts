@@ -14,10 +14,14 @@ import {
   Track,
   ScreenSharePresets,
   VideoPresets,
+  type LocalVideoTrack,
   type Participant,
+  type RemoteParticipant,
   type RemoteTrack,
+  type RemoteTrackPublication,
 } from "livekit-client";
-import type { LiveMedia } from "@/shared/contract/live";
+import { mediaOwner, screenIdentity, type LiveMedia } from "@/shared/contract/live";
+import { nativeTalk } from "./native-talk";
 
 export type MediaStatus = "off" | "connecting" | "connected" | "error";
 type Busy = "mic" | "camera" | "screen" | "audio" | null;
@@ -36,17 +40,25 @@ export type LiveMediaApi = {
   canPublish: boolean;
   micOn: boolean;
   cameraOn: boolean;
+  /** O'zim ekran ulashyapman (brauzerdan yoki telefon ilovasidan). */
   screenOn: boolean;
+  /** Suhbat ovozi shu qurilmada eshitilyaptimi («Ovoz» tugmasi). */
+  soundOn: boolean;
+  /** Orqa kamera yoqilgan: o'z tasvirim oynadagidek teskari ko'rsatilmaydi. */
+  rearCamera: boolean;
   /** Brauzer ovozni avtomatik ijro etishni blokladi — foydalanuvchi bosishi kerak. */
   audioBlocked: boolean;
   /** Hozir yoqilayotgan/o'chirilayotgan qurilma — tugma qulflanadi. */
   busy: Busy;
   byUser: (userId: string) => ParticipantMedia;
-  /** Hozir ekran ulashayotgan qatnashchi (bo'lsa). */
-  screenSharer: { userId: string; track: Track } | null;
+  /** Hozir ekran ulashayotgan qatnashchi. `track` yo'q — o'zim telefondan ulashyapman (o'z ekranim yuklab olinmaydi). */
+  screenSharer: { userId: string; track: Track | null } | null;
   toggleMic: () => Promise<void>;
   toggleCamera: () => Promise<void>;
   toggleScreen: () => Promise<void>;
+  toggleSound: () => void;
+  /** Old/orqa (kompyuterda — navbatdagi) kameraga o'tadi. */
+  flipCamera: () => Promise<void>;
   startAudio: () => Promise<void>;
   devices: LocalDevices;
   activeCameraId: string | undefined;
@@ -107,6 +119,10 @@ const SCREEN_PUBLISH = {
   screenShareSimulcastLayers: [ScreenSharePresets.h360fps15, ScreenSharePresets.h720fps15],
 };
 
+/** O'zim yuborayotgan kamera treki. */
+const cameraTrack = (room: Room | null): LocalVideoTrack | undefined =>
+  room?.localParticipant.getTrackPublication(Track.Source.Camera)?.videoTrack as LocalVideoTrack | undefined;
+
 class TimeoutError extends Error {
   constructor() {
     super("Ekran ulashish ulanmadi: media serveri javob bermadi. Qayta urinib ko'ring (LiveKit serveri yangi versiyada bo'lishi kerak).");
@@ -132,7 +148,15 @@ function explain(error: unknown): string {
   return error instanceof Error ? error.message : "Media xatosi.";
 }
 
-export function useLiveMedia(media: LiveMedia | null, onError: (message: string) => void): LiveMediaApi {
+/** `requestScreen` — ilovadan ekran ulashish ruxsatini serverdan so'raydi (`null` — ruxsat yo'q). */
+export function useLiveMedia(
+  media: LiveMedia | null,
+  onError: (message: string) => void,
+  requestScreen: () => Promise<LiveMedia | null>,
+): LiveMediaApi {
+  const hostRef = useRef<HTMLElement | null>(null);
+  const [soundOn, setSoundOn] = useState(true);
+  const soundRef = useRef(true);
   const roomRef = useRef<Room | null>(null);
   const usedTokenRef = useRef<string | undefined>(undefined);
   const [room, setRoom] = useState<Room | null>(null);
@@ -155,6 +179,7 @@ export function useLiveMedia(media: LiveMedia | null, onError: (message: string)
     const host = document.createElement("div");
     host.hidden = true;
     document.body.appendChild(host);
+    hostRef.current = host;
 
     const room = new Room({
       // Qatlam tanlashda ekranning piksel zichligi hisobga olinadi: ulashilgan ekrandagi mayda matn xira chiqmaydi.
@@ -170,7 +195,11 @@ export function useLiveMedia(media: LiveMedia | null, onError: (message: string)
     setRoom(room);
 
     const onTrack = (track: RemoteTrack) => {
-      if (track.kind === Track.Kind.Audio) host.appendChild(track.attach());
+      if (track.kind === Track.Kind.Audio) {
+        const element = track.attach();
+        element.muted = !soundRef.current;
+        host.appendChild(element);
+      }
       refresh();
     };
     const offTrack = (track: RemoteTrack) => {
@@ -178,7 +207,15 @@ export function useLiveMedia(media: LiveMedia | null, onError: (message: string)
       refresh();
     };
 
+    // O'z telefonimdan ulashilgan ekranni qaytarib yuklab olmaymiz: trafik ham, cheksiz «oyna ichida oyna» ham kerak emas.
+    const onPublished = (publication: RemoteTrackPublication, participant: RemoteParticipant) => {
+      if (participant.identity === screenIdentity(room.localParticipant.identity)) publication.setSubscribed(false);
+      refresh();
+    };
+
     room
+      .on(RoomEvent.TrackPublished, onPublished)
+      .on(RoomEvent.TrackUnpublished, refresh)
       .on(RoomEvent.TrackSubscribed, onTrack)
       .on(RoomEvent.TrackUnsubscribed, offTrack)
       .on(RoomEvent.TrackMuted, refresh)
@@ -206,10 +243,14 @@ export function useLiveMedia(media: LiveMedia | null, onError: (message: string)
       onErrorRef.current(`Ovoz/video serveriga ulanib bo'lmadi: ${e instanceof Error ? e.message : e}`);
     });
 
+    const offStopped = nativeTalk()?.onScreenStopped(refresh);
+
     return () => {
+      offStopped?.();
       room.removeAllListeners();
       room.disconnect();
       host.remove();
+      hostRef.current = null;
       roomRef.current = null;
       setRoom(null);
       setStatus("off");
@@ -248,12 +289,16 @@ export function useLiveMedia(media: LiveMedia | null, onError: (message: string)
     };
   };
 
+  const ownPhoneScreen = room?.remoteParticipants.get(screenIdentity(room.localParticipant.identity));
+  const sharingPhone = Boolean(ownPhoneScreen?.getTrackPublication(Track.Source.ScreenShare));
   let screenSharer: LiveMediaApi["screenSharer"] = null;
-  if (room) {
+  if (room && sharingPhone) {
+    screenSharer = { userId: room.localParticipant.identity, track: null };
+  } else if (room) {
     for (const p of [room.localParticipant, ...room.remoteParticipants.values()]) {
       const track = trackOf(p, Track.Source.ScreenShare);
       if (track) {
-        screenSharer = { userId: p.identity, track };
+        screenSharer = { userId: mediaOwner(p.identity), track };
         break;
       }
     }
@@ -303,7 +348,9 @@ export function useLiveMedia(media: LiveMedia | null, onError: (message: string)
     canPublish: Boolean(local?.permissions?.canPublish),
     micOn: Boolean(local?.isMicrophoneEnabled),
     cameraOn: Boolean(local?.isCameraEnabled),
-    screenOn: Boolean(local?.isScreenShareEnabled),
+    screenOn: Boolean(local?.isScreenShareEnabled) || sharingPhone,
+    soundOn,
+    rearCamera: cameraTrack(room)?.mediaStreamTrack.getSettings().facingMode === "environment",
     audioBlocked: Boolean(room && status === "connected" && !room.canPlaybackAudio),
     busy,
     byUser,
@@ -330,8 +377,15 @@ export function useLiveMedia(media: LiveMedia | null, onError: (message: string)
       }
     }),
     toggleScreen: () => run("screen", async (r) => {
+      const phone = nativeTalk();
+      if (phone) {
+        if (r.remoteParticipants.has(screenIdentity(r.localParticipant.identity))) return phone.stopScreen();
+        const ticket = await requestScreen();
+        if (!ticket) throw new Error("Ekran ulashish uchun avval so'z berilishi kerak.");
+        return phone.startScreen(ticket);
+      }
       if (typeof navigator === "undefined" || !navigator.mediaDevices?.getDisplayMedia) {
-        throw new Error("Bu qurilmada ekran ulashish yo'q (telefon brauzerlari qo'llamaydi) — kompyuterdan foydalaning.");
+        throw new Error("Telefon brauzerida ekran ulashib bo'lmaydi — Bir Ilm ilovasidan yoki kompyuterdan foydalaning.");
       }
       const lp = r.localParticipant;
       if (lp.isScreenShareEnabled) return lp.setScreenShareEnabled(false);
@@ -345,6 +399,25 @@ export function useLiveMedia(media: LiveMedia | null, onError: (message: string)
         await withTimeout(lp.setScreenShareEnabled(true, { ...options, audio: false }, SCREEN_PUBLISH), 25_000);
       }
     }, true),
+    toggleSound: () => {
+      const next = !soundOn;
+      soundRef.current = next;
+      setSoundOn(next);
+      for (const element of hostRef.current?.querySelectorAll("audio") ?? []) element.muted = !next;
+    },
+    flipCamera: () => run("camera", async (r) => {
+      const track = cameraTrack(r);
+      if (!track) return;
+      const { facingMode, deviceId } = track.mediaStreamTrack.getSettings();
+      if (facingMode) {
+        await track.restartTrack({ facingMode: facingMode === "environment" ? "user" : "environment", resolution: VideoPresets.h540.resolution });
+        return;
+      }
+      const cameras = await Room.getLocalDevices("videoinput", false);
+      if (cameras.length < 2) throw new Error("Bu qurilmada boshqa kamera yo'q.");
+      const next = cameras[(cameras.findIndex((c) => c.deviceId === deviceId) + 1) % cameras.length];
+      await r.switchActiveDevice("videoinput", next.deviceId);
+    }),
     startAudio: () => run("audio", (r) => r.startAudio()),
     devices,
     activeCameraId: room?.getActiveDevice("videoinput"),

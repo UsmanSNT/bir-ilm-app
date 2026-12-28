@@ -5,6 +5,7 @@
  */
 import assert from "node:assert/strict";
 import { statSync } from "node:fs";
+import { createServer } from "node:http";
 import { registerHooks } from "node:module";
 import { fileURLToPath } from "node:url";
 
@@ -36,6 +37,22 @@ registerHooks({
     if (specifier.startsWith(".") && /\.tsx?$/.test(context.parentURL ?? "")) return next(withExtension(new URL(specifier, context.parentURL).href), context);
     return next(specifier, context);
   },
+});
+
+// Media serveri o'rnida: ws serveri yuborgan buyruqlarni yozib boradi (media.ts sozlamani yuklanishda o'qiydi).
+const mediaCalls = [];
+const mediaServer = createServer(async (request, response) => {
+  let body = "";
+  for await (const chunk of request) body += chunk;
+  mediaCalls.push({ method: request.url.split("/").pop(), ...JSON.parse(body) });
+  response.setHeader("Content-Type", "application/json").end("{}");
+});
+await new Promise((resolve) => mediaServer.listen(0, "127.0.0.1", resolve));
+Object.assign(process.env, {
+  LIVEKIT_URL: "wss://media.example",
+  LIVEKIT_API_KEY: "sinov",
+  LIVEKIT_API_SECRET: "faqat-sinov-uchun-maxfiy-kalit-32-belgi",
+  LIVEKIT_HOST: `http://127.0.0.1:${mediaServer.address().port}`,
 });
 
 const { sqlite, env } = await import(d1Module);
@@ -203,6 +220,29 @@ try {
   assert.equal(handOf((await call(liveItem.GET, `/api/v1/live/${sessionId}`, { cookie: mod.cookie, params })).payload.data), true);
   console.log("PASS: Qayta ulanish: holat yangilanadi, ko'tarilgan qo'l saqlanadi, eski ulanish yopiladi.");
 
+  // ── Ilovadan ekran ulashish: alohida, faqat ekran uzatadigan ruxsat ──
+  const askScreen = async () => {
+    again.c.send({ type: "screen" });
+    return (await again.c.next((m) => m.type === "screen_token", "ekran ruxsati")).media;
+  };
+  const roleIs = (role) => (m) => m.type === "role_update" && m.userId === ali.userId && m.role === role;
+  assert.equal(await askScreen(), null, "Tinglovchi ekran ulasha olmaydi");
+  moderator.c.send({ type: "mod:grant_speaker", targetUserId: ali.userId });
+  await again.c.next(roleIs("speaker"), "so'z berildi");
+  const ticket = await askScreen();
+  const claims = JSON.parse(Buffer.from(ticket.token.split(".")[1], "base64url").toString());
+  assert.equal(claims.sub, `${ali.userId}::screen`);
+  assert.equal(claims.video.room, sessionId);
+  assert.equal(claims.video.canSubscribe, false);
+  assert.deepEqual(claims.video.canPublishSources, ["screen_share"]);
+  const screenClosed = () => mediaCalls.some((c) => c.method === "RemoveParticipant" && c.identity === `${ali.userId}::screen`);
+  assert.equal(screenClosed(), false);
+  moderator.c.send({ type: "mod:revoke_speaker", targetUserId: ali.userId });
+  await again.c.next(roleIs("listener"), "so'z olindi");
+  assert.equal(screenClosed(), true, "So'z olinganda ulashilgan ekran ham yopiladi");
+  assert.equal(await askScreen(), null);
+  console.log("PASS: Ilovadan ekran ulashish faqat so'z berilganga; so'z olinsa ekran yopiladi.");
+
   // ── Chiqarish qaytariladi, bloklash — yo'q ────────────────────────
   const isKick = (m) => m.type === "kicked";
   again.c.send({ type: "mod:kick", targetUserId: mod.userId, block: true });
@@ -230,6 +270,7 @@ try {
 } finally {
   for (const c of sockets) c.close();
   wss.close();
+  mediaServer.close();
   if (sessionId) sqlite.prepare("DELETE FROM live_sessions WHERE id = ?").run(sessionId);
   const ids = [...created];
   if (ids.length) {

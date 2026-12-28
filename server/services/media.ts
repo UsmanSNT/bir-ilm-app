@@ -9,7 +9,7 @@
  * Kalitlar berilmasa, media o'chiq bo'ladi va suhbat faqat chat bilan ishlaydi.
  */
 import { AccessToken, RoomServiceClient, TrackSource } from "livekit-server-sdk";
-import type { LiveMedia, LiveRole } from "@/shared/contract/live";
+import { screenIdentity, type LiveMedia, type LiveRole } from "@/shared/contract/live";
 
 type MediaConfig = { url: string; key: string; secret: string; host: string };
 
@@ -59,6 +59,29 @@ export async function issueMediaToken(
   return { url: config.url, token: await token.toJwt() };
 }
 
+/**
+ * Telefon ilovasidagi ekran uchun ruxsat: faqat ekran uzatadi, hech narsa eshitmaydi va ko'rmaydi.
+ * Muddati qisqa — ulangandan keyin LiveKit uni o'zi yangilab turadi.
+ */
+export async function issueScreenToken(
+  sessionId: string,
+  userId: string,
+  name: string,
+  role: LiveRole,
+): Promise<LiveMedia | null> {
+  if (!config || role === "listener") return null;
+  const token = new AccessToken(config.key, config.secret, { identity: screenIdentity(userId), name, ttl: "2m" });
+  token.addGrant({
+    roomJoin: true,
+    room: sessionId,
+    canSubscribe: false,
+    canPublish: true,
+    canPublishData: false,
+    canPublishSources: [TrackSource.SCREEN_SHARE],
+  });
+  return { url: config.url, token: await token.toJwt() };
+}
+
 // LiveKit xonasi hali ochilmagan bo'lishi mumkin (qatnashchi media'ga ulanmagan) — bu xato emas.
 async function quietly(action: () => Promise<unknown>) {
   try {
@@ -69,14 +92,27 @@ async function quietly(action: () => Promise<unknown>) {
   }
 }
 
-export function syncMediaRole(sessionId: string, userId: string, role: LiveRole) {
-  if (!rooms) return Promise.resolve();
-  return quietly(() => rooms.updateParticipant(sessionId, userId, undefined, permissionFor(role)));
+export async function syncMediaRole(sessionId: string, userId: string, role: LiveRole) {
+  if (!rooms) return;
+  await Promise.all([
+    quietly(() => rooms.updateParticipant(sessionId, userId, undefined, permissionFor(role))),
+    // So'zi olingan qatnashchining ilovadan ulashgan ekrani ham yopiladi.
+    role === "listener" ? removeScreenShare(sessionId, userId) : undefined,
+  ]);
 }
 
-export function removeFromMedia(sessionId: string, userId: string) {
-  if (!rooms) return Promise.resolve();
-  return quietly(() => rooms.removeParticipant(sessionId, userId));
+/** Ilovadan ulashilgan ekranning alohida ulanishini yopadi. */
+export async function removeScreenShare(sessionId: string, userId: string) {
+  if (!rooms) return;
+  await quietly(() => rooms.removeParticipant(sessionId, screenIdentity(userId)));
+}
+
+export async function removeFromMedia(sessionId: string, userId: string) {
+  if (!rooms) return;
+  await Promise.all([
+    quietly(() => rooms.removeParticipant(sessionId, userId)),
+    removeScreenShare(sessionId, userId),
+  ]);
 }
 
 /** Xonani yopadi. `keepUserId` (yozayotgan admin) bo'lsa — faqat boshqalar chiqariladi, xona ochiq qoladi. */
