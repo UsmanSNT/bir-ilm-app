@@ -13,7 +13,7 @@ import { isSignedIn } from "@/server/services/accounts";
 import * as live from "@/server/services/live";
 import { getUserRole } from "@/server/services/roles";
 import { isActiveUser } from "@/server/services/user-status";
-import { closeMediaRoom, issueMediaToken, mediaEnabled, removeFromMedia, syncMediaRole } from "@/server/services/media";
+import { closeMediaRoom, issueMediaToken, issueScreenToken, mediaEnabled, removeFromMedia, removeScreenShare, syncMediaRole } from "@/server/services/media";
 import { ApiException } from "@/server/http/errors";
 import { GameError, type QuizGame } from "@/server/services/quiz-game-engine";
 import { loadQuestions, markSessionReset, markSessionStarted, openGame } from "@/server/services/quiz-game";
@@ -88,6 +88,7 @@ async function depart(db: Database, sessionId: string, userId: string) {
     await live.setRecordingBy(db, sessionId, null);
     broadcastToSession(sessionId, { type: "recording", active: false });
   }
+  await removeScreenShare(sessionId, userId);
   const count = await live.getParticipantCount(db, sessionId);
   broadcastToSession(sessionId, { type: "participant_left", userId, count });
 }
@@ -265,6 +266,16 @@ async function handleMessage(db: Database, client: Client, msg: WsClientMessage)
         userId: client.userId,
         raised: msg.raised,
       });
+      return;
+    }
+
+    case "screen": {
+      const { sessionId, userId } = client;
+      if (!sessionId) return;
+      const [session, participants] = await Promise.all([live.getLiveSession(db, sessionId), live.getParticipants(db, sessionId)]);
+      const me = participants.find((p) => p.userId === userId);
+      const media = me && session?.status === "live" ? await issueScreenToken(sessionId, userId, client.userName, me.role) : null;
+      send(client.ws, { type: "screen_token", media });
       return;
     }
 

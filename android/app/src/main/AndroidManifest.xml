@@ -41,9 +41,17 @@
                 <data android:host="birilm.uz" />
                 <data android:pathPrefix="/p/" />
                 <data android:pathPrefix="/q/" />
+                <data android:path="/biz" />
             </intent-filter>
 
         </activity>
+
+        <!-- Suhbat davomida: ilova fonda bo'lsa ham mikrofon va ovoz ishlaydi. Ekran ulashish xizmatini LiveKit qo'shadi. -->
+        <service
+            android:name=".LiveTalkService"
+            android:exported="false"
+            android:foregroundServiceType="microphone|mediaPlayback"
+            android:stopWithTask="true" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
@@ -63,6 +71,12 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Suhbat fonda davom etishi va ekran ulashish. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 </manifest>

@@ -1,4 +1,5 @@
 apply plugin: 'com.android.application'
+apply plugin: 'kotlin-android'
 
 android {
     namespace = "uz.birilm.app"
@@ -7,9 +8,13 @@ android {
         applicationId "uz.birilm.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 3
-        versionName "1.2"
+        versionCode 5
+        versionName "1.4"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        // LiveKit'ning native kutubxonasi har protsessor turi uchun alohida; telefonlar ARM. Emulyator: -PbirIlmAbis=x86_64
+        ndk {
+            abiFilters(*(project.findProperty('birIlmAbis') ?: 'arm64-v8a,armeabi-v7a').split(','))
+        }
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
@@ -36,6 +41,12 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    // Ekran ulashish (LiveTalkPlugin). audioswitch chiqarib tashlangan: ovozni WebView boshqaradi (NoAudioHandler),
+    // u esa faqat jitpack.io da turadi.
+    implementation("io.livekit:livekit-android:2.32.0") {
+        exclude group: 'com.github.davidliu', module: 'audioswitch'
+    }
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2"
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

@@ -13,12 +13,15 @@ export type InnerHeader = {
   title: string;
   onBack: () => void;
   action: InnerHeaderAction | null;
+  /** Sahifani ulashish: amal yonidagi belgi tugma. */
+  onShare: (() => void) | null;
 };
 
 export type InnerHeaderInput = {
   title: string;
   onBack: () => void;
   action?: InnerHeaderAction | null;
+  onShare?: (() => void) | null;
 };
 
 type Entry = { id: symbol; level: number; header: InnerHeader };
@@ -56,23 +59,25 @@ export const InnerHeaderProvider = InnerHeaderContext.Provider;
 export function useInnerHeader(header: InnerHeaderInput | null, level = 0) {
   const register = useContext(InnerHeaderContext);
   const [id] = useState(() => Symbol("inner-header"));
-  const handlers = useRef({ back: header?.onBack, action: header?.action?.onClick });
+  const handlers = useRef({ back: header?.onBack, action: header?.action?.onClick, share: header?.onShare });
   useEffect(() => {
-    handlers.current = { back: header?.onBack, action: header?.action?.onClick };
+    handlers.current = { back: header?.onBack, action: header?.action?.onClick, share: header?.onShare };
   });
 
   const title = header?.title ?? null;
   const label = header?.action?.label ?? null;
   const disabled = header?.action?.disabled ?? false;
   const tone = header?.action?.tone ?? "soft";
+  const shareable = Boolean(header?.onShare);
 
   useEffect(() => {
     register(id, level, title === null ? null : {
       title,
       onBack: () => handlers.current.back?.(),
       action: label === null ? null : { label, disabled, tone, onClick: () => handlers.current.action?.() },
+      onShare: shareable ? () => handlers.current.share?.() : null,
     });
-  }, [register, id, level, title, label, disabled, tone]);
+  }, [register, id, level, title, label, disabled, tone, shareable]);
 
   // Sahifa yopilganda panel ham olinadi.
   useEffect(() => () => register(id, 0, null), [register, id]);

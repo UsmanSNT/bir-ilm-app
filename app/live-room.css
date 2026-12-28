@@ -22,11 +22,17 @@
 .live-overlay .live-plain-btn:hover { background: #ffffff26; }
 .live-overlay .live-room-title { gap: 2px; }
 .live-overlay .live-room-title strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; color: #fff; font: 600 16px/1.12 var(--f-display); letter-spacing: -.01em; overflow-wrap: anywhere; }
+.live-overlay .live-screen-btn { display: none; }
+/* Kompyuterda ekran ulashish bir bosishda; telefonda — ⋮ menyusida. */
+@media (pointer: fine) { .live-overlay .live-screen-btn { display: grid; place-items: center; } }
+.live-overlay .live-screen-btn.on { background: #3ddc97; color: #06281c; }
+.live-overlay .live-plain-btn:disabled { opacity: .4; cursor: not-allowed; }
+.live-overlay .live-plain-btn:focus-visible { outline: 3px solid var(--firuza-2); outline-offset: 2px; }
+.live-overlay .live-room-title .live-indicator, .live-overlay .live-room-title .live-ended-chip { height: 17px; margin-right: 6px; padding: 0 6px; gap: 4px; font-size: 9.5px; vertical-align: 1px; }
+.live-overlay .live-room-title .live-indicator i { width: 6px; height: 6px; }
 .live-overlay .live-room-title span { overflow: hidden; color: #aab4e6; font-size: 12.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
-.live-overlay .live-count { flex: none; gap: 5px; padding: 5px 9px; border-radius: 999px; background: #ffffff14; color: #eceaff; font-size: 12px; font-weight: 800; box-shadow: inset 0 0 0 1px #ffffff1a; }
 
-.live-status-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 4px; }
-.live-status-spacer { flex: 1 1 0; min-width: 0; }
+.live-status-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin: 8px 0 4px; }
 .live-overlay .live-indicator, .live-overlay .live-rec, .live-overlay .live-planned, .live-ended-chip, .live-media-pill {
   display: inline-flex; align-items: center; gap: 7px; height: 24px; padding: 0 9px; border-radius: 999px;
   font-size: 10.5px; font-weight: 800; letter-spacing: .06em; white-space: nowrap; box-shadow: inset 0 0 0 1px #ffffff1f;
@@ -43,18 +49,12 @@
 .live-media-pill.media-connecting i, .live-media-pill.media-idle i { background: var(--tilla-2); }
 .live-media-pill.media-error i { background: #ff4d5e; }
 .live-media-pill.media-none i { background: #7d89c0; }
-.live-overlay .live-admin-btn { height: 28px; gap: 5px; padding: 0 12px; border-radius: 999px; font-size: 11.5px; font-weight: 800; }
-.live-overlay .live-admin-btn.start { background: linear-gradient(180deg, #f0cf83, var(--tilla-2) 40%, var(--tilla)); color: var(--lojuvard-3); box-shadow: 0 1px 0 #fff8 inset, 0 8px 18px -10px #000; }
-.live-overlay .live-admin-btn.end { background: #e0303e1f; color: #ffb3bb; box-shadow: inset 0 0 0 1.5px #e0303e88; }
-.live-overlay .live-admin-btn.end:hover { background: #e0303e; color: #fff; }
-/* Yozib olish (admin): «Tugatish» yonida ixcham boshqaruv — boshlash, vaqt, pauza, to'xtatish. */
+/* Yozib olish (admin): vaqt, pauza, to'xtatish. Boshlash — ⋮ menyusida. */
 .live-rec-ctl { display: inline-flex; align-items: center; height: 28px; border-radius: 999px; background: #ffffff12; box-shadow: inset 0 0 0 1px #ffffff26; overflow: hidden; }
 .live-rec-ctl button { display: inline-grid; place-items: center; height: 100%; min-width: 28px; padding: 0 8px; border: 0; background: none; color: #ffd6da; cursor: pointer; }
 .live-rec-ctl button:hover:not(:disabled) { background: #ffffff1f; }
 .live-rec-ctl button:disabled { cursor: not-allowed; opacity: .45; }
 .live-rec-ctl button:focus-visible { outline: 2px solid var(--firuza-2); outline-offset: -2px; }
-.live-rec-ctl .live-rec-start { display: inline-flex; align-items: center; gap: 5px; padding: 0 11px; color: #ffd6da; font: 800 11.5px var(--f-ui); }
-.live-rec-ctl .live-rec-start svg { color: #ff4d5e; }
 .live-rec-ctl.on { background: #e5213626; box-shadow: inset 0 0 0 1px #e5213666; }
 .live-rec-time { display: inline-flex; align-items: center; gap: 6px; padding: 0 6px 0 10px; color: #ffd6da; font: 800 11px var(--f-ui); font-variant-numeric: tabular-nums; }
 .live-rec-time i { width: 8px; height: 8px; border-radius: 50%; background: #ff4d5e; animation: live-rec-blink 1.2s ease-in-out infinite; }
@@ -62,11 +62,6 @@
 .live-rec-ctl.paused .live-rec-time { color: var(--tilla-2); }
 .live-rec-ctl.paused .live-rec-time i { background: var(--tilla-2); animation: none; }
 @keyframes live-rec-blink { 50% { opacity: .35; } }
-/* Tor ekranda admin qatori (yozib olish + «Tugatish») bitta qatorga sig'sin: ulanish holati faqat rangli nuqta. */
-@media (max-width: 430px) {
-  .live-status-row.has-admin-tools .live-media-pill { width: 24px; padding: 0; justify-content: center; }
-  .live-status-row.has-admin-tools .live-media-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
-}
 @media (prefers-reduced-motion: reduce) { .live-rec-time i { animation: none; } }
 
 .live-overlay .live-status-banner.ended { margin: 6px 14px 0; padding: 10px 14px; border: 0; border-radius: 14px; background: #ffffff12; color: #cfd5f5; font-size: 12.5px; }
@@ -113,28 +108,63 @@
 /* ───────── Pastki boshqaruv ───────── */
 
 .live-overlay .live-controls { border-top: 0; padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; }
-.live-overlay .live-controls.is-typing { padding-top: 8px; padding-bottom: 8px; }
-.live-overlay .live-controls.is-typing .live-control-actions { display: none; }
+html[data-keyboard] .live-overlay .live-controls { padding-top: 8px; padding-bottom: 8px; }
+html[data-keyboard] .live-overlay .live-controls .live-control-actions { display: none; }
+/* `data-keyboard` belgisini keyboard-watch.tsx qo'yadi va klaviatura qanday yopilsa ham («orqaga» bilan ham) olib tashlaydi. */
 /* Izoh yozilayotganda (klaviatura ochiq) sahna qisqaradi, video va izoh maydoni birga ko'rinadi. */
-.live-overlay .live-window:has(.live-controls.is-typing) .live-stage { height: 180px; max-height: 180px; }
+html[data-keyboard] .live-overlay .live-stage { height: 180px; max-height: 180px; }
 /* Izoh yozilayotganda yuqoridagi holat qatori (LIVE, yozib olish, tugatish) yashiriladi. */
-.live-overlay .live-window:has(.live-controls.is-typing) .live-status-row { display: none; }
-/* Izoh yozilayotganda suzuvchi izohlar zonasi yopiladi: video va izoh maydoni orasida bo'sh joy qolmaydi. */
-.live-overlay .live-window:has(.live-controls.is-typing) .live-float { flex: 0 0 0; height: 0; min-height: 0; }
-.live-overlay .live-window:has(.live-controls.is-typing) .live-stage .live-cams { height: 100%; }
-.live-overlay .live-window:has(.live-controls.is-typing) .live-stage .live-video-tile { height: 100%; }
-.live-overlay .live-window:has(.live-controls.is-typing) .live-stage video { height: 100%; width: 100%; object-fit: cover; }
+html[data-keyboard] .live-overlay .live-status-row { display: none; }
+html[data-keyboard] .live-overlay .live-stage .live-video-tile { height: 100%; }
+html[data-keyboard] .live-overlay .live-stage video { height: 100%; width: 100%; object-fit: cover; }
 .live-overlay .live-controls .live-float-form { margin: 0; }
-.live-overlay .live-control-actions { align-items: flex-end; justify-content: space-between; gap: 2px; padding: 10px 8px 9px; border-radius: 30px; background: #ffffff14; box-shadow: inset 0 0 0 1px #e2b65c3d, 0 14px 30px -16px #000; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
-.live-overlay .live-control-actions button { gap: 6px; color: #e9ecff; }
-.live-overlay .live-control-actions button span { width: 48px; height: 48px; background: #ffffff1a; color: #fff; box-shadow: inset 0 0 0 1px #ffffff14; transition: background .15s, transform .12s; }
-.live-overlay .live-control-actions button:hover:not(:disabled) span { background: #ffffff2c; }
+.live-connecting { margin: auto; padding: 3rem 1.5rem; color: #c9d0f2; font-weight: 600; text-align: center; }
+.live-reconnect {
+  position: absolute; top: 10px; left: 50%; z-index: 6; transform: translateX(-50%); max-width: calc(100% - 24px); margin: 0; padding: 8px 14px;
+  border-radius: 999px; background: #070b22ec; color: #ffd166; font-size: 12.5px; font-weight: 700; text-align: center; box-shadow: inset 0 0 0 1px #ffd16655;
+}
+.live-overlay .live-reconnect ~ .live-toast { top: 54px; }
+/* Beshta dumaloq tugma; o'rtadagisi katta — mikrofon (tinglovchida — qo'l ko'tarish). */
+.live-overlay .live-control-actions { display: grid; grid-template-columns: 1fr 1fr 1.5fr 1fr 1fr; align-items: end; gap: 0; padding: 4px 0 2px; }
+.live-overlay .live-control-actions button { display: grid; justify-items: center; gap: 7px; min-width: 0; padding: 0; border: 0; background: none; color: #e9ecff; cursor: pointer; touch-action: manipulation; }
+.live-overlay .live-control-actions button span { position: relative; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 50%; background: #ffffff1f; color: #fff; transition: background .2s, transform .12s; }
+.live-overlay .live-control-actions button:hover:not(:disabled) span { background: #ffffff30; }
 .live-overlay .live-control-actions button:active:not(:disabled) span { transform: scale(.94); }
-.live-overlay .live-control-actions button:first-child span { width: 56px; height: 56px; }
-.live-overlay .live-control-actions button.active span { background: linear-gradient(180deg, #f0cf83, var(--tilla-2) 45%, var(--tilla)); color: var(--lojuvard-3); box-shadow: 0 6px 16px -8px #000; }
-.live-overlay .live-control-actions button.live-hangup span { background: #e0303e; color: #fff; box-shadow: 0 6px 16px -8px #e0303e; }
-.live-overlay .live-control-actions small { max-width: 64px; color: #c9d0f2; font-size: 10.5px; font-weight: 700; line-height: 1.15; }
-.live-overlay .live-control-actions button:disabled { opacity: .38; }
+.live-overlay .live-control-actions button:focus-visible { outline: 0; }
+.live-overlay .live-control-actions button:focus-visible span { outline: 3px solid var(--firuza-2); outline-offset: 3px; }
+.live-overlay .live-control-actions button:is(.active, .is-off):not(:disabled) span { background: #fff; color: var(--lojuvard-3); }
+.live-overlay .live-control-actions button.live-hangup:not(:disabled) span { background: #e0303e; color: #fff; }
+.live-overlay .live-control-actions small { max-width: 100%; color: #c9d0f2; font-size: 11px; font-weight: 700; line-height: 1.15; white-space: nowrap; }
+.live-overlay .live-control-actions button:disabled { opacity: .42; }
+.live-overlay .live-control-actions .live-main-btn { --tone: #3f6df2, #2745b8; }
+.live-overlay .live-control-actions .live-main-btn.is-live { --tone: #37d08a, #0f9b86; }
+.live-overlay .live-control-actions .live-main-btn.is-raised { --tone: #f6dc9a, #e2b65c; }
+.live-overlay .live-control-actions .live-main-btn:not(:disabled) span, .live-overlay .live-control-actions .live-main-btn span {
+  width: 92px; height: 92px; background: linear-gradient(160deg, var(--tone)); isolation: isolate;
+}
+.live-overlay .live-control-actions .live-main-btn.is-raised span { color: var(--lojuvard-3); }
+.live-overlay .live-control-actions .live-main-btn span::before {
+  content: ""; position: absolute; inset: -9px; z-index: -1; border-radius: 47% 53% 51% 49% / 52% 48% 52% 48%;
+  background: linear-gradient(160deg, var(--tone)); opacity: .28;
+}
+.live-overlay .live-control-actions .live-main-btn.is-live span::before { animation: live-blob 7s linear infinite; }
+.live-overlay .live-control-actions .live-main-btn small { color: #fff; font-size: 12px; }
+@keyframes live-blob { 50% { border-radius: 53% 47% 46% 54% / 47% 54% 46% 53%; transform: rotate(180deg) scale(1.05); } 100% { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .live-overlay .live-control-actions .live-main-btn.is-live span::before { animation: none; } }
+.live-queue-note { margin: 0; color: #ffd166; font-size: 12.5px; font-weight: 700; text-align: center; }
+
+/* ⋮ menyusi (Radix uni body oxiriga chiqaradi — xona oynasidan yuqorida turishi kerak). */
+.live-menu[data-slot="dropdown-menu-content"] {
+  z-index: 1100; min-width: 250px; max-width: calc(100vw - 24px); padding: 6px; border: 0; border-radius: 18px; background: #1a2455f7; color: #f1efff;
+  box-shadow: 0 24px 60px -18px #000d, inset 0 0 0 1px #ffffff1f; font-family: var(--f-ui);
+}
+.live-menu [data-slot="dropdown-menu-item"] { gap: 14px; min-height: 46px; padding: 6px 12px; border-radius: 12px; font-size: 14.5px; font-weight: 600; cursor: pointer; }
+.live-menu [data-slot="dropdown-menu-item"] svg { width: 21px; height: 21px; flex: none; color: #c9d0f2; }
+.live-menu [data-slot="dropdown-menu-item"][data-highlighted] { background: #ffffff1a; color: #fff; }
+.live-menu [data-slot="dropdown-menu-item"][data-disabled] { opacity: .5; }
+.live-menu [data-slot="dropdown-menu-item"] small { display: block; margin-top: 1px; color: #aab4e6; font-size: 11.5px; font-weight: 600; }
+.live-menu [data-slot="dropdown-menu-item"][data-variant="destructive"], .live-menu [data-slot="dropdown-menu-item"][data-variant="destructive"] svg { color: #ff8d98; }
+.live-menu [data-slot="dropdown-menu-separator"] { margin: 5px 10px; background: #ffffff1f; }
 
 .live-overlay .live-toast { top: 12px; bottom: auto; padding: 10px 16px; border-radius: 999px; background: #070b22ec; color: #fff; font-weight: 700; box-shadow: 0 10px 28px -10px #000, inset 0 0 0 1px #e2b65c55; backdrop-filter: blur(8px); }
 .live-overlay .live-audio-unlock { bottom: 14px; border: 0; border-radius: 999px; background: linear-gradient(180deg, #f0cf83, var(--tilla-2)); color: var(--lojuvard-3); font-weight: 800; }
@@ -167,9 +197,10 @@
   .live-overlay .live-speakers { grid-template-columns: repeat(3, 1fr); }
 }
 @media (max-width: 360px) {
-  .live-overlay .live-control-actions button span { width: 42px; height: 42px; }
-  .live-overlay .live-control-actions button:first-child span { width: 50px; height: 50px; }
-  .live-overlay .live-control-actions small { font-size: 9.5px; max-width: 54px; }
+  .live-overlay .live-control-actions button span { width: 48px; height: 48px; }
+  .live-overlay .live-control-actions .live-main-btn:not(:disabled) span, .live-overlay .live-control-actions .live-main-btn span { width: 80px; height: 80px; }
+  .live-overlay .live-control-actions small { font-size: 10px; }
+  .live-overlay .live-control-actions .live-main-btn small { font-size: 11px; }
 }
 
 
@@ -184,72 +215,85 @@
 @keyframes talk-gate-in { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .talk-gate { animation: none; } }
 
-/* Kichraytirilgan suhbat paneli telefonda pastki dock'ning (va markaziy yulduzning) ustida turadi */
-@media (max-width: 980px) {
-  .live-minibar { left: 12px; right: 12px; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 62px + 46px); max-width: none; justify-content: space-between; }
-  .live-minibar-open { flex: 1; }
+/* ───────── Kichraytirilgan suhbat: o'ng chetdagi mikrofon tugmasi, bosilganda kichik oynacha ───────── */
+.live-bubble { position: fixed; top: 42%; right: 0; z-index: 990; color: #f1efff; font-family: var(--f-ui); }
+.live-bubble button { border: 0; color: inherit; font: inherit; cursor: pointer; touch-action: manipulation; }
+.live-bubble-btn {
+  position: relative; display: grid; place-items: center; width: 62px; height: 58px; padding: 0 0 0 4px; border-radius: 30px 0 0 30px;
+  background: linear-gradient(160deg, #3f6df2, #2745b8); box-shadow: 0 0 0 5px #3f6df238, 0 12px 26px -8px #0009;
 }
+.live-bubble.is-live .live-bubble-btn { background: linear-gradient(160deg, #37d08a, #0f9b86); box-shadow: 0 0 0 5px #37d08a38, 0 12px 26px -8px #0009; }
+.live-bubble-scrim { position: fixed; inset: 0; }
+.live-bubble-card {
+  position: absolute; top: 50%; right: 76px; width: min(290px, calc(100vw - 92px)); padding: 14px 12px 12px; transform: translateY(-50%);
+  border-radius: 24px; background: #131b45; box-shadow: 0 24px 60px -16px #000c, inset 0 0 0 1px #ffffff1f;
+}
+.live-bubble-card > div { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; margin-top: 12px; }
+.live-bubble-card > div button { display: grid; justify-items: center; gap: 6px; padding: 0; background: none; font-size: 11.5px; font-weight: 700; }
+.live-bubble-card > div span { display: grid; place-items: center; width: 50px; height: 50px; border-radius: 50%; background: #ffffff1f; }
+.live-bubble-card > div .on span { background: linear-gradient(160deg, #37d08a, #0f9b86); }
+.live-bubble-card > div .danger span { background: #e0303e; }
+.live-bubble-card > div button:disabled { opacity: .45; cursor: not-allowed; }
+.live-bubble .live-bubble-title { display: grid; gap: 2px; width: 100%; padding: 2px 6px; background: none; text-align: left; }
+.live-bubble-title strong { overflow: hidden; font-size: 15px; text-overflow: ellipsis; white-space: nowrap; }
+.live-bubble-title small { color: #aab4e6; font-size: 12px; font-weight: 600; }
+.live-bubble button:focus-visible { outline: 3px solid var(--firuza-2); outline-offset: 2px; }
 
 /* ───────── Xona maketi (yuqoridan pastga) ─────────
  * 1) Sahna — video yoki taqdimot yoqilganda birinchi o'rinda.
- * 2) «So'z berilganlar» qatori — boshlovchi va so'zlovchilar.
- * 3) «Tinglovchilar» qatori — qo'l ko'targanlar navbat tartibida boshida, qolganlar keyin.
- * Ikkala qator gorizontal suriladi. Qolgan joyda efir izohlari suzadi, eng pastda — izoh yozish maydoni.
+ * 2) Qatnashchilar — bitta tik ro'yxat: gapiruvchilar, qo'l ko'targanlar (navbat bo'yicha), tinglovchilar.
+ * Uning ostida efir izohlari suzadi, eng pastda — izoh yozish maydoni va tugmalar.
  */
 .live-overlay .live-main { flex-direction: column; }
 .live-overlay .live-main > .live-room { flex: 1 1 auto; min-height: 0; scrollbar-width: none; overscroll-behavior: contain; }
 .live-overlay .live-main > .live-room::-webkit-scrollbar { display: none; }
 
-.live-tier { flex: none; margin: 8px 12px 0; padding: 9px 10px 2px; border-radius: 18px; background: #ffffff0a; box-shadow: inset 0 0 0 1px #ffffff14; }
-.live-tier-speak { background: linear-gradient(180deg, #e2b65c21, #e2b65c08); box-shadow: inset 0 0 0 1px #e2b65c4d; }
-.live-tier > h3 { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--tilla-2); font: 800 11px/1 var(--f-ui); }
-.live-tier-hall > h3 { color: #aab4e6; }
-.live-tier > h3 b { padding: 3px 8px; border-radius: 999px; background: #ffffff14; color: #eceaff; font-size: 11.5px; }
-.live-tier > h3 em { display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding: 3px 8px; border-radius: 999px; background: #ffd16624; color: #ffd166; font-style: normal; }
-.live-tier-note { margin: -2px 0 8px; color: #8f9ac9; font-size: 11.5px; font-weight: 600; }
-.live-tier-note.is-queued { color: #ffd166; }
-
-.live-strip { display: flex; gap: 8px; margin: 0 -10px; padding: 8px 10px; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 10px; scrollbar-width: none; }
-.live-strip::-webkit-scrollbar { display: none; }
-.live-chip { position: relative; flex: 0 0 auto; display: grid; justify-items: center; align-content: start; gap: 3px; width: 62px; scroll-snap-align: start; }
-.live-chip.selectable { cursor: pointer; }
-.live-chip-avatar { position: relative; display: block; }
-.live-chip .live-avatar-circle { width: 40px; font-size: 15px; box-shadow: 0 4px 10px -6px #000a; }
-.live-tier-speak .live-chip { width: 70px; }
-.live-tier-speak .live-chip .live-avatar-circle { width: 46px; font-size: 18px; }
-.live-chip strong { max-width: 100%; overflow: hidden; color: #dfe3fa; font-size: 10.5px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.live-chip small { color: var(--tilla-2); font-size: 9px; font-weight: 800; white-space: nowrap; }
-.live-chip.is-speaker .live-avatar-circle { outline: 2px solid var(--tilla-2); outline-offset: 2px; }
-.live-chip.speaking .live-avatar-circle { outline-color: #3ddc97; box-shadow: 0 0 0 5px #3ddc9733; animation: live-speak 1.4s ease-in-out infinite; }
-.live-chip.has-hand .live-avatar-circle { outline: 2px solid #ffd166; outline-offset: 2px; }
-.live-chip.has-hand small { color: #ffd166; }
-.live-chip-grant {
-  height: 20px; padding: 0 9px; white-space: nowrap; border: 0; border-radius: 999px; background: linear-gradient(180deg, #f0cf83, var(--tilla-2));
-  color: var(--lojuvard-3); font: 800 10px/1 var(--f-ui); cursor: pointer; box-shadow: 0 4px 10px -6px #000;
-}
-.live-chip-grant:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-.live-hand-badge, .live-mic-badge, .live-cam-badge { position: absolute; display: grid; place-items: center; border-radius: 50%; font-style: normal; }
-.live-hand-badge { top: -6px; right: -7px; width: 19px; height: 19px; background: linear-gradient(180deg, #f6dc9a, var(--tilla-2)); color: var(--lojuvard-3); box-shadow: 0 2px 6px #0008; animation: live-hand-wave 1.5s ease-in-out infinite; }
-.live-mic-badge { right: -5px; bottom: -3px; width: 16px; height: 16px; background: #0b1230; color: #aab4e6; box-shadow: 0 0 0 1.5px #ffffff2a; }
-.live-cam-badge { top: -4px; left: -5px; width: 16px; height: 16px; background: #0d7a79; color: #fff; box-shadow: 0 0 0 1.5px #0b1230; }
-@keyframes live-hand-wave { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(-14deg); } 75% { transform: rotate(14deg); } }
-.live-overlay .live-empty { margin: 4px 0 8px; padding: 8px; font-size: 12px; }
+.live-list { flex: none; margin: 10px 12px; padding: 4px 0; border-radius: 22px; background: #ffffff0d; box-shadow: inset 0 0 0 1px #ffffff12; }
+.live-row { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 7px 14px; }
+.live-row + .live-row { box-shadow: 0 -1px 0 0 #ffffff0f; }
+.live-row.selectable { cursor: pointer; }
+.live-row.selectable:hover { background: #ffffff0d; }
+.live-row .live-avatar-circle { width: 44px; flex: none; font-size: 17px; }
+.live-row.speaking .live-avatar-circle { outline: 2px solid #3ddc97; outline-offset: 2px; animation: live-speak 1.4s ease-in-out infinite; }
+.live-row > div { display: grid; gap: 1px; flex: 1; min-width: 0; }
+.live-row strong { overflow: hidden; color: #fff; font-size: 14.5px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.live-row small { overflow: hidden; color: #96a1d3; font-size: 12.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.live-row.is-speaker small { color: #7fb0ff; }
+.live-row.speaking small { color: #3ddc97; }
+.live-row.has-hand small, .live-row > .lucide-hand { color: #ffd166; }
+.live-row > svg { flex: none; color: #96a1d3; }
+.live-row > :is(.lucide-mic, .live-row-cam) { color: #3ddc97; }
+.live-row-grant { flex: none; height: 32px; padding: 0 13px; border: 0; border-radius: 999px; background: linear-gradient(180deg, #f0cf83, var(--tilla-2)); color: var(--lojuvard-3); font: 800 12px/1 var(--f-ui); cursor: pointer; }
+.live-row-grant:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 
 /* Sahna: taqdimot (ekran) yoki kameralar. Balandligi — pastdagi «yon panel» bo'limida. */
 .live-overlay .live-stage { flex: none; margin: 8px 12px 0; overflow: hidden; border-radius: 18px; background: #070b22; box-shadow: inset 0 0 0 1px #e2b65c33; }
 .live-overlay .live-stage-screen { display: flex; flex-direction: column; height: auto; }
 .live-overlay .live-stage-screen .live-camera-strip { height: 76px; padding: 4px; gap: 4px; background: #070b22; }
 .live-overlay .live-stage-screen .live-camera-strip .live-video-tile { flex: 0 0 104px; border-radius: 10px; }
-.live-cams { display: grid; gap: 4px; padding: 4px; }
+/* Kameralar: tepada, ro'yxat ularning ostida suriladi. */
+.live-cams { display: grid; gap: 6px; height: clamp(190px, 36vh, 340px); }
+.live-overlay .live-stage.live-cams { background: none; box-shadow: none; overflow: visible; }
 .live-cams.n2 { grid-template-columns: 1fr 1fr; }
-.live-cams.n3 { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
-.live-cams .live-video-tile { border-radius: 14px; }
+.live-overlay .live-cams.n3 { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.live-cams .live-video-tile { border-radius: 20px; }
+.live-overlay .live-video-tile.speaking { outline: 2.5px solid #3ddc97; outline-offset: -2.5px; }
+.live-overlay .live-video-label { display: flex; align-items: center; justify-content: flex-start; gap: 6px; }
+/* Yakka kamera kesilmaydi: tik telefon tasviri butun ko'rinadi, chetlari o'zining xira nusxasi bilan to'ladi. */
+.live-cams.n1 .live-video-el { position: absolute; inset: 0; background: none; }
+.live-cams.n1 .live-video-fill { filter: blur(22px) brightness(.6); transform: scale(1.15) !important; }
 .live-cams.n3 .live-video-tile { flex: 0 0 42%; scroll-snap-align: start; }
+/* O'z telefonimdan ulashilgan ekran: tasvir o'rnida holat va to'xtatish. */
+.live-own-screen { display: grid; flex: 1; align-content: center; justify-items: center; gap: 8px; min-height: 0; padding: 20px; border-radius: 18px; text-align: center; box-shadow: inset 0 0 0 2.5px #3ddc97; }
+.live-own-screen > svg { color: #3ddc97; }
+.live-own-screen strong { color: #fff; font-size: 17px; }
+.live-own-screen p { max-width: 280px; margin: 0; color: #aab4e6; font-size: 13px; line-height: 1.45; }
+.live-own-screen button { height: 40px; margin-top: 6px; padding: 0 22px; border: 0; border-radius: 999px; background: #e0303e; color: #fff; font: 800 13.5px var(--f-ui); cursor: pointer; }
+.live-own-screen button:disabled { opacity: .5; }
 
-/* ───────── Video/taqdimot yoqilganda: qatnashchilar yon panelda ─────────
+/* ───────── Taqdimot yoqilganda: qatnashchilar yon panelda ─────────
  * Sahna butun joyni oladi; ro'yxat o'ng chetdagi tugma bilan ochiladi, xonani surmaydi — ustidan yopadi.
- * Yopiq panel butunlay yashirin (inert), faqat tugmasi chiqib turadi. Tartib: so'z berilganlar (mikrofoni
- * yoqiqlar birinchi), qo'l ko'targanlar navbat tartibida, keyin tinglovchilar.
+ * Yopiq panel butunlay yashirin (inert), faqat tugmasi chiqib turadi.
  */
 /* Sahna xonadagi bo'sh joyni aynan to'ldiradi (vh emas) — hech qanday oyna balandligida aylantirish chizig'i chiqmaydi. */
 .live-overlay .live-room.has-stage { overflow: hidden; }
@@ -341,23 +385,8 @@
   height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #ffffff33 transparent; padding: 12px 8px 16px 10px;
   border-radius: 18px 0 0 18px; background: #0b1230f5; box-shadow: -18px 0 36px -18px #000, inset 1px 0 0 #e2b65c4d;
 }
-.live-people > section + section { margin-top: 14px; }
-.live-people h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; padding: 0 4px; color: var(--tilla-2); font: 800 11px/1 var(--f-ui); }
-.live-people section:last-child h3 { color: #aab4e6; }
-.live-people .is-hands h3 { color: #ffd166; }
-.live-people h3 b { padding: 2px 7px; border-radius: 999px; background: #ffffff14; color: #eceaff; font-size: 10px; letter-spacing: .02em; }
-.live-people [role="list"] { display: grid; gap: 2px; }
-.live-people .live-chip {
-  width: auto; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "av name act" "av meta act";
-  justify-items: start; align-items: center; column-gap: 10px; row-gap: 1px; padding: 6px 8px; border-radius: 12px;
-}
-.live-people .live-chip.selectable:hover { background: #ffffff0f; }
-.live-people .live-chip-avatar { grid-area: av; }
-.live-people .live-chip .live-avatar-circle { width: 36px; font-size: 14px; }
-.live-people .live-chip strong { grid-area: name; align-self: end; font-size: 13px; }
-.live-people .live-chip > strong:not(:has(+ small)) { grid-row: 1 / span 2; align-self: center; }
-.live-people .live-chip small { grid-area: meta; align-self: start; font-size: 10.5px; }
-.live-people .live-chip-grant { grid-area: act; height: 26px; padding: 0 12px; font-size: 11px; }
+.live-people .live-list { margin: 0; background: none; box-shadow: none; }
+.live-people .live-row { padding-inline: 6px; }
 @media (prefers-reduced-motion: reduce) { .live-people-dock { transition: none; } }
 
 /* ───────── Efirdagi izohlar: suzib o'tadi (Instagram/TikTok live kabi) ─────────

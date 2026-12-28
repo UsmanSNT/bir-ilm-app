@@ -13,6 +13,7 @@ import {
   Home,
   Landmark,
   Pencil,
+  Share2,
   Store,
   Users,
   UserRound,
@@ -58,7 +59,7 @@ import { markNotificationsRead, refreshNotifications, useNotifications } from "@
 import { absoluteUrl } from "@/lib/api/config";
 import { ExitGuard } from "./exit-guard";
 import { readNav, toMainTab, writeNav } from "./nav-memory";
-import { APP_LINK_EVENT, appLinkPath, takeAppOffer, type AppLink } from "@/lib/app-link";
+import { APP_LINK_EVENT, appLinkPath, takeAboutLink, takeAppOffer, type AppLink } from "@/lib/app-link";
 
 
 type State = {
@@ -212,6 +213,16 @@ function Brand({ onHome }: { onHome?: () => void }) {
     : <div className="brand">{content}</div>;
 }
 
+function InnerActions({ header: { action, onShare } }: { header: InnerHeader }) {
+  if (!action && !onShare) return null;
+  return (
+    <div className="inner-actions">
+      {onShare && <button type="button" className="inner-share" aria-label="Ulashish" title="Ulashish" onClick={onShare}><Share2 size={18} aria-hidden="true" /></button>}
+      {action && <InnerAction action={action} />}
+    </div>
+  );
+}
+
 function InnerAction({ action }: { action: NonNullable<InnerHeader["action"]> }) {
   return (
     <button type="button" className={`inner-action is-${action.tone ?? "soft"}`} disabled={action.disabled} onClick={action.onClick}>
@@ -227,7 +238,7 @@ function InnerBar({ header }: { header: InnerHeader }) {
     <div className="inner-bar">
       <button type="button" className="inner-back" aria-label="Orqaga" onClick={header.onBack}><ChevronLeft size={22} /></button>
       <h1 className="inner-title">{header.title}</h1>
-      {header.action && <InnerAction action={header.action} />}
+      <InnerActions header={header} />
     </div>
   );
 }
@@ -467,6 +478,11 @@ export default function App() {
         openPost(link.id);
         return;
       }
+      if (link.kind === "about") {
+        setModal("");
+        go("about");
+        return;
+      }
       // Bosh sahifa viktorinani manzildan o'qiydi — yangidan ochiladi.
       setModal("");
       window.history.replaceState(null, "", appLinkPath(link));
@@ -542,9 +558,11 @@ export default function App() {
       setData(getInitialState());
       setCachedSignedIn(readStoredIdentity()?.signedIn === true);
       const nav = readNav();
-      if (nav.tab !== "home") setTab(nav.tab);
+      const about = takeAboutLink();
+      if (about) setTab("about");
+      else if (nav.tab !== "home") setTab(nav.tab);
       setAdminPage(toAdminPage(nav.adminPage));
-      if (nav.store) {
+      if (nav.store && !about) {
         setStoreRoute({ entry: "home", nonce: 0, restore: nav.storeState });
         setStore(true);
       }
@@ -725,7 +743,7 @@ export default function App() {
                   <div className="heading-inner">
                     <button type="button" className="heading-back" aria-label="Orqaga" onClick={innerHeader.onBack}><ChevronLeft size={22} /></button>
                     <h1>{innerHeader.title}</h1>
-                    {innerHeader.action && <InnerAction action={innerHeader.action} />}
+                    <InnerActions header={innerHeader} />
                   </div>
                 ) : (
                   <h1>

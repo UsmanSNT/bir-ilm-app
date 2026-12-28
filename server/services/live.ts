@@ -306,14 +306,16 @@ export async function joinSession(
   role: LiveRole = "listener",
 ): Promise<LiveParticipant> {
   await ensureUser(db, userId, name);
-  await db
+  // Qayta ulanganda ko'tarilgan qo'l saqlanadi (chiqib ketganda qatorning o'zi o'chiriladi).
+  const [row] = await db
     .insert(schema.liveParticipants)
     .values({ sessionId, userId, name, role })
     .onConflictDoUpdate({
       target: [schema.liveParticipants.sessionId, schema.liveParticipants.userId],
-      set: { name, role, handRaised: false, joinedAt: sql`CURRENT_TIMESTAMP` },
-    });
-  return { userId, name, role, handRaised: false };
+      set: { name, role, joinedAt: sql`CURRENT_TIMESTAMP` },
+    })
+    .returning({ handRaised: schema.liveParticipants.handRaised });
+  return { userId, name, role, handRaised: row.handRaised };
 }
 
 export async function leaveSession(

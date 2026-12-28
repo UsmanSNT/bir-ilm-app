@@ -16,6 +16,7 @@ import type { Page } from "@/shared/contract/common";
 import type { UserRole } from "@/shared/contract/roles";
 import { API_PREFIX, absoluteUrl, detectPlatform, resolveBaseUrl } from "./config";
 
+/** `error` — ulanish uzilgan, o'zi qayta ulanmoqda. `idle` — faqat suhbatdan chiqilganda. */
 export type LiveConnectionState = "idle" | "connecting" | "joined" | "error";
 
 export type LiveEventMap = {
@@ -37,6 +38,7 @@ export type LiveEventMap = {
   session_started: { startedAt: string };
   session_ended: { endedAt: string };
   recording: { active: boolean; paused: boolean };
+  screen_token: LiveMedia | null;
   error: string;
 };
 
@@ -65,13 +67,35 @@ export function resolveWsUrl(): string {
   return "ws://localhost:8788";
 }
 
+/** Shu vaqtda `joined` kelmasa ulanish o'lik hisoblanadi (telefon fondan qaytganda soket «ochiq» ko'rinib tursa ham). */
+const JOIN_TIMEOUT_MS = 8_000;
+/** Yuborilgan izoh serverdan shu vaqtda qaytmasa — ulanish tekshiriladi. */
+const ECHO_TIMEOUT_MS = 6_000;
+const RETRY_MIN_MS = 1_000;
+const RETRY_MAX_MS = 15_000;
+
+/** Kirishni server rad etdi (4xx) — qayta urinish foydasiz. */
+class JoinRejected extends Error {}
+
+/**
+ * Suhbatga ulanish. `leave()` gacha yoki server chiqarib yubormaguncha uzilishdan keyin o'zi qayta ulanadi:
+ * kutish vaqti oshib boradi, ilova ekranga qaytganda va internet tiklanganda esa darhol tekshiriladi.
+ */
 export class LiveClient {
   private ws: WebSocket | null = null;
   private token: string | null = null;
   private listeners = new Map<string, Set<(data: unknown) => void>>();
   private _state: LiveConnectionState = "idle";
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private replyTimer: ReturnType<typeof setTimeout> | null = null;
+  private echoTimer: ReturnType<typeof setTimeout> | null = null;
+  private attempt = 0;
   private sessionId: string | null = null;
+  private userId: string | null = null;
+  /** Yuborilgan, lekin serverdan hali qaytmagan izohlar: uzilishda yo'qolmaydi, qayta ulangach yuboriladi. */
+  private outbox: string[] = [];
+  /** Yangi soket: `joined` kelgach navbatdagi izohlar bir marta yuboriladi. */
+  private resend = false;
 
   get state() {
     return this._state;
@@ -91,6 +115,7 @@ export class LiveClient {
   }
 
   private setState(s: LiveConnectionState) {
+    if (this._state === s) return;
     this._state = s;
     this.emit("state", s);
   }
@@ -103,52 +128,114 @@ export class LiveClient {
       headers: { "Content-Type": "application/json" },
       credentials: "include",
       body: JSON.stringify({ platform: "web", wantToken: true }),
+      signal: AbortSignal.timeout(JOIN_TIMEOUT_MS),
     });
+    if (res.status >= 400 && res.status < 500 && res.status !== 429) throw new JoinRejected("Suhbatga qo'shilish uchun qaytadan kiring.");
     if (!res.ok) throw new Error("Token olib bo'lmadi.");
     const data: { data: { token: string } } = await res.json();
     this.token = data.data.token;
     return this.token;
   }
 
-  async join(sessionId: string) {
+  join(sessionId: string) {
     this.sessionId = sessionId;
+    this.attempt = 0;
+    this.outbox = [];
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", this.wake);
+      window.addEventListener("pageshow", this.wake);
+      window.addEventListener("online", this.wake);
+    }
     this.setState("connecting");
+    void this.connect();
+  }
 
+  /** Ekranga qaytildi yoki internet tiklandi: ulanish tirikligi tekshiriladi, uzilgan bo'lsa kutmasdan ulanadi. */
+  private wake = () => {
+    if (document.visibilityState === "hidden") return;
+    this.attempt = 0;
+    this.refresh();
+  };
+
+  /** Xona holatini va media ruxsatini serverdan yangilaydi; javob kelmasa — qayta ulanadi. */
+  refresh() {
+    if (!this.sessionId) return;
+    if (this.ws?.readyState === WebSocket.OPEN && this.token) {
+      if (this.replyTimer) return;
+      this.requestJoin(this.ws, this.token);
+    } else if (this.reconnectTimer || !this.ws) {
+      void this.connect();
+    }
+  }
+
+  private requestJoin(ws: WebSocket, token: string) {
+    if (!this.sessionId) return;
+    this.awaitJoined(ws);
+    ws.send(JSON.stringify({ type: "join", sessionId: this.sessionId, token } satisfies WsClientMessage));
+  }
+
+  private awaitJoined(ws: WebSocket) {
+    this.clearTimer("replyTimer");
+    this.replyTimer = setTimeout(() => {
+      if (this.ws === ws) this.lost();
+    }, JOIN_TIMEOUT_MS);
+  }
+
+  private async connect() {
+    this.clearTimer("reconnectTimer");
+    this.dropSocket();
+    const { sessionId } = this;
+    const { attempt } = this;
     try {
       const token = await this.getToken();
-      const wsUrl = resolveWsUrl();
-
-      this.ws = new WebSocket(wsUrl);
-
-      this.ws.onopen = () => {
-        this.send({ type: "join", sessionId, token });
+      // Token kutilayotganda suhbatdan chiqilgan yoki boshqa urinish boshlangan bo'lishi mumkin.
+      if (!sessionId || this.sessionId !== sessionId || this.ws) return;
+      const ws = new WebSocket(resolveWsUrl());
+      this.ws = ws;
+      this.resend = true;
+      this.awaitJoined(ws);
+      // Eski soketning kechikkan hodisalari yangisiga ta'sir qilmasin.
+      ws.onopen = () => {
+        if (this.ws === ws) this.requestJoin(ws, token);
       };
-
-      this.ws.onmessage = (event) => {
-        const msg: WsServerMessage = JSON.parse(event.data);
-        this.handleMessage(msg);
+      ws.onmessage = (event) => {
+        if (this.ws === ws) this.handleMessage(JSON.parse(event.data) as WsServerMessage);
       };
-
-      this.ws.onclose = () => {
-        if (this._state === "joined") {
-          this.setState("error");
-          this.scheduleReconnect();
-        } else {
-          this.setState("idle");
-        }
+      ws.onclose = () => {
+        if (this.ws === ws) this.lost();
       };
-
-      this.ws.onerror = () => {
-        this.setState("error");
-      };
-    } catch {
-      this.setState("error");
+    } catch (error) {
+      if (this.sessionId !== sessionId || this.attempt !== attempt || this.ws) return;
+      if (error instanceof JoinRejected) this.emit("error", error.message);
+      else this.lost();
     }
+  }
+
+  private lost() {
+    this.dropSocket();
+    if (!this.sessionId) return;
+    this.setState("error");
+    const wait = Math.min(RETRY_MAX_MS, RETRY_MIN_MS * 2 ** this.attempt);
+    this.attempt += 1;
+    this.clearTimer("reconnectTimer");
+    // Tasodifiy ulush: server qayta ishga tushganda hamma bir lahzada ulanmasin.
+    this.reconnectTimer = setTimeout(() => void this.connect(), wait * (0.75 + Math.random() * 0.5));
+  }
+
+  private dropSocket() {
+    this.clearTimer("replyTimer");
+    this.clearTimer("echoTimer");
+    const ws = this.ws;
+    this.ws = null;
+    ws?.close();
   }
 
   private handleMessage(msg: WsServerMessage) {
     switch (msg.type) {
       case "joined":
+        this.clearTimer("replyTimer");
+        this.attempt = 0;
+        this.userId = msg.you.userId;
         this.setState("joined");
         this.emit("joined", {
           session: msg.session,
@@ -157,23 +244,25 @@ export class LiveClient {
           you: msg.you,
           media: msg.media,
         });
+        if (msg.session.status !== "live") this.outbox = [];
+        else if (this.resend) this.flushOutbox();
+        this.resend = false;
         break;
       case "message_deleted":
         this.emit("message_deleted", { messageId: msg.messageId });
         break;
       case "kicked":
-        // Qayta ulanib qolmasligi uchun avval sessiyani unutamiz.
-        this.clearReconnect();
-        this.sessionId = null;
-        this.setState("idle");
-        this.ws?.close();
-        this.ws = null;
+        this.stop();
         this.emit("kicked", msg.reason);
         break;
       case "error":
+        // Rad etilgan izoh (masalan, juda tez yozilganda) qayta yuborilmaydi.
+        this.outbox.shift();
+        this.awaitEcho();
         this.emit("error", msg.message);
         break;
       case "chat":
+        if (msg.message.userId === this.userId) this.confirm(msg.message.body);
         this.emit("chat", msg.message);
         break;
       case "participant_joined":
@@ -206,6 +295,9 @@ export class LiveClient {
       case "session_ended":
         this.emit("session_ended", { endedAt: msg.endedAt });
         break;
+      case "screen_token":
+        this.emit("screen_token", msg.media);
+        break;
       case "recording":
         this.emit("recording", { active: msg.active, paused: msg.paused === true });
         break;
@@ -218,12 +310,50 @@ export class LiveClient {
     }
   }
 
-  sendChat(body: string) {
+  /** Izoh yo'qolmaydi: ulanish uzilgan bo'lsa, tiklangach yuboriladi. `false` — hozir yuborilmadi, navbatda. */
+  sendChat(body: string): boolean {
+    this.outbox.push(body);
+    if (this._state !== "joined" || this.ws?.readyState !== WebSocket.OPEN) return false;
     this.send({ type: "chat", body });
+    this.awaitEcho();
+    return true;
+  }
+
+  private flushOutbox() {
+    for (const body of this.outbox) this.send({ type: "chat", body });
+    this.awaitEcho();
+  }
+
+  private awaitEcho() {
+    this.clearTimer("echoTimer");
+    if (this.outbox.length) this.echoTimer = setTimeout(() => this.lost(), ECHO_TIMEOUT_MS);
+  }
+
+  private confirm(body: string) {
+    const index = this.outbox.indexOf(body);
+    if (index < 0) return;
+    this.outbox.splice(index, 1);
+    this.awaitEcho();
   }
 
   toggleHand(raised: boolean) {
     this.send({ type: "hand", raised });
+  }
+
+  /** Ilovadan ekran ulashish ruxsati. `null` — server ruxsat bermadi; javob kelmasa — xato. */
+  requestScreen(): Promise<LiveMedia | null> {
+    return new Promise((resolve, reject) => {
+      const off = this.on("screen_token", (media) => {
+        clearTimeout(timer);
+        off();
+        resolve(media);
+      });
+      const timer = setTimeout(() => {
+        off();
+        reject(new Error("Server ekran ulashish ruxsatini bermadi. Internetni tekshirib, qayta urinib ko'ring."));
+      }, JOIN_TIMEOUT_MS);
+      this.send({ type: "screen" });
+    });
   }
 
   grantSpeaker(targetUserId: string) {
@@ -257,30 +387,27 @@ export class LiveClient {
   }
 
   leave() {
-    this.clearReconnect();
+    this.send({ type: "leave" });
+    this.stop();
+  }
+
+  private stop() {
+    this.clearTimer("reconnectTimer");
     this.sessionId = null;
-    if (this.ws) {
-      this.send({ type: "leave" });
-      this.ws.close();
-      this.ws = null;
+    this.outbox = [];
+    this.dropSocket();
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", this.wake);
+      window.removeEventListener("pageshow", this.wake);
+      window.removeEventListener("online", this.wake);
     }
     this.setState("idle");
   }
 
-  private scheduleReconnect() {
-    this.clearReconnect();
-    if (this.sessionId) {
-      this.reconnectTimer = setTimeout(() => {
-        if (this.sessionId) this.join(this.sessionId);
-      }, 3000);
-    }
-  }
-
-  private clearReconnect() {
-    if (this.reconnectTimer) {
-      clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
+  private clearTimer(name: "reconnectTimer" | "replyTimer" | "echoTimer") {
+    const timer = this[name];
+    if (timer) clearTimeout(timer);
+    this[name] = null;
   }
 
   dispose() {

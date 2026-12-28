@@ -5,12 +5,13 @@
  * to'g'rilanadi: status bar, splash ekran, Android "orqaga" tugmasi va
  * klaviatura. Webda ishga tushirilganda hamma narsa jim o'tkazib yuboriladi.
  */
-import { Capacitor } from "@capacitor/core";
+import { Capacitor, SystemBars, SystemBarsStyle } from "@capacitor/core";
 import { App } from "@capacitor/app";
 import { Keyboard, KeyboardResize } from "@capacitor/keyboard";
 import { SplashScreen } from "@capacitor/splash-screen";
 import { StatusBar, Style } from "@capacitor/status-bar";
 import { toast } from "sonner";
+import { DARK_SCREEN_EVENT } from "@/lib/native-events";
 
 /**
  * Android "orqaga" tugmasi bosilganda tarqatiladi.
@@ -36,6 +37,7 @@ export async function setupNativeShell(): Promise<void> {
 
   await Promise.all([setupStatusBar(), setupKeyboard()]);
   setupBackButton();
+  followDarkScreens();
 
   // Splash'ni UI tayyor bo'lgandan keyin yopamiz, aks holda foydalanuvchi
   // bir lahza bo'sh ekranni ko'radi.
@@ -52,6 +54,15 @@ async function setupStatusBar(): Promise<void> {
   } catch {
     // Ba'zi qurilmalarda status bar boshqarilmaydi — bu jiddiy emas.
   }
+}
+
+/** To'q fonli xona ochiq turganda tizim belgilari oq, yopilgach yana to'q bo'ladi. */
+function followDarkScreens(): void {
+  window.addEventListener(DARK_SCREEN_EVENT, (event) => {
+    const style = (event as CustomEvent<boolean>).detail ? SystemBarsStyle.Dark : SystemBarsStyle.Light;
+    // Ba'zi qurilmalarda tizim paneli boshqarilmaydi — belgilar o'z holicha qoladi.
+    SystemBars.setStyle({ style }).catch(() => {});
+  });
 }
 
 async function setupKeyboard(): Promise<void> {

@@ -134,6 +134,18 @@ export type LiveMedia = {
   token: string;
 };
 
+/**
+ * Telefon ilovasi ekranni alohida media-ulanish orqali uzatadi (WebView'da ekran olish yo'q). Bu ulanishning
+ * nomi — foydalanuvchi id'si va shu qo'shimcha; qatnashchilar ro'yxatida u alohida odam bo'lib ko'rinmaydi.
+ */
+const SCREEN_SUFFIX = "::screen";
+
+export const screenIdentity = (userId: string): string => userId + SCREEN_SUFFIX;
+
+/** Media-ulanish nomidan foydalanuvchi id'si. */
+export const mediaOwner = (identity: string): string =>
+  identity.endsWith(SCREEN_SUFFIX) ? identity.slice(0, -SCREEN_SUFFIX.length) : identity;
+
 // ── WebSocket xabar tiplari ─────────────────────────────────────────
 
 /** Mijozdan serverga. */
@@ -142,6 +154,8 @@ export type WsClientMessage =
   | { type: "leave" }
   | { type: "chat"; body: string }
   | { type: "hand"; raised: boolean }
+  /** Ilovadan ekran ulashish uchun alohida ruxsat; javobi — `screen_token`. */
+  | { type: "screen" }
   | { type: "mod:grant_speaker"; targetUserId: string }
   | { type: "mod:revoke_speaker"; targetUserId: string }
   | { type: "mod:kick"; targetUserId: string; /** Shu suhbatga qayta kira olmasin. */ block?: boolean }
@@ -165,6 +179,8 @@ export type WsServerMessage =
       media: LiveMedia | null;
     }
   | { type: "error"; message: string }
+  /** `null` — so'z berilmagan, suhbat tugagan yoki media server sozlanmagan. */
+  | { type: "screen_token"; media: LiveMedia | null }
   | { type: "participant_joined"; participant: LiveParticipant; count: number }
   | { type: "participant_left"; userId: string; count: number }
   | { type: "chat"; message: LiveMessage }

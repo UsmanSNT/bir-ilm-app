@@ -8,6 +8,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(LiveTalkPlugin.class);
         super.onCreate(savedInstanceState);
         // Uch tugmali navigatsiyada Android panel ortiga yarim shaffof parda qo'yadi.
         // Uni o'chiramiz: panel to'liq shaffof, ilova kontenti uning ostida ko'rinadi.

@@ -9,26 +9,31 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleDot,
+  EllipsisVertical,
   Hand,
-  LogOut,
   MessageCircle,
   Mic,
   MicOff,
   MonitorUp,
+  MonitorX,
   Pause,
   Play,
   Send,
-  ShieldCheck,
   Square,
+  SwitchCamera,
   Trash2,
   UserMinus,
   Ban,
   Users,
+  X,
   Volume2,
+  VolumeX,
 } from "lucide-react";
+import { announceDarkScreen } from "@/lib/native-events";
 import { APP_LINK_EVENT } from "@/lib/app-link";
 import type { Track } from "livekit-client";
 import { useLiveMedia } from "@/lib/api/live-media";
+import { nativeTalk } from "@/lib/api/native-talk";
 import {
   LiveClient,
   fetchLiveSessions,
@@ -37,6 +42,13 @@ import {
 import { useViewer } from "@/lib/api/roles-client";
 import { RoomRecorder, recordingSupported, saveRecordingFile } from "@/lib/api/live-recorder";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { LoginDialog } from "./login-dialog";
 import { Avatar } from "./live-avatar";
 import SharedScreen from "./live-shared-screen";
@@ -129,7 +141,8 @@ function FloatingComments({ items, myId, canDelete, onGone, onDelete }: {
   );
 }
 
-function VideoTrackView({ track, mirror = false }: { track: Track; mirror?: boolean }) {
+/** `fit` — tasvir kesilmaydi; `className` — qo'shimcha uslub (masalan, chetlarni to'ldiruvchi xira nusxa). */
+function VideoTrackView({ track, mirror = false, fit = "cover", className = "" }: { track: Track; mirror?: boolean; fit?: "cover" | "contain"; className?: string }) {
   const ref = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     const el = ref.current;
@@ -142,11 +155,11 @@ function VideoTrackView({ track, mirror = false }: { track: Track; mirror?: bool
   return (
     <video
       ref={ref}
-      className="live-video-el"
+      className={`live-video-el ${className}`}
       autoPlay
       playsInline
       muted
-      style={{ objectFit: "cover", transform: mirror ? "scaleX(-1)" : undefined }}
+      style={{ objectFit: fit, transform: mirror ? "scaleX(-1)" : undefined }}
     />
   );
 }
@@ -195,13 +208,11 @@ export default function LiveSession({
   const [commentsOn, setCommentsOn] = useState(true);
   /** Admin/moderator: tugagan suhbat izohlari oynasi. */
   const [archiveOpen, setArchiveOpen] = useState(false);
-  /** Video yoki taqdimot yoqilganda qatnashchilar yon panelda: ochiq/yopiq. */
-  const [peopleOpen, setPeopleOpen] = useState(false);
+  /** Taqdimot paytida qatnashchilar yon panelda. Kimning taqdimotida ochilgani saqlanadi: yangi taqdimot yopiq paneldan boshlanadi. */
+  const [peopleFor, setPeopleFor] = useState<string | null>(null);
   /** O'zim yuborgan izohlar vaqti — server chegarasiga yetmasdan oldin yozilgan matn yo'qolmasin. */
   const sentAtRef = useRef<number[]>([]);
   const [draft, setDraft] = useState("");
-  // Izoh yozilayotganda (klaviatura ochiq) boshqaruv tugmalari yashiriladi, faqat matn maydoni qoladi.
-  const [typing, setTyping] = useState(false);
   const overlayRef = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<LiveParticipant | null>(null);
   const [notice, setNotice] = useState("");
@@ -220,10 +231,14 @@ export default function LiveSession({
   /** To'xtatilgan yozuvning mahalliy nusxasi — admin uni faylga saqlaydi. */
   const [recFile, setRecFile] = useState<{ blob: Blob; extension: string; name: string } | null>(null);
 
-  const av = useLiveMedia(activeSessionId ? media : null, setNotice);
-  const sharerId = av.screenSharer?.userId ?? null;
-
   const clientRef = useRef<LiveClient | null>(null);
+  const requestScreen = () => clientRef.current?.requestScreen() ?? Promise.resolve(null);
+  const av = useLiveMedia(activeSessionId ? media : null, setNotice, requestScreen);
+  const sharerId = av.screenSharer?.userId ?? null;
+  const peopleOpen = sharerId !== null && peopleFor === sharerId;
+  /** Kichraytirilgan suhbat tugmasining oynachasi ochiq. */
+  const [bubbleOpen, setBubbleOpen] = useState(false);
+
   const meRef = useRef<Me | null>(null);
 
   const loadSessions = useCallback(async () => {
@@ -268,7 +283,7 @@ export default function LiveSession({
   // Yon panel Escape bilan yopiladi.
   useEffect(() => {
     if (!peopleOpen) return;
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setPeopleOpen(false); };
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setPeopleFor(null); };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [peopleOpen]);
@@ -290,7 +305,7 @@ export default function LiveSession({
     setListNotice("");
     setFloating([]);
     setArchiveOpen(false);
-    setPeopleOpen(false);
+    setPeopleFor(null);
     setParticipants([]);
     setHandOrder([]);
     endedRef.current = false;
@@ -298,16 +313,18 @@ export default function LiveSession({
     setHandRaised(false);
     setMedia(null);
 
-    // Server qo'shilishni rad etsa (suhbat yo'q, login kerak), xona ochiq qolib ketmasin.
-    let joined = false;
     client.on("state", setConnState);
 
     client.on("joined", (data) => {
-      joined = true;
-      setMedia(data.media);
+      // Aloqa yo'q paytda suhbat tugagan bo'lsa ham, yozayotgan adminning ovoz ulanishi yozuv tugaguncha saqlanadi.
+      const ended = data.session.status === "ended";
+      endedRef.current = ended;
+      if (!ended || !recorderRef.current) setMedia(data.media);
+      if (ended && !recorderRef.current) rememberActive(null);
       setSessionData(data.session);
       setParticipants(data.participants);
       setHandOrder(data.participants.filter((p) => p.handRaised).map((p) => p.userId));
+      setHandRaised(data.participants.some((p) => p.userId === data.you.userId && p.handRaised));
       setParticipantCount(data.session.participantCount);
       meRef.current = data.you;
       setMe(data.you);
@@ -402,7 +419,8 @@ export default function LiveSession({
     });
 
     client.on("error", (msg) => {
-      if (!joined) {
+      // Server qo'shilishni (yoki qayta ulanishni) rad etdi: xona ochiq qotib qolmasin.
+      if (client.state !== "joined") {
         leaveSession();
         setListNotice(msg);
         return;
@@ -480,6 +498,7 @@ export default function LiveSession({
     if (recorderRef.current) void finishRecording();
     rememberActive(null);
     setMinimized(false);
+    setBubbleOpen(false);
     clientRef.current?.leave();
     setActiveSessionId(null);
     setSessionData(null);
@@ -500,7 +519,7 @@ export default function LiveSession({
       return;
     }
     sentAtRef.current = [...recent, now];
-    clientRef.current?.sendChat(body);
+    if (clientRef.current?.sendChat(body) === false) setNotice("Izoh aloqa tiklangach yuboriladi.");
     setDraft("");
   }
 
@@ -520,10 +539,39 @@ export default function LiveSession({
     setSelected(null);
   }
 
+  // Ovoz serveri uzilib, o'zi tiklanmasa: yangi ruxsat so'raladi va qayta ulanadi (useLiveMedia).
+  const mediaDown = connState === "joined" && media !== null && sessionData?.status === "live" && (av.status === "off" || av.status === "error");
+  const mediaRetries = useRef(0);
+  useEffect(() => {
+    if (av.status === "connected") mediaRetries.current = 0;
+    if (!mediaDown) return;
+    const timer = setTimeout(() => {
+      mediaRetries.current += 1;
+      clientRef.current?.refresh();
+    }, Math.min(30_000, 2_000 * 2 ** mediaRetries.current));
+    return () => clearTimeout(timer);
+  }, [mediaDown, av.status, media]);
+
+  // Ilovada: suhbat davomida Android ilovani fonda ham ishlatib turadi. Mikrofon yoqilgach qayta aytiladi —
+  // ruxsat berilgandan keyingina xizmat fonda ham mikrofonni ushlab tura oladi.
+  const talkTitle = activeSessionId && media ? sessionData?.bookTitle ?? "" : null;
+  useEffect(() => {
+    if (talkTitle !== null) nativeTalk()?.startTalk(talkTitle).catch(() => {});
+  }, [talkTitle, av.micOn]);
+  const talkActive = talkTitle !== null;
+  useEffect(() => {
+    if (!talkActive) return;
+    return () => void nativeTalk()?.stopTalk().catch(() => {});
+  }, [talkActive]);
+
   const canMod = canModerate(me?.role);
   const roomAdmin = me?.role === "admin";
   const status = sessionData?.status ?? "planned";
   const sharerName = sharerId ? participants.find((p) => p.userId === sharerId)?.name ?? "Qatnashchi" : null;
+
+  // Faqat moderator boshqa qatnashchini tanlay oladi (o'zini emas).
+  const selectable = (p: LiveParticipant) => canMod && p.userId !== me?.userId;
+  const pick = (p: LiveParticipant) => selectable(p) && setSelected(p);
 
   const allParticipants = participants;
   // Sahna o'zi paydo bo'ladi: taqdimot bo'lsa ekran, kamera yoqilgan bo'lsa videolar, aks holda faqat ovozli ro'yxat.
@@ -531,21 +579,24 @@ export default function LiveSession({
   const stage: "screen" | "cameras" | null = sharerId ? "screen" : cameraPeople.length > 0 ? "cameras" : null;
   const cameraTile = (p: LiveParticipant) => {
     const m = av.byUser(p.userId);
+    const mine = p.userId === me?.userId;
+    const alone = stage === "cameras" && cameraPeople.length === 1;
     return (
       <div
         key={p.userId}
         className={`live-video-tile${m.speaking ? " speaking" : ""}${selectable(p) ? " selectable" : ""}`}
         onClick={() => pick(p)}
       >
-        {m.camera && <VideoTrackView track={m.camera} mirror={p.userId === me?.userId} />}
+        {m.camera && alone && <VideoTrackView track={m.camera} className="live-video-fill" />}
+        {m.camera && <VideoTrackView track={m.camera} mirror={mine && !av.rearCamera} fit={alone ? "contain" : "cover"} />}
         <div className="live-video-label">
-          <strong>{p.name}{p.userId === me?.userId ? " (siz)" : ""}</strong>
-          {m.speaking ? <span className="live-level">▂▅▃</span> : m.micOn ? <Mic size={14} /> : <MicOff size={14} />}
+          {m.micOn ? <Mic size={14} aria-label="Mikrofon yoqiq" /> : <MicOff size={14} aria-label="Mikrofon o‘chiq" />}
+          <strong>{mine ? "Siz" : p.name}</strong>
         </div>
       </div>
     );
   };
-  // Yuqori qator: boshlovchilar, keyin so'zlovchilar. Pastki qator: qo'l ko'targanlar navbat tartibida, keyin qolganlar.
+  // Ro'yxat tartibi: boshlovchilar, so'zlovchilar, qo'l ko'targanlar (navbat bo'yicha), keyin tinglovchilar.
   const speakers = [
     ...allParticipants.filter((p) => p.role === "moderator"),
     ...allParticipants.filter((p) => p.role === "speaker"),
@@ -556,69 +607,73 @@ export default function LiveSession({
     .filter((p) => p.handRaised)
     .sort((a, b) => (handRank.get(a.userId) ?? -1) - (handRank.get(b.userId) ?? -1));
   const quietListeners = listenersList.filter((p) => !p.handRaised);
-  const hall = [...handQueue, ...quietListeners];
-  // Yon panelda mikrofoni yoqiqlar birinchi (tartib barqaror: qolganlari o'z o'rnida).
+  // Mikrofoni yoqiqlar birinchi (tartib barqaror: qolganlari o'z o'rnida).
   const micFirst = [...speakers].sort((a, b) => Number(av.byUser(b.userId).micOn) - Number(av.byUser(a.userId).micOn));
   const myRole = participants.find((p) => p.userId === me?.userId)?.role;
   const myQueuePlace = handQueue.findIndex((p) => p.userId === me?.userId) + 1;
 
-  /** Qatnashchi belgisi; `place` — qo'l ko'targanning navbatdagi o'rni. */
-  const chip = (p: LiveParticipant, place = 0) => {
+  /** Qatnashchi qatori: rasm, ism, holat va mikrofon. `place` — qo'l ko'targanning navbatdagi o'rni. */
+  const row = (p: LiveParticipant, place = 0) => {
     const m = av.byUser(p.userId);
-    const host = p.role === "moderator";
+    const speaker = p.role !== "listener";
+    const state = m.speaking ? "gapiryapti"
+      : place ? `qo‘l ko‘targan · ${place}-navbat`
+      : p.role === "moderator" ? "boshlovchi"
+      : speaker ? "so‘zlovchi"
+      : "tinglayapti";
     return (
       <div
         key={p.userId}
         role="listitem"
         onClick={() => pick(p)}
-        className={`live-chip${p.role !== "listener" ? " is-speaker" : ""}${m.speaking ? " speaking" : ""}${p.handRaised ? " has-hand" : ""}${selectable(p) ? " selectable" : ""}`}
-        title={`${p.name}${host ? " · boshlovchi" : p.role === "speaker" ? " · so'zlovchi" : ""}${place ? ` · ${place}-navbat` : ""}`}
+        className={`live-row${speaker ? " is-speaker" : ""}${m.speaking ? " speaking" : ""}${place ? " has-hand" : ""}${selectable(p) ? " selectable" : ""}`}
       >
-        <span className="live-chip-avatar">
-          <Avatar name={p.name} />
-          {p.handRaised && <i className="live-hand-badge" aria-label="Qo'l ko'targan"><Hand size={11} /></i>}
-          {m.camera && <i className="live-cam-badge" aria-label="Kamera yoqiq"><Camera size={9} /></i>}
-          {!m.micOn && p.role !== "listener" && <i className="live-mic-badge" aria-label="Mikrofon o'chiq"><MicOff size={10} /></i>}
-        </span>
-        <strong>{p.userId === me?.userId ? "Siz" : p.name}</strong>
-        {host && <small>Boshlovchi</small>}
-        {place > 0 && (canMod
-          ? <button type="button" className="live-chip-grant" aria-label={`${p.name}ga so'z berish`} title="So'z berish" onClick={(e) => { e.stopPropagation(); modAction("grant", p); }}>Ruxsat</button>
-          : <small>{place}-navbat</small>)}
+        <Avatar name={p.name} />
+        <div>
+          <strong>{p.name}</strong>
+          <small>{p.userId === me?.userId ? `bu sizsiz · ${state}` : state}</small>
+        </div>
+        {m.camera && <Camera className="live-row-cam" size={17} aria-label="Kamera yoqiq" />}
+        {place > 0 && canMod ? (
+          <button type="button" className="live-row-grant" aria-label={`${p.name}ga so‘z berish`} onClick={(e) => { e.stopPropagation(); modAction("grant", p); }}>So‘z berish</button>
+        ) : place > 0 ? <Hand size={18} aria-hidden="true" />
+          : m.micOn ? <Mic size={18} aria-label="Mikrofon yoqiq" />
+          : speaker ? <MicOff size={18} aria-label="Mikrofon o‘chiq" />
+          : null}
       </div>
     );
   };
 
-  // Faqat moderator boshqa qatnashchini tanlay oladi (o'zini emas).
-  const selectable = (p: LiveParticipant) => canMod && p.userId !== me?.userId;
-  const pick = (p: LiveParticipant) => selectable(p) && setSelected(p);
+  /** Hamma qatnashchilar bitta ro'yxatda: xonada ham, taqdimot paytidagi yon panelda ham. */
+  const people = (
+    <div className="live-list" role="list" aria-label="Qatnashchilar">
+      {micFirst.map((p) => row(p))}
+      {handQueue.map((p, index) => row(p, index + 1))}
+      {quietListeners.map((p) => row(p))}
+    </div>
+  );
 
   // Tinglovchi so'z berilmaguncha mikrofon, kamera va ekranni yoqa olmaydi (ruxsat LiveKit serverida).
   const publishLocked = av.status !== "connected" || !av.canPublish;
   const lockedHint = av.status !== "connected" ? "Ovoz/video serveriga ulanilmagan" : "So'z berilganda yoqiladi";
   const recording = Boolean(sessionData?.recording);
-  const controls: Array<{ label: string; icon: typeof Mic; active: boolean; disabled: boolean; pending: boolean; action: () => unknown; hint?: string }> = [
-    { label: "Mikrofon", icon: av.micOn ? Mic : MicOff, active: av.micOn, disabled: publishLocked, pending: av.busy === "mic", action: av.toggleMic },
-    { label: "Kamera", icon: av.cameraOn ? Camera : CameraOff, active: av.cameraOn, disabled: publishLocked, pending: av.busy === "camera", action: av.toggleCamera },
-    { label: "Ekran ulashish", icon: MonitorUp, active: av.screenOn, disabled: publishLocked, pending: av.busy === "screen", action: av.toggleScreen },
-    ...(canMod
-      ? []
-      : [{ label: "Qo'l ko'tarish", icon: Hand, active: handRaised, disabled: false, pending: false, action: toggleHand }]),
-    // Tugagan suhbatda izohlar oqimi yopiladi; admin/moderator bu tugma bilan izohlar oynasini ochadi.
-    {
-      label: "Izohlar",
-      icon: MessageCircle,
-      active: status !== "ended" && commentsOn,
-      disabled: status === "ended" && !canMod,
-      pending: false,
-      action: () => (status === "ended" ? setArchiveOpen(true) : setCommentsOn(!commentsOn)),
-      hint: "Suhbat tugagan — izohlar yopildi",
-    },
-  ];
+  const listening = myRole === "listener";
+  const mainControl = listening
+    ? { label: handRaised ? "Qo‘lni tushirish" : "Qo‘l ko‘tarish", icon: Hand, state: handRaised ? "raised" : "muted", disabled: status !== "live", pending: false, action: toggleHand }
+    : { label: av.micOn ? "Siz efirdasiz" : "Sukutdan chiqish", icon: av.micOn ? Mic : MicOff, state: av.micOn ? "live" : "muted", disabled: publishLocked, pending: av.busy === "mic", action: av.toggleMic };
+  const MainIcon = mainControl.icon;
 
   // Yozib olish (faqat admin) — sarlavha qatorida, «Tugatish» yonida.
   const recLocked = status === "planned" || av.status !== "connected";
   const recHint = status === "planned" ? "Suhbat boshlangach yozib olinadi" : "Ovoz serveriga ulanilmagan";
+
+  const screenLabel = av.screenOn ? "Ulashishni to‘xtatish" : "Ekranni ulashish";
+  // Ulanish holati faqat e'tibor talab qilganda ko'rinadi: hammasi joyida bo'lsa qator joy olmaydi.
+  const mediaState = status !== "live" ? null
+    : !media ? "Faqat izohlar — ovoz serveri sozlanmagan"
+    : av.status === "connected" ? null
+    : av.status === "error" ? "Ovoz uzildi — qayta ulanmoqda…"
+    : "Ovoz ulanmoqda…";
 
   // Admin ekranida yozuv vaqti (pauzalarsiz).
   useEffect(() => {
@@ -630,6 +685,8 @@ export default function LiveSession({
   // ── Active session overlay ─────────────────────────────────────────
 
   const roomOpen = Boolean(activeSessionId && connState !== "idle");
+  // Suhbatga kamida bir marta kirilgan: aloqa uzilganda ham xona va yozilayotgan izoh ekranda qoladi.
+  const inRoom = connState === "joined" || (sessionData !== null && sessionData.id === activeSessionId);
   // Xona ochiq turganda orqadagi sahifa aylanmaydi: aks holda g'ildirak/barmoq harakati xona ostidagi
   // sahifaga o'tadi va o'ng chetda uning aylantirish chizig'i bir lahza ko'rinib qoladi.
   const overlayShown = roomOpen && !minimized;
@@ -638,8 +695,10 @@ export default function LiveSession({
     const root = document.documentElement;
     const previous = root.style.overflow;
     root.style.overflow = "hidden";
+    announceDarkScreen(true);
     return () => {
       root.style.overflow = previous;
+      announceDarkScreen(false);
     };
   }, [overlayShown]);
   // Klaviatura ochilganda brauzer ekrani qisqarmasa ham xona ko'rinadigan qism bilan birga siljiydi.
@@ -674,60 +733,86 @@ export default function LiveSession({
                 <ArrowLeft size={22} />
               </button>
               <div className="live-room-title">
-                <strong>{bookTitle}</strong>
-                <span>{sessionTitle}</span>
+                <strong title={sessionTitle}>{bookTitle}</strong>
+                <span>
+                  {status === "live" && <b className="live-indicator"><i /> LIVE</b>}
+                  {status === "ended" && <b className="live-ended-chip">Tugagan</b>}
+                  {participantCount} ta ishtirokchi
+                </span>
               </div>
-              <span className="live-count" title="Qatnashchilar soni"><Users size={15} /> {participantCount}</span>
-            </div>
-            <div className={`live-status-row${roomAdmin && status === "live" ? " has-admin-tools" : ""}`}>
               {status === "live" && (
-                <span className="live-indicator"><i /> LIVE</span>
-              )}
-              {status === "ended" && <span className="live-ended-chip">Tugagan</span>}
-              {recording && !roomAdmin && (
-                <span className={`live-rec${recPaused ? " paused" : ""}`} title={recPaused ? "Yozuv pauzada" : "Suhbat yozib olinmoqda"}>
-                  <i /> {recPaused ? "PAUZA" : "REC"}
-                </span>
-              )}
-              <span
-                className={`live-media-pill media-${media ? av.status : "none"}`}
-                title={!media ? "Ovoz va video serveri sozlanmagan — faqat izohlar ishlaydi." : av.status === "connected" ? (av.canPublish ? "Ovoz/video ulangan." : "Ovoz/video ulangan. Gapirish uchun qo'l ko'taring.") : av.status === "error" ? "Ovoz/video serveriga ulanib bo'lmadi." : "Ovoz/video ulanmoqda…"}
-              >
-                <i /><span className="live-media-label">{!media ? "Faqat izohlar" : av.status === "connected" ? "Ovoz ulangan" : av.status === "error" ? "Ovoz uzildi" : "Ulanmoqda…"}</span>
-              </span>
-              <span className="live-status-spacer" />
-              {roomAdmin && (status === "live" || recording) && (
-                <span className={`live-rec-ctl${recording ? " on" : ""}${recPaused ? " paused" : ""}`} role="group" aria-label="Yozib olish">
-                  {recording ? (
-                    <>
-                      <span className="live-rec-time" title={recPaused ? "Yozuv pauzada" : "Suhbat yozib olinmoqda"}>
-                        <i /> {ownRecording ? clockOf(recElapsed) : "REC"}
-                      </span>
-                      {ownRecording && (
-                        <button type="button" disabled={recBusy} onClick={toggleRecordingPause} aria-label={recPaused ? "Yozuvni davom ettirish" : "Yozuvni pauza qilish"} title={recPaused ? "Davom ettirish" : "Pauza"}>
-                          {recPaused ? <Play size={13} /> : <Pause size={13} />}
-                        </button>
+                <>
+                  <button
+                    type="button"
+                    className={`live-plain-btn live-screen-btn${av.screenOn ? " on" : ""}`}
+                    disabled={publishLocked || av.busy === "screen"}
+                    aria-label={screenLabel}
+                    title={publishLocked ? lockedHint : screenLabel}
+                    onClick={av.toggleScreen}
+                  >
+                    {av.screenOn ? <MonitorX size={19} /> : <MonitorUp size={19} />}
+                  </button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <button type="button" className="live-plain-btn" aria-label="Suhbat menyusi"><EllipsisVertical size={20} /></button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent className="live-menu" align="end" sideOffset={8}>
+                      <DropdownMenuItem disabled={publishLocked || av.busy === "screen"} onSelect={() => void av.toggleScreen()}>
+                        {av.screenOn ? <MonitorX /> : <MonitorUp />}
+                        <span>{screenLabel}{publishLocked && <small>{lockedHint}</small>}</span>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={av.toggleSound}>
+                        {av.soundOn ? <VolumeX /> : <Volume2 />}
+                        <span>{av.soundOn ? "Suhbat ovozini o‘chirish" : "Suhbat ovozini yoqish"}</span>
+                      </DropdownMenuItem>
+                      {roomAdmin && !recording && (
+                        <DropdownMenuItem disabled={recLocked || recBusy} onSelect={() => void startRecording()}>
+                          <CircleDot />
+                          <span>Yozib olishni boshlash{recLocked && <small>{recHint}</small>}</span>
+                        </DropdownMenuItem>
                       )}
-                      <button type="button" disabled={recBusy} onClick={() => void finishRecording()} aria-label="Yozuvni to‘xtatish" title="Yozuvni to‘xtatish">
-                        <Square size={11} />
-                      </button>
-                    </>
-                  ) : (
-                    <button type="button" className="live-rec-start" disabled={recLocked || recBusy} aria-busy={recBusy} onClick={() => void startRecording()} title={recLocked ? recHint : "Yozib olish"}>
-                      <CircleDot size={13} /> Yozib olish
-                    </button>
-                  )}
-                </span>
-              )}
-              {roomAdmin && status === "live" && (
-                <button className="live-admin-btn end" onClick={() => void endTalk()}>
-                  <Square size={12} /> Tugatish
-                </button>
+                      {roomAdmin && (
+                        <>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem variant="destructive" onSelect={() => void endTalk()}>
+                            <Square />
+                            <span>Suhbatni tugatish</span>
+                          </DropdownMenuItem>
+                        </>
+                      )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </>
               )}
             </div>
+            {(recording || mediaState) && (
+              <div className="live-status-row">
+                {mediaState && <span className={`live-media-pill media-${media ? av.status : "none"}`} role="status"><i />{mediaState}</span>}
+                {recording && !roomAdmin && (
+                  <span className={`live-rec${recPaused ? " paused" : ""}`}>
+                    <i /> {recPaused ? "Yozuv pauzada" : "Suhbat yozib olinmoqda"}
+                  </span>
+                )}
+                {recording && roomAdmin && (
+                  <span className={`live-rec-ctl on${recPaused ? " paused" : ""}`} role="group" aria-label="Yozib olish">
+                    <span className="live-rec-time" title={recPaused ? "Yozuv pauzada" : "Suhbat yozib olinmoqda"}>
+                      <i /> {ownRecording ? clockOf(recElapsed) : "REC"}
+                    </span>
+                    {ownRecording && (
+                      <button type="button" disabled={recBusy} onClick={toggleRecordingPause} aria-label={recPaused ? "Yozuvni davom ettirish" : "Yozuvni pauza qilish"} title={recPaused ? "Davom ettirish" : "Pauza"}>
+                        {recPaused ? <Play size={13} /> : <Pause size={13} />}
+                      </button>
+                    )}
+                    <button type="button" disabled={recBusy} onClick={() => void finishRecording()} aria-label="Yozuvni to‘xtatish" title="Yozuvni to‘xtatish">
+                      <Square size={11} />
+                    </button>
+                  </span>
+                )}
+              </div>
+            )}
           </header>
 
-          {connState === "joined" && status === "ended" && (
+          {inRoom && status === "ended" && (
             <div className="live-status-banner ended">
               {canMod ? "Suhbat tugadi." : "Suhbat tugadi. Qatnashganingiz uchun rahmat!"}
               {canMod && (
@@ -738,28 +823,31 @@ export default function LiveSession({
             </div>
           )}
           <div className="live-main">
-            {/* Ulanmoqda / Xatolik */}
-            {connState === "connecting" && (
-              <div className="live-audio-view">
-                <p className="muted" style={{ textAlign: "center", padding: "3rem" }}>
-                  Ulanmoqda...
-                </p>
-              </div>
+            {/* Birinchi ulanish: xona hali noma'lum. Keyingi uzilishlarda xona joyida qoladi, tepada holat yozuvi chiqadi. */}
+            {!inRoom && (
+              <p className="live-connecting" role="status">
+                {connState === "error" ? "Ulanib bo‘lmayapti — qayta urinilmoqda…" : "Ulanmoqda…"}
+              </p>
             )}
-            {connState === "error" && (
-              <div className="live-audio-view">
-                <p className="muted" style={{ textAlign: "center", padding: "3rem", color: "#e5484d" }}>
-                  Ulanish uzildi. Qayta ulanmoqda...
-                </p>
-              </div>
+            {inRoom && connState !== "joined" && (
+              <p className="live-reconnect" role="status">Aloqa uzildi — qayta ulanmoqda…</p>
             )}
 
             {/* ── Yagona xona: ovozli asos + kerak bo'lsa video/taqdimot sahnasi ── */}
-            {connState === "joined" && (
-              <div className={`live-room${stage ? " has-stage" : ""}`}>
+            {inRoom && (
+              <div className={`live-room${stage === "screen" ? " has-stage" : ""}`}>
                 {stage === "screen" && av.screenSharer && (
                   <section className="live-stage live-stage-screen">
-                    <SharedScreen key={av.screenSharer.userId} track={av.screenSharer.track} sharerName={sharerName} />
+                    {av.screenSharer.track ? (
+                      <SharedScreen key={av.screenSharer.userId} track={av.screenSharer.track} sharerName={sharerName} />
+                    ) : (
+                      <div className="live-own-screen">
+                        <MonitorUp size={34} aria-hidden="true" />
+                        <strong>Ekraningizni ulashmoqdasiz</strong>
+                        <p>Boshqa ilovaga o‘ting — suhbatdagilar uni ko‘radi, ovozingiz ham eshitiladi.</p>
+                        <button type="button" disabled={av.busy === "screen"} onClick={av.toggleScreen}>To‘xtatish</button>
+                      </div>
+                    )}
                     {cameraPeople.length > 0 && (
                       <div className="live-camera-strip">
                         {cameraPeople.map(cameraTile)}
@@ -774,43 +862,14 @@ export default function LiveSession({
                   </section>
                 )}
 
-                {/* Faqat ovoz: ikki qator. Video/taqdimot yoqilganda ro'yxat yon panelga o'tadi (pastda). */}
-                {!stage && (<>
-                <section className="live-tier live-tier-speak" aria-label="So'z berilganlar">
-                  <h3 title="So‘z berilganlar"><Mic size={14} aria-hidden="true" /><span className="sr-only">So‘z berilganlar:</span> <b>{speakers.length}</b></h3>
-                  <div className="live-strip" role="list">
-                    {speakers.map((p) => chip(p))}
-                  </div>
-                </section>
-
-                <section className="live-tier live-tier-hall" aria-label="Tinglovchilar">
-                  <h3 title="Tinglovchilar">
-                    <Users size={14} aria-hidden="true" /><span className="sr-only">Tinglovchilar:</span> <b>{listenersList.length}</b>
-                    {handQueue.length > 0 && <em title="Qo‘l ko‘targanlar"><Hand size={13} aria-hidden="true" /><span className="sr-only">Qo‘l ko‘targanlar:</span> {handQueue.length}</em>}
-                  </h3>
-                  {hall.length === 0 ? (
-                    <p className="live-empty">Hozircha tinglovchi yo&apos;q</p>
-                  ) : (
-                    <div className="live-strip" role="list">
-                      {hall.map((p, index) => chip(p, p.handRaised ? index + 1 : 0))}
-                    </div>
-                  )}
-                  {myRole === "listener" && (
-                    <p className={`live-tier-note${handRaised ? " is-queued" : ""}`}>
-                      {handRaised
-                        ? `Navbatdasiz${myQueuePlace ? `: ${myQueuePlace}-o‘rin` : ""} — boshlovchi so‘z beradi.`
-                        : "Gapirish uchun «Qo‘l ko‘tarish»ni bosing."}
-                    </p>
-                  )}
-                </section>
-                </>)}
+                {stage !== "screen" && people}
               </div>
             )}
 
-            {/* ── Video/taqdimot paytida qatnashchilar: o'ng chetdagi tugma bilan ochiladigan, ustidan yopuvchi panel ── */}
-            {connState === "joined" && stage && (
+            {/* ── Taqdimot paytida qatnashchilar: o'ng chetdagi tugma bilan ochiladigan, ustidan yopuvchi panel ── */}
+            {inRoom && stage === "screen" && (
               <>
-                {peopleOpen && <div className="live-people-scrim" aria-hidden="true" onClick={() => setPeopleOpen(false)} />}
+                {peopleOpen && <div className="live-people-scrim" aria-hidden="true" onClick={() => setPeopleFor(null)} />}
                 <div className={`live-people-dock${peopleOpen ? " is-open" : ""}`}>
                   <button
                     type="button"
@@ -818,7 +877,7 @@ export default function LiveSession({
                     aria-expanded={peopleOpen}
                     aria-controls="live-people"
                     aria-label={peopleOpen ? "Qatnashchilar ro‘yxatini yopish" : `Qatnashchilar ro‘yxatini ochish: ${allParticipants.length} kishi${handQueue.length ? `, ${handQueue.length} kishi qo‘l ko‘targan` : ""}`}
-                    onClick={() => setPeopleOpen(!peopleOpen)}
+                    onClick={() => setPeopleFor(peopleOpen ? null : sharerId)}
                   >
                     {peopleOpen ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
                     <Users size={15} />
@@ -826,29 +885,14 @@ export default function LiveSession({
                     {handQueue.length > 0 && <b><Hand size={11} />{handQueue.length}</b>}
                   </button>
                   <aside id="live-people" className="live-people" aria-label="Qatnashchilar" inert={!peopleOpen}>
-                    <section>
-                      <h3 title="So‘z berilganlar"><Mic size={14} aria-hidden="true" /><span className="sr-only">So‘z berilganlar:</span> <b>{speakers.length}</b></h3>
-                      <div role="list">{micFirst.map((p) => chip(p))}</div>
-                    </section>
-                    {handQueue.length > 0 && (
-                      <section className="is-hands">
-                        <h3 title="Qo‘l ko‘targanlar"><Hand size={14} aria-hidden="true" /><span className="sr-only">Qo‘l ko‘targanlar:</span> <b>{handQueue.length}</b></h3>
-                        <div role="list">{handQueue.map((p, index) => chip(p, index + 1))}</div>
-                      </section>
-                    )}
-                    <section>
-                      <h3 title="Tinglovchilar"><Users size={14} aria-hidden="true" /><span className="sr-only">Tinglovchilar:</span> <b>{quietListeners.length}</b></h3>
-                      {quietListeners.length
-                        ? <div role="list">{quietListeners.map((p) => chip(p))}</div>
-                        : <p className="live-empty">Boshqa tinglovchi yo&apos;q</p>}
-                    </section>
+                    {people}
                   </aside>
                 </div>
               </>
             )}
 
             {/* ── Efirdagi izohlar: xona ustida suzib o'tadi, alohida panel yo'q ── */}
-            {connState === "joined" && status === "live" && commentsOn && (
+            {inRoom && status === "live" && commentsOn && (
               <>
                 <FloatingComments
                   items={floating}
@@ -900,17 +944,14 @@ export default function LiveSession({
           </div>
 
           {/* ── Boshqaruv paneli ── */}
-          <footer className={`live-controls${typing ? " is-typing" : ""}`}>
-            {connState === "joined" && status === "live" && commentsOn && (
+          <footer className="live-controls">
+            {inRoom && status === "live" && commentsOn && (
               <form className="live-float-form" onSubmit={(e) => { e.preventDefault(); sendComment(); }}>
                 <input
                   aria-label="Izoh yozing"
                   placeholder="Izoh yozing…"
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
-                  // Ixcham maket faqat ekran klaviaturasi bo'lgan (sensorli) qurilmada: kompyuterda boshqaruv tugmalari yashirinmaydi.
-                  onFocus={() => setTyping(window.matchMedia("(pointer: coarse)").matches)}
-                  onBlur={() => setTyping(false)}
                   maxLength={LIMITS_LIVE.messageBody}
                   enterKeyHint="send"
                 />
@@ -920,24 +961,56 @@ export default function LiveSession({
                 </button>
               </form>
             )}
+            {inRoom && listening && handRaised && (
+              <p className="live-queue-note" role="status">Navbatdasiz{myQueuePlace ? `: ${myQueuePlace}-o‘rin` : ""} — boshlovchi so‘z beradi.</p>
+            )}
             <div className="live-control-actions">
-              {controls.map(({ label, icon: Icon, active, disabled, pending, action, hint }) => (
-                <button
-                  className={`${active ? "active" : ""}${pending ? " pending" : ""}`}
-                  key={label}
-                  onClick={action}
-                  disabled={disabled || pending}
-                  aria-label={label}
-                  aria-busy={pending}
-                  title={disabled ? hint ?? lockedHint : pending ? "Yoqilmoqda…" : label}
-                >
-                  <span><Icon size={21} /></span>
-                  <small>{label}</small>
+              {av.cameraOn ? (
+                <button type="button" onClick={av.flipCamera} disabled={av.busy === "camera"}>
+                  <span><SwitchCamera size={22} /></span>
+                  <small>Almashtirish</small>
                 </button>
-              ))}
-              <button className="live-hangup" onClick={leaveSession} aria-label="Suhbatdan chiqish" title="Suhbatdan chiqish">
-                <span><LogOut size={21} /></span>
-                <small>Chiqish</small>
+              ) : (
+                <button type="button" className={av.soundOn ? "" : "is-off"} onClick={av.toggleSound} aria-pressed={av.soundOn}>
+                  <span>{av.soundOn ? <Volume2 size={22} /> : <VolumeX size={22} />}</span>
+                  <small>Ovoz</small>
+                </button>
+              )}
+              <button
+                type="button"
+                className={`${av.cameraOn ? "active" : ""}${av.busy === "camera" ? " pending" : ""}`}
+                onClick={av.toggleCamera}
+                disabled={publishLocked || av.busy === "camera"}
+                aria-pressed={av.cameraOn}
+                title={publishLocked ? lockedHint : "Kamera"}
+              >
+                <span>{av.cameraOn ? <Camera size={22} /> : <CameraOff size={22} />}</span>
+                <small>Kamera</small>
+              </button>
+              <button
+                type="button"
+                className={`live-main-btn is-${mainControl.state}${mainControl.pending ? " pending" : ""}`}
+                onClick={mainControl.action}
+                disabled={mainControl.disabled || mainControl.pending}
+                title={mainControl.disabled ? lockedHint : mainControl.label}
+              >
+                <span><MainIcon size={34} /></span>
+                <small>{mainControl.label}</small>
+              </button>
+              {/* Tugagan suhbatda izohlar oqimi yopiladi; admin/moderator bu tugma bilan izohlar oynasini ochadi. */}
+              <button
+                type="button"
+                className={status !== "ended" && commentsOn ? "active" : ""}
+                onClick={() => (status === "ended" ? setArchiveOpen(true) : setCommentsOn(!commentsOn))}
+                disabled={status === "ended" && !canMod}
+                aria-pressed={status !== "ended" && commentsOn}
+              >
+                <span><MessageCircle size={22} /></span>
+                <small>Izohlar</small>
+              </button>
+              <button type="button" className="live-hangup" onClick={leaveSession} aria-label="Suhbatdan chiqish">
+                <span><X size={24} /></span>
+                <small>Tark etish</small>
               </button>
             </div>
           </footer>
@@ -946,14 +1019,34 @@ export default function LiveSession({
       , document.body);
   }
 
+  const reopen = () => { setBubbleOpen(false); setMinimized(false); };
   const miniBar = roomOpen && minimized ? createPortal(
-    <div className="live-minibar" role="status">
-      <button type="button" className="live-minibar-open" onClick={() => setMinimized(false)}>
-        <span className="live-minibar-dot" aria-hidden="true" />
-        <span><strong>{sessionData?.bookTitle ?? "Jonli suhbat"}</strong><small>{av.micOn ? "Mikrofon yoqiq · " : ""}Qaytish uchun bosing</small></span>
+    <div className={`live-bubble${av.micOn ? " is-live" : ""}`}>
+      {bubbleOpen && (
+        <>
+          <div className="live-bubble-scrim" aria-hidden="true" onClick={() => setBubbleOpen(false)} />
+          <div className="live-bubble-card" role="dialog" aria-label="Jonli suhbat">
+            <button type="button" className="live-bubble-title" onClick={reopen}>
+              <strong>{sessionData?.bookTitle ?? "Jonli suhbat"}</strong>
+              <small>{participantCount} ta ishtirokchi · qaytish</small>
+            </button>
+            <div>
+              <button type="button" onClick={av.toggleSound} aria-pressed={av.soundOn}>
+                <span>{av.soundOn ? <Volume2 size={20} /> : <VolumeX size={20} />}</span>Ovoz
+              </button>
+              <button type="button" className={av.micOn ? "on" : ""} disabled={publishLocked || av.busy === "mic"} onClick={av.toggleMic} aria-pressed={av.micOn}>
+                <span>{av.micOn ? <Mic size={20} /> : <MicOff size={20} />}</span>{av.micOn ? "Efirdasiz" : "Ovozsiz"}
+              </button>
+              <button type="button" className="danger" onClick={leaveSession}>
+                <span><X size={20} /></span>Tark etish
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+      <button type="button" className="live-bubble-btn" aria-label="Jonli suhbat davom etmoqda" aria-expanded={bubbleOpen} onClick={() => setBubbleOpen(!bubbleOpen)}>
+        {av.micOn ? <Mic size={24} /> : <MicOff size={24} />}
       </button>
-      <button type="button" className="live-minibar-mic" aria-label={av.micOn ? "Mikrofonni o'chirish" : "Mikrofonni yoqish"} disabled={!av.canPublish} onClick={av.toggleMic}>{av.micOn ? <Mic size={18} /> : <MicOff size={18} />}</button>
-      <button type="button" className="live-minibar-leave" aria-label="Suhbatdan chiqish" onClick={leaveSession}><LogOut size={18} /></button>
     </div>,
     document.body,
   ) : null;

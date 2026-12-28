@@ -31,6 +31,7 @@ import { installNativeShare } from "./native-share";
 import { capacitorStorage } from "./native-storage";
 import { setupNativeAuth } from "./native-auth";
 import { isNative, setupNativeShell } from "./native-shell";
+import { setupNativeTalk } from "./native-talk";
 import { playIntro } from "./intro";
 
 const container = document.getElementById("root");
@@ -49,6 +50,7 @@ if (isNative()) {
   setupNativeAuth(capacitorStorage());
 
   installNativeShare();
+  setupNativeTalk();
   listenAppLinks();
   // Ilova ulashilgan havola bilan ochilgan bo'lsa, sahifa birinchi renderdayoq o'sha postni ochadi.
   await openLaunchLink();

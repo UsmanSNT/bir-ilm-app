@@ -88,6 +88,7 @@ const communityPosts = await load("app/api/v1/community/posts/route.ts");
 const communityPost = await load("app/api/v1/community/posts/[id]/route.ts");
 const reactions = await load("app/api/v1/community/reactions/route.ts");
 const sharePage = await load("app/p/[id]/route.ts");
+const aboutShare = await load("app/biz/route.ts");
 
 const ORIGIN = "http://127.0.0.1:8787";
 const createdUsers = [];
@@ -1395,6 +1396,10 @@ try {
     assert.match(html, /property="og:title" content="Kitob &amp; &lt;maqola&gt;"/);
     assert.match(html, new RegExp(`og:image" content="[^"]+/media/posts/${file}`));
     assert.doesNotMatch(html, /<maqola>/);
+    const about = await (await aboutShare.GET(request("/biz"))).text();
+    assert.match(about, /og:url" content="[^"]+\/biz"/);
+    assert.match(about, /og:image" content="[^"]+\/assets\/bir-ilm-intro-poster\.jpg"/);
+    assert.match(about, /url=\/\?sahifa=biz"/);
     // Qisqa havola: sahifa ham, ilova so'raydigan API ham o'sha postni topadi; boshqa kod — topilmaydi.
     const code = postId.replaceAll("-", "").slice(0, 10);
     assert.match(html, new RegExp(`og:url" content="[^"]+/p/${code}"`));

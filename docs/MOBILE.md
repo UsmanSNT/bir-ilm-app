@@ -30,6 +30,7 @@ Shu sababli web, Android va iOS **bitta ma'lumotlar bazasi** bilan ishlaydi.
 | `mobile/native.css` | Faqat telefon uchun tuzatishlar (safe-area, tap highlight) |
 | `mobile/native-shell.ts` | Status bar, splash, Android "orqaga" tugmasi |
 | `mobile/native-storage.ts` | Tokenni qurilmada saqlash |
+| `mobile/native-talk.ts` | Jonli suhbat: ekran ulashish va fonda ishlash (`LiveTalkPlugin.kt`) |
 | `mobile/api-bridge.ts` | Nisbiy `/api/...` so'rovlarini serverga yo'naltiradi |
 | `mobile/shims/next-image.tsx` | `next/image` o'rnini bosuvchi |
 | `vite.mobile.config.ts` | Mobil build sozlamasi |
@@ -110,7 +111,25 @@ Chat va jonli suhbat `wss://<domen>/live-ws` ga ulanadi (nginx uni `bir-ilm-ws` 
 ### Android ruxsatlari
 
 `RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `CAMERA` — jonli suhbatda so'z olgan qatnashchi uchun; birinchi
-foydalanishda so'raladi. Push-bildirishnoma ulanmagan: ilova yopiq turganda yangi xabar haqida xabar kelmaydi.
+foydalanishda so'raladi. `FOREGROUND_SERVICE_*` — suhbat fonda davom etishi va ekran ulashish; `POST_NOTIFICATIONS` —
+shu paytdagi bildirishnoma (rad etilsa ham ulashish ishlaydi). Push-bildirishnoma ulanmagan: ilova yopiq turganda yangi xabar haqida xabar kelmaydi.
+
+### Ekran ulashish
+
+Android WebView'da `getDisplayMedia` yo'q, shuning uchun ekranni native plagin uzatadi:
+
+1. UI (`lib/api/live-media.ts`) `bir-ilm-ws` dan `screen` xabari bilan ruxsat so'raydi. Server uni faqat so'z berilgan
+   qatnashchiga beradi: 2 daqiqalik, faqat ekran uzatadigan token, nomi — `<userId>::screen`.
+2. `LiveTalkPlugin.kt` tizim ruxsat oynasini ochadi, `ScreenShare.kt` LiveKit xonasiga shu token bilan alohida ulanadi. Ovoz, kamera
+   va qolgan hammasi WebView'da qoladi.
+3. So'z olinsa, qatnashchi chiqarilsa yoki suhbat tugasa server `::screen` ulanishini ham yopadi.
+
+`LiveTalkService.kt` — suhbat davomida ishlaydigan foreground xizmat: usiz ilova fonga o'tsa mikrofon o'chadi.
+LiveKit kutubxonasi har protsessor turi uchun native fayl qo'shadi, APK faqat ARM uchun yig'iladi; x86 emulyator uchun:
+
+```bash
+cd android && ./gradlew assembleDebug -PbirIlmAbis=x86_64
+```
 
 ## 5. Identifikatsiya
 
@@ -189,7 +208,7 @@ npx capacitor-assets generate
 
 ## 9. Havolalar ilovada ochilishi va ulashish
 
-`birilm.uz/p/…` (post) va `birilm.uz/q/…` (viktorina) havolalari brauzer o'rniga ilovada ochiladi (Android App Links):
+`birilm.uz/p/…` (post), `birilm.uz/q/…` (viktorina) va `birilm.uz/biz` («Biz haqimizda») havolalari brauzer o'rniga ilovada ochiladi (Android App Links):
 
 - `AndroidManifest.xml` — `autoVerify` filtri; `mobile/app-links.ts` havolani qabul qiladi, `lib/app-link.ts` o'qiydi.
 - `app/.well-known/assetlinks.json/route.ts` — server APK imzosining SHA-256 izini e'lon qiladi. Android uni ilova
@@ -206,6 +225,7 @@ Android WebView'da `navigator.share` yo'q — uni `mobile/native-share.ts` tizim
 
 ## 10. Qolgan ishlar
 
+- [ ] iOS'da ekran ulashish (Broadcast Upload Extension kerak)
 - [ ] Push-bildirishnomalar (FCM): ilova yopiq turganda yangi xabar
 - [ ] Android imzo kaliti (keystore) va Play Console hisobi
 - [ ] Apple Developer hisobi va iOS'da yig'ish (macOS kerak)

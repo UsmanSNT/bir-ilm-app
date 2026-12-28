@@ -1,5 +1,5 @@
 /**
- * `birilm.uz/p/…` va `birilm.uz/q/…` havolalari brauzerda emas, ilovaning o'zida ochiladi
+ * `birilm.uz/p/…`, `birilm.uz/q/…` va `birilm.uz/biz` havolalari brauzerda emas, ilovaning o'zida ochiladi
  * (AndroidManifest.xml dagi App Links filtri + serverdagi `/.well-known/assetlinks.json`).
  */
 import { App } from "@capacitor/app";
