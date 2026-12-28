@@ -190,6 +190,19 @@ try {
   await call(liveMessages.GET, "/api/v1/live/live_yoq000000/messages", { cookie: admin.cookie, params: { id: "live_yoq000000" }, expect: 404 });
   console.log("PASS: Izohlar oynasi: kursor bilan sahifalanadi, noto'g'ri kursor va yo'q suhbat rad etiladi.");
 
+  // ── Qayta ulanish: ko'tarilgan qo'l saqlanadi ─────────────────────
+  again.c.send({ type: "hand", raised: true });
+  await host.c.next((m) => m.type === "hand_update" && m.raised, "qo'l ko'tarildi");
+  // Ilova fondan qaytganda shu soketning o'zida ham, yangi soketda ham `join` qayta yuboriladi.
+  again.c.send({ type: "join", sessionId, token: ali.token });
+  const handOf = (joined) => joined.participants.find((p) => p.userId === ali.userId).handRaised;
+  assert.equal(handOf(await again.c.next((m) => m.type === "joined", "o'sha soketda yangilash")), true);
+  const oldTab = again.c;
+  again.c = (await join(ali)).c;
+  assert.equal((await oldTab.next((m) => m.type === "kicked", "eski soket")).reason, "replaced");
+  assert.equal(handOf((await call(liveItem.GET, `/api/v1/live/${sessionId}`, { cookie: mod.cookie, params })).payload.data), true);
+  console.log("PASS: Qayta ulanish: holat yangilanadi, ko'tarilgan qo'l saqlanadi, eski ulanish yopiladi.");
+
   // ── Chiqarish qaytariladi, bloklash — yo'q ────────────────────────
   const isKick = (m) => m.type === "kicked";
   again.c.send({ type: "mod:kick", targetUserId: mod.userId, block: true });

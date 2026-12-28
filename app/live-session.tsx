@@ -26,6 +26,7 @@ import {
   Users,
   Volume2,
 } from "lucide-react";
+import { announceDarkScreen } from "@/lib/native-events";
 import { APP_LINK_EVENT } from "@/lib/app-link";
 import type { Track } from "livekit-client";
 import { useLiveMedia } from "@/lib/api/live-media";
@@ -200,8 +201,6 @@ export default function LiveSession({
   /** O'zim yuborgan izohlar vaqti — server chegarasiga yetmasdan oldin yozilgan matn yo'qolmasin. */
   const sentAtRef = useRef<number[]>([]);
   const [draft, setDraft] = useState("");
-  // Izoh yozilayotganda (klaviatura ochiq) boshqaruv tugmalari yashiriladi, faqat matn maydoni qoladi.
-  const [typing, setTyping] = useState(false);
   const overlayRef = useRef<HTMLDivElement>(null);
   const [selected, setSelected] = useState<LiveParticipant | null>(null);
   const [notice, setNotice] = useState("");
@@ -298,16 +297,18 @@ export default function LiveSession({
     setHandRaised(false);
     setMedia(null);
 
-    // Server qo'shilishni rad etsa (suhbat yo'q, login kerak), xona ochiq qolib ketmasin.
-    let joined = false;
     client.on("state", setConnState);
 
     client.on("joined", (data) => {
-      joined = true;
-      setMedia(data.media);
+      // Aloqa yo'q paytda suhbat tugagan bo'lsa ham, yozayotgan adminning ovoz ulanishi yozuv tugaguncha saqlanadi.
+      const ended = data.session.status === "ended";
+      endedRef.current = ended;
+      if (!ended || !recorderRef.current) setMedia(data.media);
+      if (ended && !recorderRef.current) rememberActive(null);
       setSessionData(data.session);
       setParticipants(data.participants);
       setHandOrder(data.participants.filter((p) => p.handRaised).map((p) => p.userId));
+      setHandRaised(data.participants.some((p) => p.userId === data.you.userId && p.handRaised));
       setParticipantCount(data.session.participantCount);
       meRef.current = data.you;
       setMe(data.you);
@@ -402,7 +403,8 @@ export default function LiveSession({
     });
 
     client.on("error", (msg) => {
-      if (!joined) {
+      // Server qo'shilishni (yoki qayta ulanishni) rad etdi: xona ochiq qotib qolmasin.
+      if (client.state !== "joined") {
         leaveSession();
         setListNotice(msg);
         return;
@@ -500,7 +502,7 @@ export default function LiveSession({
       return;
     }
     sentAtRef.current = [...recent, now];
-    clientRef.current?.sendChat(body);
+    if (clientRef.current?.sendChat(body) === false) setNotice("Izoh aloqa tiklangach yuboriladi.");
     setDraft("");
   }
 
@@ -519,6 +521,19 @@ export default function LiveSession({
     if (action === "block") client.kick(target.userId, true);
     setSelected(null);
   }
+
+  // Ovoz serveri uzilib, o'zi tiklanmasa: yangi ruxsat so'raladi va qayta ulanadi (useLiveMedia).
+  const mediaDown = connState === "joined" && media !== null && sessionData?.status === "live" && (av.status === "off" || av.status === "error");
+  const mediaRetries = useRef(0);
+  useEffect(() => {
+    if (av.status === "connected") mediaRetries.current = 0;
+    if (!mediaDown) return;
+    const timer = setTimeout(() => {
+      mediaRetries.current += 1;
+      clientRef.current?.refresh();
+    }, Math.min(30_000, 2_000 * 2 ** mediaRetries.current));
+    return () => clearTimeout(timer);
+  }, [mediaDown, av.status, media]);
 
   const canMod = canModerate(me?.role);
   const roomAdmin = me?.role === "admin";
@@ -630,6 +645,8 @@ export default function LiveSession({
   // ── Active session overlay ─────────────────────────────────────────
 
   const roomOpen = Boolean(activeSessionId && connState !== "idle");
+  // Suhbatga kamida bir marta kirilgan: aloqa uzilganda ham xona va yozilayotgan izoh ekranda qoladi.
+  const inRoom = connState === "joined" || (sessionData !== null && sessionData.id === activeSessionId);
   // Xona ochiq turganda orqadagi sahifa aylanmaydi: aks holda g'ildirak/barmoq harakati xona ostidagi
   // sahifaga o'tadi va o'ng chetda uning aylantirish chizig'i bir lahza ko'rinib qoladi.
   const overlayShown = roomOpen && !minimized;
@@ -638,8 +655,10 @@ export default function LiveSession({
     const root = document.documentElement;
     const previous = root.style.overflow;
     root.style.overflow = "hidden";
+    announceDarkScreen(true);
     return () => {
       root.style.overflow = previous;
+      announceDarkScreen(false);
     };
   }, [overlayShown]);
   // Klaviatura ochilganda brauzer ekrani qisqarmasa ham xona ko'rinadigan qism bilan birga siljiydi.
@@ -727,7 +746,7 @@ export default function LiveSession({
             </div>
           </header>
 
-          {connState === "joined" && status === "ended" && (
+          {inRoom && status === "ended" && (
             <div className="live-status-banner ended">
               {canMod ? "Suhbat tugadi." : "Suhbat tugadi. Qatnashganingiz uchun rahmat!"}
               {canMod && (
@@ -738,24 +757,18 @@ export default function LiveSession({
             </div>
           )}
           <div className="live-main">
-            {/* Ulanmoqda / Xatolik */}
-            {connState === "connecting" && (
-              <div className="live-audio-view">
-                <p className="muted" style={{ textAlign: "center", padding: "3rem" }}>
-                  Ulanmoqda...
-                </p>
-              </div>
+            {/* Birinchi ulanish: xona hali noma'lum. Keyingi uzilishlarda xona joyida qoladi, tepada holat yozuvi chiqadi. */}
+            {!inRoom && (
+              <p className="live-connecting" role="status">
+                {connState === "error" ? "Ulanib bo‘lmayapti — qayta urinilmoqda…" : "Ulanmoqda…"}
+              </p>
             )}
-            {connState === "error" && (
-              <div className="live-audio-view">
-                <p className="muted" style={{ textAlign: "center", padding: "3rem", color: "#e5484d" }}>
-                  Ulanish uzildi. Qayta ulanmoqda...
-                </p>
-              </div>
+            {inRoom && connState !== "joined" && (
+              <p className="live-reconnect" role="status">Aloqa uzildi — qayta ulanmoqda…</p>
             )}
 
             {/* ── Yagona xona: ovozli asos + kerak bo'lsa video/taqdimot sahnasi ── */}
-            {connState === "joined" && (
+            {inRoom && (
               <div className={`live-room${stage ? " has-stage" : ""}`}>
                 {stage === "screen" && av.screenSharer && (
                   <section className="live-stage live-stage-screen">
@@ -808,7 +821,7 @@ export default function LiveSession({
             )}
 
             {/* ── Video/taqdimot paytida qatnashchilar: o'ng chetdagi tugma bilan ochiladigan, ustidan yopuvchi panel ── */}
-            {connState === "joined" && stage && (
+            {inRoom && stage && (
               <>
                 {peopleOpen && <div className="live-people-scrim" aria-hidden="true" onClick={() => setPeopleOpen(false)} />}
                 <div className={`live-people-dock${peopleOpen ? " is-open" : ""}`}>
@@ -848,7 +861,7 @@ export default function LiveSession({
             )}
 
             {/* ── Efirdagi izohlar: xona ustida suzib o'tadi, alohida panel yo'q ── */}
-            {connState === "joined" && status === "live" && commentsOn && (
+            {inRoom && status === "live" && commentsOn && (
               <>
                 <FloatingComments
                   items={floating}
@@ -900,17 +913,14 @@ export default function LiveSession({
           </div>
 
           {/* ── Boshqaruv paneli ── */}
-          <footer className={`live-controls${typing ? " is-typing" : ""}`}>
-            {connState === "joined" && status === "live" && commentsOn && (
+          <footer className="live-controls">
+            {inRoom && status === "live" && commentsOn && (
               <form className="live-float-form" onSubmit={(e) => { e.preventDefault(); sendComment(); }}>
                 <input
                   aria-label="Izoh yozing"
                   placeholder="Izoh yozing…"
                   value={draft}
                   onChange={(e) => setDraft(e.target.value)}
-                  // Ixcham maket faqat ekran klaviaturasi bo'lgan (sensorli) qurilmada: kompyuterda boshqaruv tugmalari yashirinmaydi.
-                  onFocus={() => setTyping(window.matchMedia("(pointer: coarse)").matches)}
-                  onBlur={() => setTyping(false)}
                   maxLength={LIMITS_LIVE.messageBody}
                   enterKeyHint="send"
                 />

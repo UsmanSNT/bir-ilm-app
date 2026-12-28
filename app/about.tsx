@@ -2,8 +2,10 @@
 
 import { DonationDialog, useDonationAvailable } from "./donation";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { toast } from "sonner";
 import { ArrowRight, ChevronRight, Globe, HeartHandshake, Play } from "lucide-react";
-import { absoluteUrl } from "@/lib/api/config";
+import { absoluteUrl, siteOrigin } from "@/lib/api/config";
+import { ABOUT_PATH } from "@/lib/app-link";
 import { useViewer } from "@/lib/api/roles-client";
 import { useAbout, useTeam } from "@/lib/api/site-client";
 import { resolveAboutVideo, teamProfileUrl, videoEmbedUrl, videoThumbnail, websiteLabel, type TeamMember } from "@/shared/contract";
@@ -325,6 +327,22 @@ function SessionTicket({ journey, now, onOpenTalks }: { journey: Journey; now: n
   );
 }
 
+/** Telefonda tizim ulashish oynasi, u yo'q brauzerda — matn va havola nusxalanadi. */
+async function shareAbout(completed: number, elapsed: string) {
+  const text = `Bir Ilm — har shanba bitta kitob.\n${elapsed}dan beri ${completed} ta kitobni birga o‘qidik. Siz ham qo‘shiling!`;
+  const url = `${siteOrigin()}${ABOUT_PATH}`;
+  try {
+    if (navigator.share) {
+      await navigator.share({ title: "Bir Ilm", text, url });
+      return;
+    }
+    await navigator.clipboard.writeText(`${text}\n${url}`);
+    toast.success("Nusxalandi — xohlagan joyingizga yuboring.");
+  } catch (error) {
+    if (!(error instanceof DOMException && error.name === "AbortError")) toast.error("Ulashib bo‘lmadi.");
+  }
+}
+
 type AboutProps = {
   onBack: () => void;
   onOpenTalks: () => void;
@@ -349,7 +367,7 @@ export default function About({ onBack, onOpenTalks, settingsOpen, onOpenSetting
   const donationAvailable = useDonationAvailable();
   const [donateOpen, setDonateOpen] = useState(false);
 
-  useInnerHeader({ title: "Biz haqimizda", onBack, action: isAdmin ? { label: "Tahrirlash", onClick: onOpenSettings } : null });
+  useInnerHeader({ title: "Biz haqimizda", onBack, action: isAdmin ? { label: "Tahrirlash", onClick: onOpenSettings } : null, onShare: () => void shareAbout(completed, formatSpan(elapsed)) });
 
   if (settingsOpen && isAdmin) return <AboutSettings onClose={onCloseSettings} />;
   if (view === "shelf") return <JourneyShelfPage onBack={() => setView("page")} />;

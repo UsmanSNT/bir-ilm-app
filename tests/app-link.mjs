@@ -20,12 +20,14 @@ const parse = (url) => parseAppLink(url, "birilm.uz");
 assert.deepEqual(parse("https://birilm.uz/p/d14a93f71a"), { kind: "post", id: "d14a93f71a" });
 assert.deepEqual(parse(`http://birilm.uz/p/${ID}?utm=1`), { kind: "post", id: ID });
 assert.deepEqual(parse("https://birilm.uz/q/0123456789abcdef"), { kind: "quiz", id: "qz_0123456789abcdef" });
-for (const url of ["https://begona.example/p/d14a93f71a", "uz.birilm.app://auth?code=1", "https://birilm.uz/", "https://birilm.uz/p/..%2Fadmin", "yaroqsiz"]) assert.equal(parse(url), null, url);
+assert.deepEqual(parse("https://birilm.uz/biz/?utm=1"), { kind: "about" });
+assert.equal(appLinkPath({ kind: "about" }), "/?sahifa=biz");
+for (const url of ["https://birilm.uz/bizlar", "https://begona.example/p/d14a93f71a", "uz.birilm.app://auth?code=1", "https://birilm.uz/", "https://birilm.uz/p/..%2Fadmin", "yaroqsiz"]) assert.equal(parse(url), null, url);
 assert.equal(appLinkPath({ kind: "post", id: "d14a93f71a" }), "/?post=d14a93f71a");
 
 // Android ilova `/p/` va `/q/` ni qabul qiladi, server esa ilova identifikatorini tasdiqlaydi.
 const manifest = readFileSync(new URL("../android/app/src/main/AndroidManifest.xml", import.meta.url), "utf8");
-for (const part of ['android:autoVerify="true"', 'android:host="birilm.uz"', 'android:pathPrefix="/p/"', 'android:pathPrefix="/q/"']) assert.ok(manifest.includes(part), part);
+for (const part of ['android:autoVerify="true"', 'android:host="birilm.uz"', 'android:pathPrefix="/p/"', 'android:pathPrefix="/q/"', 'android:path="/biz"']) assert.ok(manifest.includes(part), part);
 const { GET } = await import("../app/.well-known/assetlinks.json/route.ts");
 const [statement] = await GET().json();
 assert.equal(statement.target.package_name, "uz.birilm.app");

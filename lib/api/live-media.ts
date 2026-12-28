@@ -134,6 +134,7 @@ function explain(error: unknown): string {
 
 export function useLiveMedia(media: LiveMedia | null, onError: (message: string) => void): LiveMediaApi {
   const roomRef = useRef<Room | null>(null);
+  const usedTokenRef = useRef<string | undefined>(undefined);
   const [room, setRoom] = useState<Room | null>(null);
   const [status, setStatus] = useState<MediaStatus>("off");
   const [, refresh] = useReducer((n: number) => n + 1, 0);
@@ -198,6 +199,7 @@ export function useLiveMedia(media: LiveMedia | null, onError: (message: string)
         );
       });
 
+    usedTokenRef.current = token;
     setStatus("connecting");
     room.connect(url, token).catch((e: unknown) => {
       setStatus("error");
@@ -211,10 +213,20 @@ export function useLiveMedia(media: LiveMedia | null, onError: (message: string)
       roomRef.current = null;
       setRoom(null);
       setStatus("off");
+      usedTokenRef.current = undefined;
     };
     // Token har qayta ulanishda yangilanadi; media faqat suhbatga kirib-chiqqanda qayta ulanadi.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [connected, url]);
+
+  // LiveKit o'zi tiklay olmagan uzilish (telefon uzoq fonda turgan): yangi token kelishi bilan o'sha xonaga qayta ulanadi.
+  useEffect(() => {
+    const current = roomRef.current;
+    if (!current || !url || !token || usedTokenRef.current === token) return;
+    if (current.state !== ConnectionState.Disconnected) return;
+    usedTokenRef.current = token;
+    current.connect(url, token).catch(() => setStatus("error"));
+  }, [token, url]);
 
   const local = room?.localParticipant;
   const speakingIds = new Set(room?.activeSpeakers.map((p) => p.identity) ?? []);

@@ -113,24 +113,31 @@
 /* ───────── Pastki boshqaruv ───────── */
 
 .live-overlay .live-controls { border-top: 0; padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; }
-.live-overlay .live-controls.is-typing { padding-top: 8px; padding-bottom: 8px; }
-.live-overlay .live-controls.is-typing .live-control-actions { display: none; }
+html[data-keyboard] .live-overlay .live-controls { padding-top: 8px; padding-bottom: 8px; }
+html[data-keyboard] .live-overlay .live-controls .live-control-actions { display: none; }
+/* `data-keyboard` belgisini keyboard-watch.tsx qo'yadi va klaviatura qanday yopilsa ham («orqaga» bilan ham) olib tashlaydi. */
 /* Izoh yozilayotganda (klaviatura ochiq) sahna qisqaradi, video va izoh maydoni birga ko'rinadi. */
-.live-overlay .live-window:has(.live-controls.is-typing) .live-stage { height: 180px; max-height: 180px; }
+html[data-keyboard] .live-overlay .live-stage { height: 180px; max-height: 180px; }
 /* Izoh yozilayotganda yuqoridagi holat qatori (LIVE, yozib olish, tugatish) yashiriladi. */
-.live-overlay .live-window:has(.live-controls.is-typing) .live-status-row { display: none; }
-/* Izoh yozilayotganda suzuvchi izohlar zonasi yopiladi: video va izoh maydoni orasida bo'sh joy qolmaydi. */
-.live-overlay .live-window:has(.live-controls.is-typing) .live-float { flex: 0 0 0; height: 0; min-height: 0; }
-.live-overlay .live-window:has(.live-controls.is-typing) .live-stage .live-cams { height: 100%; }
-.live-overlay .live-window:has(.live-controls.is-typing) .live-stage .live-video-tile { height: 100%; }
-.live-overlay .live-window:has(.live-controls.is-typing) .live-stage video { height: 100%; width: 100%; object-fit: cover; }
+html[data-keyboard] .live-overlay .live-status-row { display: none; }
+html[data-keyboard] .live-overlay .live-stage .live-cams { height: 100%; }
+html[data-keyboard] .live-overlay .live-stage .live-video-tile { height: 100%; }
+html[data-keyboard] .live-overlay .live-stage video { height: 100%; width: 100%; object-fit: cover; }
 .live-overlay .live-controls .live-float-form { margin: 0; }
-.live-overlay .live-control-actions { align-items: flex-end; justify-content: space-between; gap: 2px; padding: 10px 8px 9px; border-radius: 30px; background: #ffffff14; box-shadow: inset 0 0 0 1px #e2b65c3d, 0 14px 30px -16px #000; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+.live-connecting { margin: auto; padding: 3rem 1.5rem; color: #c9d0f2; font-weight: 600; text-align: center; }
+.live-reconnect {
+  position: absolute; top: 10px; left: 50%; z-index: 6; transform: translateX(-50%); max-width: calc(100% - 24px); margin: 0; padding: 8px 14px;
+  border-radius: 999px; background: #070b22ec; color: #ffd166; font-size: 12.5px; font-weight: 700; text-align: center; box-shadow: inset 0 0 0 1px #ffd16655;
+}
+.live-overlay .live-reconnect ~ .live-toast { top: 54px; }
+.live-overlay .live-control-actions { align-items: flex-start; justify-content: space-between; gap: 2px; padding: 10px 8px 9px; border-radius: 30px; background: #ffffff14; box-shadow: inset 0 0 0 1px #e2b65c3d, 0 14px 30px -16px #000; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 .live-overlay .live-control-actions button { gap: 6px; color: #e9ecff; }
 .live-overlay .live-control-actions button span { width: 48px; height: 48px; background: #ffffff1a; color: #fff; box-shadow: inset 0 0 0 1px #ffffff14; transition: background .15s, transform .12s; }
 .live-overlay .live-control-actions button:hover:not(:disabled) span { background: #ffffff2c; }
 .live-overlay .live-control-actions button:active:not(:disabled) span { transform: scale(.94); }
 .live-overlay .live-control-actions button:first-child span { width: 56px; height: 56px; }
+/* Belgilar bir chiziqda turadi: birinchi tugma kattaroq, ayrim yozuvlar esa ikki qator. */
+.live-overlay .live-control-actions button:not(:first-child) span { margin-top: 4px; }
 .live-overlay .live-control-actions button.active span { background: linear-gradient(180deg, #f0cf83, var(--tilla-2) 45%, var(--tilla)); color: var(--lojuvard-3); box-shadow: 0 6px 16px -8px #000; }
 .live-overlay .live-control-actions button.live-hangup span { background: #e0303e; color: #fff; box-shadow: 0 6px 16px -8px #e0303e; }
 .live-overlay .live-control-actions small { max-width: 64px; color: #c9d0f2; font-size: 10.5px; font-weight: 700; line-height: 1.15; }

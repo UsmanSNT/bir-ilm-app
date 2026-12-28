@@ -190,7 +190,7 @@ html[data-ui="zamonaviy"] {
 [data-ui="zamonaviy"] body .app-shell .page-heading h1 { font-weight: 800; letter-spacing: -.04em; }
 [data-ui="zamonaviy"] body .app-shell .page-heading h1 em { font-style: normal; color: var(--z-iris); }
 
-/* Ichki sahifa paneli: «Orqaga» · sarlavha · bitta amal. Telefonda navbarda, kompyuterda sarlavha qatorida. */
+/* Ichki sahifa paneli: «Orqaga» · sarlavha · ulashish · bitta amal. Telefonda navbarda, kompyuterda sarlavha qatorida. */
 .inner-bar { display: none; }
 [data-ui="zamonaviy"] :is(.inner-back, .heading-back) {
   flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 50%;
@@ -211,13 +211,16 @@ html[data-ui="zamonaviy"] {
 [data-ui="zamonaviy"] .inner-action.is-primary { padding: 0 16px; background: var(--z-iris); color: #fff; }
 [data-ui="zamonaviy"] .inner-action.is-primary:hover:not(:disabled) { background: #4a3be0; }
 [data-ui="zamonaviy"] .inner-action:disabled { opacity: .45; cursor: default; }
-[data-ui="zamonaviy"] :is(.inner-back, .heading-back, .inner-action):focus-visible { outline: 2px solid var(--z-iris); outline-offset: 2px; }
+[data-ui="zamonaviy"] :is(.inner-back, .heading-back, .inner-action, .inner-share):focus-visible { outline: 2px solid var(--z-iris); outline-offset: 2px; }
 [data-ui="zamonaviy"] .heading-inner { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; }
 [data-ui="zamonaviy"] body .app-shell .heading-inner h1 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
-[data-ui="zamonaviy"] .heading-inner .inner-action { margin-left: auto; }
+.inner-actions { flex: none; display: flex; align-items: center; gap: 6px; margin-left: auto; }
+[data-ui="zamonaviy"] .inner-share { flex: none; display: grid; place-items: center; width: 38px; height: 38px; padding: 0; border: 0; border-radius: 50%; background: var(--z-iris-soft); color: var(--z-iris); cursor: pointer; transition: background .15s ease; }
+[data-ui="zamonaviy"] .inner-share:hover { background: #e2deff; }
 @media (max-width: 980px) {
   [data-ui="zamonaviy"] .inner-back { width: 38px; height: 38px; }
   [data-ui="zamonaviy"] .inner-action { height: 34px; }
+  [data-ui="zamonaviy"] .inner-share { width: 36px; height: 36px; }
   .app-header.is-inner > :not(.inner-bar) { display: none; }
   .app-header.is-inner .inner-bar { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; }
   .app-shell.has-inner .page-heading { display: none; }

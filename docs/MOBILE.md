@@ -189,7 +189,7 @@ npx capacitor-assets generate
 
 ## 9. Havolalar ilovada ochilishi va ulashish
 
-`birilm.uz/p/…` (post) va `birilm.uz/q/…` (viktorina) havolalari brauzer o'rniga ilovada ochiladi (Android App Links):
+`birilm.uz/p/…` (post), `birilm.uz/q/…` (viktorina) va `birilm.uz/biz` («Biz haqimizda») havolalari brauzer o'rniga ilovada ochiladi (Android App Links):
 
 - `AndroidManifest.xml` — `autoVerify` filtri; `mobile/app-links.ts` havolani qabul qiladi, `lib/app-link.ts` o'qiydi.
 - `app/.well-known/assetlinks.json/route.ts` — server APK imzosining SHA-256 izini e'lon qiladi. Android uni ilova
