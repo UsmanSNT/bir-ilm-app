@@ -11,3 +11,5 @@ export const DELETE = defineRoute<undefined, Empty>({
     return {} as Empty;
   },
 });
+
+export const OPTIONS = DELETE;

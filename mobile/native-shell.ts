@@ -10,6 +10,7 @@ import { App } from "@capacitor/app";
 import { Keyboard, KeyboardResize } from "@capacitor/keyboard";
 import { SplashScreen } from "@capacitor/splash-screen";
 import { StatusBar, Style } from "@capacitor/status-bar";
+import { toast } from "sonner";
 
 /**
  * Android "orqaga" tugmasi bosilganda tarqatiladi.
@@ -62,6 +63,40 @@ async function setupKeyboard(): Promise<void> {
   }
 }
 
+/** Ochiq oyna, menyu yoki kattalashtirilgan rasmlar. Hammasi webda ham Escape bilan yopiladi. */
+const LAYER_SELECTOR = [
+  '[role="dialog"][data-state="open"]',
+  '[role="alertdialog"][data-state="open"]',
+  '[role="menu"][data-state="open"]',
+  '[role="listbox"][data-state="open"]',
+  '[role="dialog"][aria-modal="true"]:not(.live-overlay)',
+].join(",");
+
+/** Ekranning o'z «Orqaga» tugmasi; jonli suhbatda — oynani kichraytirish (suhbat uzilmaydi). */
+const BACK_BUTTON_SELECTOR = 'button[aria-label="Orqaga"], button[aria-label="Suhbat oynasini kichraytirish"]';
+
+function isShown(element: Element): boolean {
+  return element.getClientRects().length > 0 && getComputedStyle(element).visibility !== "hidden";
+}
+
+/** Eng ustki oynani yopadi. `true` — yopiladigan oyna bor edi. */
+function closeTopLayer(): boolean {
+  const layer = [...document.querySelectorAll(LAYER_SELECTOR)].filter(isShown).at(-1);
+  if (!layer) return false;
+  const target = layer.contains(document.activeElement) ? document.activeElement : layer;
+  target?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", code: "Escape", bubbles: true, cancelable: true }));
+  return true;
+}
+
+/** Ichki ekranda — ekranning o'z «Orqaga» tugmasini bosadi: telefon tugmasi va UI bir xil ishlaydi. */
+function clickVisibleBack(): boolean {
+  const button = [...document.querySelectorAll<HTMLButtonElement>(BACK_BUTTON_SELECTOR)]
+    .filter((item) => !item.disabled && isShown(item))
+    .at(-1);
+  button?.click();
+  return Boolean(button);
+}
+
 function setupBackButton(): void {
   let exitArmed = false;
   let exitTimer: ReturnType<typeof setTimeout> | undefined;
@@ -71,6 +106,11 @@ function setupBackButton(): void {
     const event = new CustomEvent(BACK_EVENT, { cancelable: true });
     const handled = !window.dispatchEvent(event);
     if (handled) {
+      exitArmed = false;
+      return;
+    }
+
+    if (closeTopLayer() || clickVisibleBack()) {
       exitArmed = false;
       return;
     }
@@ -87,6 +127,7 @@ function setupBackButton(): void {
     }
 
     exitArmed = true;
+    toast("Chiqish uchun yana bir marta bosing", { duration: EXIT_CONFIRM_WINDOW });
     clearTimeout(exitTimer);
     exitTimer = setTimeout(() => {
       exitArmed = false;

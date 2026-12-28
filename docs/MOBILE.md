@@ -26,7 +26,7 @@ Shu sababli web, Android va iOS **bitta ma'lumotlar bazasi** bilan ishlaydi.
 | --- | --- |
 | `mobile/index.html` | Native qobiqning HTML sahifasi (`app/layout.tsx` o'rnida) |
 | `mobile/main.tsx` | Kirish nuqtasi: `app/page.tsx` ni render qiladi |
-| `mobile/entry.css` | `app/layout.tsx` dagi AYNAN o'sha CSS ro'yxati |
+| `mobile/entry.css` | `app/layout.tsx` dagi AYNAN o'sha CSS ro'yxati (`tests/mobile-shell.mjs` tekshiradi) |
 | `mobile/native.css` | Faqat telefon uchun tuzatishlar (safe-area, tap highlight) |
 | `mobile/native-shell.ts` | Status bar, splash, Android "orqaga" tugmasi |
 | `mobile/native-storage.ts` | Tokenni qurilmada saqlash |
@@ -43,7 +43,7 @@ Shu sababli web, Android va iOS **bitta ma'lumotlar bazasi** bilan ishlaydi.
 ### Build va sinxronlash
 
 ```bash
-NEXT_PUBLIC_API_BASE_URL=https://bir-ilm.uz npm run build:mobile
+NEXT_PUBLIC_API_BASE_URL=https://birilm.uz npm run build:mobile
 npm run cap:sync
 ```
 
@@ -61,6 +61,18 @@ npm run cap:android
 
 Android Studio ochiladi. U yerdan qurilmaga o'rnatish yoki AAB yig'ish mumkin.
 Kerak: Android Studio va JDK 21. Ilova ID: `uz.birilm.app`, minSdk 24.
+
+### APK'ni buyruq satridan yig'ish
+
+Android SDK (platform 36) va JDK 21 o'rnatilgan, `ANDROID_HOME` ko'rsatilgan bo'lsin. `cap:sync` dan keyin:
+
+```bash
+cd android && ./gradlew assembleDebug
+```
+
+Natija: `android/app/build/outputs/apk/debug/app-debug.apk` — telefonga to'g'ridan-to'g'ri o'rnatiladi (sinov uchun).
+Bu APK shu kompyuterning sinov kaliti bilan imzolanadi: boshqa kompyuterda yig'ilgan yangisini o'rnatishdan oldin
+eskisini o'chirish kerak. Play Market uchun alohida doimiy kalit (keystore) zarur.
 
 ### iOS
 
@@ -88,6 +100,17 @@ allaqachon ruxsat etilgan (`server/http/cors.ts`). Boshqa domen kerak bo'lsa:
 ```
 ALLOWED_ORIGINS=https://app.bir-ilm.uz,https://admin.bir-ilm.uz
 ```
+
+CORS faqat `/api` ga emas, token talab qiladigan media'ga ham kerak (`/media/store-chat/...`). `<img>` token
+yubormaydi, shuning uchun himoyalangan rasm `useProtectedImage` (`lib/api/protected-image.ts`) orqali ko'rsatiladi.
+`defineRoute` siz yozilgan yoki yangi yo'lda `OPTIONS` ham eksport qilinsin — aks holda ilovada so'rov bloklanadi.
+
+Chat va jonli suhbat `wss://<domen>/live-ws` ga ulanadi (nginx uni `bir-ilm-ws` ga uzatadi).
+
+### Android ruxsatlari
+
+`RECORD_AUDIO`, `MODIFY_AUDIO_SETTINGS`, `CAMERA` — jonli suhbatda so'z olgan qatnashchi uchun; birinchi
+foydalanishda so'raladi. Push-bildirishnoma ulanmagan: ilova yopiq turganda yangi xabar haqida xabar kelmaydi.
 
 ## 5. Identifikatsiya
 
@@ -145,8 +168,9 @@ useEffect(() => {
 }, [screen]);
 ```
 
-Hech kim ushlamasa: bosh ekranda ikki marta bosilganda ilova yopiladi
-(tasodifan chiqib ketmaslik uchun).
+Hech kim ushlamasa qobiq navbat bilan: ochiq oyna yoki menyuni yopadi → ekrandagi «Orqaga» tugmasini bosadi
+(jonli suhbatda — kichraytiradi) → bosh ekranda ikki marta bosilganda ilovadan chiqadi. Shuning uchun yangi
+ichki ekranda `aria-label="Orqaga"` li tugma bo'lishi kifoya.
 
 ## 8. Ikonka va splash ekran
 
@@ -165,9 +189,8 @@ npx capacitor-assets generate
 
 ## 9. Qolgan ishlar
 
-- [ ] Ikonka va splash rasmlarini tayyorlash (`assets/icon.png`, `assets/splash.png`)
+- [ ] Push-bildirishnomalar (FCM): ilova yopiq turganda yangi xabar
 - [ ] Android imzo kaliti (keystore) va Play Console hisobi
 - [ ] Apple Developer hisobi va iOS'da yig'ish (macOS kerak)
-- [ ] UI'da `bir-ilm:back` hodisasini ushlash
 - [ ] UI'ni `lib/api` klientiga ko'chirish (keyin `api-bridge.ts` olib tashlanadi)
 - [ ] Tokenni Keychain / EncryptedSharedPreferences ga o'tkazish

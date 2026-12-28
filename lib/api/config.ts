@@ -74,14 +74,11 @@ export function detectPlatform(): ClientPlatform {
   return "web";
 }
 
-/**
- * Backend manzili.
- *
- * Web: bo'sh satr — so'rov o'z originiga ketadi.
- * Native: `NEXT_PUBLIC_API_BASE_URL` da ko'rsatilgan to'liq manzil, chunki
- * ilova ichidagi sahifa `capacitor://localhost` da ishlaydi va serverni
- * o'zi bilmaydi.
- */
+/** Ulashiladigan havolalar uchun sayt manzili: ilovada `https://localhost` emas, server domeni. */
+export function siteOrigin(): string {
+  return detectPlatform() === "web" ? window.location.origin : resolveBaseUrl();
+}
+
 /**
  * Server beradigan nisbiy media manzili (`/media/books/...`). Ilova ichida sahifa
  * `https://localhost` dan ochiladi, shuning uchun server manzilini qo'shamiz.
@@ -91,6 +88,14 @@ export function absoluteUrl<T extends string | null>(path: T): T {
   return `${resolveBaseUrl()}${path}` as T;
 }
 
+/**
+ * Backend manzili.
+ *
+ * Web: bo'sh satr — so'rov o'z originiga ketadi.
+ * Native: `NEXT_PUBLIC_API_BASE_URL` da ko'rsatilgan to'liq manzil, chunki
+ * ilova ichidagi sahifa `capacitor://localhost` da ishlaydi va serverni
+ * o'zi bilmaydi.
+ */
 export function resolveBaseUrl(platform: ClientPlatform = detectPlatform()): string {
   const configured = process.env.NEXT_PUBLIC_API_BASE_URL?.replace(/\/+$/, "");
 

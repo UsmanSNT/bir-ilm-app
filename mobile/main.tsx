@@ -22,6 +22,7 @@ import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource/instrument-serif";
 import "./entry.css";
 
+import KeyboardWatch from "@/app/keyboard-watch";
 import Page from "@/app/page";
 import { configureApiClient } from "@/lib/api";
 import { installApiBridge } from "./api-bridge";
@@ -46,7 +47,13 @@ if (isNative()) {
   setupNativeAuth(capacitorStorage());
 }
 
-createRoot(container).render(<Page />);
+createRoot(container).render(
+  <>
+    <Page />
+    {/* `app/layout.tsx` dagi kabi: klaviatura ochilganda pastki menyu yashirinadi. */}
+    <KeyboardWatch />
+  </>,
+);
 
 // Render boshlangandan keyin qobiqni sozlaymiz, shunda splash ekran
 // bo'sh sahifa ustida emas, tayyor UI ustida yopiladi. Ochilish animatsiyasi

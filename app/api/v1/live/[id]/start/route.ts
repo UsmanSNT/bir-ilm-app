@@ -19,3 +19,5 @@ export const POST = defineRoute<undefined, LiveSession>({
     return (await getLiveSession(db, params.id, true))!;
   },
 });
+
+export const OPTIONS = POST;

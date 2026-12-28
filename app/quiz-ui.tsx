@@ -6,6 +6,7 @@
  * `mobile-screens.tsx` va `quiz-play.tsx` da qoladi, bu yerga tayyor qiymatlar va callback'lar uzatiladi.
  */
 import { useEffect, useRef, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { siteOrigin } from "@/lib/api/config";
 import { notifyQuizzesChanged } from "@/lib/api/quiz-client";
 import { toast } from "sonner";
 import { Copy, Link2, MessageCircle, Share2 } from "lucide-react";
@@ -165,7 +166,7 @@ export function QuizHero({
 
 /** Viktorinaning qisqa havolasi: `https://birilm.uz/q/<id>` (oldindan ko'rinish bilan). */
 export function quizShortUrl(quizId: string): string {
-  return `${window.location.origin}/q/${quizId.replace(/^qz_/, "")}`;
+  return `${siteOrigin()}/q/${quizId.replace(/^qz_/, "")}`;
 }
 
 /** Ulashish oynasi: Telegram, WhatsApp, Facebook, nusxalash va (telefonda) boshqa ilovalar. */
@@ -231,7 +232,7 @@ export function ShareSheet({ open, onOpenChange, title, url }: { open: boolean; 
 /** Xona havolasi: `?xona=КОД` — ochgan o'yinchi kodni avtomatik oladi. Telefonda ulashish oynasi, aks holda nusxalanadi. */
 function ShareRoomLink({ code }: { code: string }) {
   async function share() {
-    const url = `${window.location.origin}/?xona=${code}`;
+    const url = `${siteOrigin()}/?xona=${code}`;
     try {
       if (navigator.share) {
         await navigator.share({ title: "Jonli viktorina", url });

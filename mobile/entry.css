@@ -5,23 +5,36 @@
  * qilinadi — shuning uchun ilovadagi ko'rinish webdagidan farq qilmaydi.
  * Yangi CSS qo'shilsa, uni layout.tsx ga ham, bu yerga ham qo'shish kerak
  * (shriftlar `main.tsx` da, layout.tsx dagi kabi JS importi bilan).
+ * Faqat webga tegishlilari bu yerda yo'q: `install-app.css` (PWA o'rnatish) va `intro-splash.css`
+ * (ilovada `mobile/intro.ts`). Ro'yxat mosligini `tests/mobile-shell.mjs` tekshiradi.
  */
 @import "../app/globals.css";
 @import "../app/discovery.css";
+@import "../app/journey-shelf.css";
 @import "../app/mobile-screens.css";
 @import "../app/mobile-library.css";
 @import "../app/profile-screens.css";
+@import "../app/admin-panel.css";
 @import "../app/community/community.css";
 @import "../app/talks.css";
 @import "../app/store.css";
+@import "../app/store-d.css";
 @import "../app/naqsh.css";
+@import "../app/store-modern.css";
+@import "../app/store-market.css";
+@import "../app/store-layout.css";
 @import "../app/quiz.css";
 @import "../app/quiz-game.css";
 @import "../app/wisdom.css";
 @import "../app/profile-v2.css";
 @import "../app/live-room.css";
 @import "../app/ebook.css";
+@import "../app/about.css";
+@import "../app/about-settings.css";
+@import "../app/book-editor.css";
+@import "../app/quiz-leaderboard.css";
 @import "../app/zamonaviy.css";
+@import "../app/desktop.css";
 @import "./native.css";
 
 /*

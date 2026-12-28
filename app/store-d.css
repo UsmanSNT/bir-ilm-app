@@ -511,6 +511,7 @@ button.sd-row:hover { background: var(--qogoz); }
 .sc-attach, .sc-send { display: grid; flex: none; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 22px; background: none; color: var(--siyoh-3); }
 .sc-send { background: var(--firuza); color: #fff !important; }
 .sc-send:disabled, .sc-attach:disabled { opacity: .45; }
+.sc-image-note { display: grid; place-items: center; min-width: 160px; min-height: 120px; padding: 12px; border-radius: 12px; background: #7f7f7f22; font-size: 13px; }
 .sc-zoom { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 20px; background: #000d; cursor: zoom-out; }
 .sc-zoom img { max-width: 100%; max-height: 100%; border-radius: 12px; }
 
