@@ -55,8 +55,7 @@ import { notifyCatalogChanged, updateBook, useCatalog } from "@/lib/api/books-cl
 import { useViewer } from "@/lib/api/roles-client";
 import { canModerate } from "@/shared/contract/roles";
 import BookEditor from "./book-editor";
-import { fetchLiveSessions } from "@/lib/api/live-client";
-import type { LiveSession } from "@/shared/contract/live";
+import { useTalks } from "./use-talks";
 import { TALKS_CHANGED, WEEKDAYS, clock, countdown, dayMonth, nextTalk, toggleTalkReminder, useTalkReminders } from "./talk-format";
 import { parseServerTime, relativeTimeUz } from "@/lib/format-time";
 import type { Book, MediaItem } from "@/shared/contract";
@@ -318,13 +317,7 @@ export default function MobileScreens({
   const todaySeconds = library.listenedDays[dayKey()] ?? 0;
   const bookSeconds = featured ? library.listenedBooks[featured.id] ?? 0 : 0;
   // Hafta kitobi suhbati: admin kitob oynasida yoki «Suhbatlar»da belgilagan haqiqiy vaqt.
-  const [talks, setTalks] = useState<LiveSession[]>([]);
-  useEffect(() => {
-    const load = () => void fetchLiveSessions().then(setTalks);
-    load();
-    window.addEventListener(TALKS_CHANGED, load);
-    return () => window.removeEventListener(TALKS_CHANGED, load);
-  }, []);
+  const talks = useTalks().sessions;
   // Hafta kitobi e'londan tushgan bo'lsa (shanba 24:00 Seuldan keyin), o'sha kitobning suhbati ham ko'rsatilmaydi.
   const talk = featured ? nextTalk(talks, featured.title) : null;
   const journeyBooks = useJourneyBooks().value;

@@ -178,7 +178,8 @@ export type WsServerMessage =
       /** Ovoz/video serveriga ulanish. `null` — media server sozlanmagan yoki suhbat tugagan. */
       media: LiveMedia | null;
     }
-  | { type: "error"; message: string }
+  /** `login_required` — mehmon qo'shilmoqchi bo'ldi: UI kirish oynasini ochadi. */
+  | { type: "error"; message: string; code?: "login_required" }
   /** `null` — so'z berilmagan, suhbat tugagan yoki media server sozlanmagan. */
   | { type: "screen_token"; media: LiveMedia | null }
   | { type: "participant_joined"; participant: LiveParticipant; count: number }

@@ -125,13 +125,15 @@ export function localInput(date: Date) {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-/** Yaqin suhbat: avval jonli, keyin eng yaqini. `bookTitle` berilsa, o'sha kitob suhbati afzal. */
+/** Yaqin suhbat: avval jonli, keyin eng yaqini. `bookTitle` berilsa, teng holatda o'sha kitob suhbati afzal. */
 export function nextTalk(sessions: LiveSession[], bookTitle?: string): LiveSession | null {
   const open = sessions
     .filter((s) => s.status !== "ended")
     .sort((a, b) => (a.status === "live" ? 0 : 1) - (b.status === "live" ? 0 : 1) || Date.parse(a.scheduledAt) - Date.parse(b.scheduledAt));
   const key = bookTitle?.trim().toLowerCase();
-  return (key && open.find((s) => s.bookTitle.trim().toLowerCase() === key)) || open[0] || null;
+  // Hozir ketayotgan suhbat bo'lsa, boshqa kitobning kelgusi suhbati uni yashirmaydi.
+  const pool = open[0]?.status === "live" ? open.filter((s) => s.status === "live") : open;
+  return (key && pool.find((s) => s.bookTitle.trim().toLowerCase() === key)) || pool[0] || null;
 }
 
 /** Suhbat yaratilganda/o'chirilganda Home va Suhbatlar ro'yxatini yangilash. */

@@ -109,6 +109,23 @@ export const finishAppLoginSchema = z.object({
 });
 export type FinishAppLoginInput = z.infer<typeof finishAppLoginSchema>;
 
+/**
+ * Bot orqali Telegram bilan kirish (server/auth/telegram-login.ts): qurilma `verifier`ni o'zida saqlaydi, ekranda
+ * `number`ni ko'rsatadi, `url` esa botni ochadi. Natija `redeem` orqali so'rab turiladi.
+ */
+export const TELEGRAM_LOGIN_CODE = /^[a-f0-9]{48}$/;
+export const startTelegramLoginSchema = startAppLoginSchema.pick({ challenge: true });
+export type StartTelegramLoginInput = z.infer<typeof startTelegramLoginSchema>;
+export type TelegramLoginStart = { code: string; number: number; url: string; expiresAt: string };
+
+export const finishTelegramLoginSchema = z.object({
+  code: z.string().regex(TELEGRAM_LOGIN_CODE),
+  verifier: z.string().regex(/^[a-f0-9]{64}$/),
+  wantToken: z.boolean().default(false),
+});
+export type FinishTelegramLoginInput = z.infer<typeof finishTelegramLoginSchema>;
+export type TelegramLoginResult = { waiting: true } | Session | TwoFactorPending;
+
 // ── Email va parol ──────────────────────────────────────────────────
 
 export const PASSWORD_LIMITS = { min: 8, max: 128 } as const;

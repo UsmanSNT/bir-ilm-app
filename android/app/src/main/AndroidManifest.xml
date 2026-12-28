@@ -41,6 +41,7 @@
                 <data android:host="birilm.uz" />
                 <data android:pathPrefix="/p/" />
                 <data android:pathPrefix="/q/" />
+                <data android:pathPrefix="/s/" />
                 <data android:path="/biz" />
             </intent-filter>
 

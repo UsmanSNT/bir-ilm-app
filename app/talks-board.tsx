@@ -12,6 +12,7 @@ import {
   MoreVertical,
   Pause,
   Settings2,
+  Share2,
   Mic,
   NotebookText,
   Play,
@@ -24,7 +25,6 @@ import type { Book } from "@/shared/contract";
 import type { LiveSession } from "@/shared/contract/live";
 import BookEditor from "./book-editor";
 import TalkManage from "./talk-manage";
-import TalkGate from "./talk-gate";
 import { clock, dayMonth, durationLabel, koreaStamp, notifyTalksChanged, toggleTalkReminder, useTalkReminders } from "./talk-format";
 import { createLiveSession, startLiveSessionRest } from "@/lib/api/live-client";
 
@@ -68,41 +68,43 @@ function Cover({ title, url, color, size }: { title: string; url?: string | null
 
 export default function TalksBoard({
   sessions,
-  loading,
-  signedIn,
+  state,
   isAdmin,
+  canHost,
   userId,
   notice,
-  onLogin,
   staff,
+  onOpen,
   onJoin,
+  onInvite,
   onChange,
   onRemove,
 }: {
   sessions: LiveSession[];
-  loading: boolean;
-  signedIn: boolean;
+  state: "loading" | "ready" | "failed";
   isAdmin: boolean;
+  /** Shu suhbatni boshlay oladimi: admin — hammasini, moderator — o'zi ochganini. */
+  canHost: (session: LiveSession) => boolean;
   userId: string | null;
   notice: string;
   /** Admin yoki moderator: audiosi joylanmagan suhbatlar va yozuvlarni boshqaradi. */
   staff: boolean;
+  /** Suhbatni ochish: hisob, vaqt va holat LiveSession'da tekshiriladi. */
+  onOpen: (id: string) => void;
+  /** Hozirgina o'zi boshlagan suhbatga to'g'ridan-to'g'ri kirish. */
   onJoin: (id: string) => void;
+  onInvite: (session: LiveSession) => void;
   onChange: (session: LiveSession) => void;
   onRemove: (id: string) => void;
-  /** Suhbatga qo‘shilish uchun kirish oynasini ochadi. */
-  onLogin: () => void;
 }) {
   const [filter, setFilter] = useState<Filter>("all");
   const reminders = useTalkReminders();
   const catalog = useCatalog();
   const [managing, setManaging] = useState<string | null>(null);
   const [editingBook, setEditingBook] = useState<Book | null>(null);
-  const [gateId, setGateId] = useState<string | null>(null);
   const [freeQuiet, setFreeQuiet] = useState(false);
   const [freeBusy, setFreeBusy] = useState(false);
   const [freeError, setFreeError] = useState("");
-  const gateSession = gateId ? sessions.find((s) => s.id === gateId) ?? null : null;
 
   // Erkin suhbat: darhol ochiladi. E’lon faqat admin uchun va «e’lon qilmaslik» belgilanmagan bo‘lsa joylanadi.
   async function openFreeTalk() {
@@ -127,6 +129,7 @@ export default function TalksBoard({
       setFreeError(started);
       return;
     }
+    onChange(started);
     notifyTalksChanged();
     onJoin(started.id);
   }
@@ -198,23 +201,15 @@ export default function TalksBoard({
     toast.success(on ? `${dayMonth(when)}, ${clock(when)} uchun eslatma qo‘yildi` : "Eslatma olib tashlandi");
   }
 
-  function open(s: LiveSession) {
-    if (!signedIn) {
-      onLogin();
-      return;
-    }
-    // Boshlanmagan suhbatga kirib bo'lmaydi: avval timer oynasi ochiladi.
-    if (s.status === "planned") setGateId(s.id);
-    else onJoin(s.id);
-  }
 
   const featured = (s: LiveSession) => {
     const book = bookFor(s.bookTitle);
     const live = s.status === "live";
     const reminded = reminders.includes(s.id);
+    const host = canHost(s);
     return (
       <article className={`tb-feature naqsh-card${live ? " is-live" : ""}`} key={s.id}>
-        <button type="button" className="tb-stretch" aria-label={`${s.bookTitle} suhbatini ochish`} onClick={() => open(s)} />
+        <button type="button" className="tb-stretch" aria-label={`${s.bookTitle} suhbatini ochish`} onClick={() => onOpen(s.id)} />
         <Cover title={s.bookTitle} url={book?.coverUrl} color={book?.color} size="lg" />
         <div className="tb-feature-body">
           {live && <span className="tb-badge live"><i /> JONLI EFIRDA</span>}
@@ -226,15 +221,15 @@ export default function TalksBoard({
         <time className="tb-when" dateTime={s.scheduledAt}>{koreaStamp(s.scheduledAt)}</time>
         <div className="tb-feature-foot">
           {live ? (
-            <button type="button" className="tb-action primary" onClick={() => open(s)} >
+            <button type="button" className="tb-action primary" onClick={() => onOpen(s.id)} >
               <Mic size={17} /> Qo‘shilish
             </button>
-          ) : isAdmin ? (
-            <button type="button" className="tb-action primary" onClick={() => open(s)} >
+          ) : host ? (
+            <button type="button" className="tb-action primary" onClick={() => onOpen(s.id)} >
               <Play size={17} /> Suhbatni boshlash
             </button>
           ) : (
-            <button type="button" className="tb-action" onClick={() => open(s)} >
+            <button type="button" className="tb-action" onClick={() => onOpen(s.id)} >
               <Clock3 size={17} /> Suhbat hali boshlanmadi
             </button>
           )}
@@ -243,9 +238,14 @@ export default function TalksBoard({
               <Settings2 size={17} />
             </button>
           )}
-          {!live && !isAdmin && (
+          {!live && !host && (
             <button type="button" className={`tb-action tb-icon${reminded ? " on" : ""}`} onClick={() => toggleReminder(s)} aria-pressed={reminded} aria-label={reminded ? "Eslatmani olib tashlash" : "Eslatma qo‘yish"}>
               {reminded ? <BellRing size={17} /> : <Bell size={17} />}
+            </button>
+          )}
+          {s.audience === "public" && (
+            <button type="button" className="tb-action tb-icon" onClick={() => onInvite(s)} aria-label="Suhbatga taklif qilish" title="Taklif qilish">
+              <Share2 size={17} />
             </button>
           )}
         </div>
@@ -317,7 +317,8 @@ export default function TalksBoard({
   const empty = (text: string) => <p className="tb-empty">{text}</p>;
 
   let content: ReactNode;
-  if (loading) content = empty("Yuklanmoqda…");
+  if (state === "loading") content = empty("Yuklanmoqda…");
+  else if (state === "failed") content = empty("Suhbatlarni yuklab bo‘lmadi. Internet tiklangach, ro‘yxat o‘zi chiqadi.");
   else if (filter === "all") {
     content = (
       <>
@@ -381,6 +382,7 @@ export default function TalksBoard({
         {FILTERS.map(([id, label, Icon]) => (
           <button key={id} type="button" role="tab" aria-selected={filter === id} className={filter === id ? "active" : ""} onClick={() => setFilter(id)}>
             <Icon size={19} /> <span>{label}</span>
+            {id === "live" && upcoming[0]?.status === "live" && <i className="tb-live-dot" role="img" aria-label="hozir jonli suhbat bor" />}
           </button>
         ))}
       </div>
@@ -388,7 +390,7 @@ export default function TalksBoard({
       {notice && <p className="live-list-notice">{notice}</p>}
       {content}
 
-      {staff && !loading && pending.length > 0 && (filter === "all" || filter === "past") && (
+      {staff && state === "ready" && pending.length > 0 && (filter === "all" || filter === "past") && (
         <section className="tb-pending-list" aria-label="Qayta ishlanayotgan suhbatlar">
           <div className="tb-section-head">
             <h3>Qayta ishlanmoqda</h3>
@@ -398,19 +400,6 @@ export default function TalksBoard({
         </section>
       )}
 
-
-      {gateSession && (
-        <TalkGate
-          session={gateSession}
-          isAdmin={isAdmin}
-          onBack={() => setGateId(null)}
-          onChange={onChange}
-          onEnter={(id) => {
-            setGateId(null);
-            onJoin(id);
-          }}
-        />
-      )}
 
       {managed && (
         <TalkManage

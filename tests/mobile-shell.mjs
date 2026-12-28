@@ -20,11 +20,11 @@ const mobile = files(read("mobile/entry.css"), /^@import "\.\.\/app\/(.+\.css)";
 assert.ok(web.length > 0, "app/layout.tsx dan CSS ro'yxati o'qilmadi");
 assert.deepEqual(mobile, web, "mobile/entry.css ro'yxati app/layout.tsx dan farq qiladi");
 
-/** Ilova emas, brauzerning o'zi ochadigan yo'llar (OAuth sahifalari). */
-const BROWSER_ONLY = /^app\/api\/auth\/(google|telegram)\//;
+/** Ilova chaqirmaydigan yo'llar: brauzer ochadigan OAuth sahifalari va Telegram serveri yuboradigan webhook. */
+const NOT_FROM_APP = /^app\/api\/(auth\/(google|telegram)|telegram\/webhook)\//;
 const routes = readdirSync(new URL("../app/api", import.meta.url), { recursive: true })
   .map((file) => `app/api/${String(file).replaceAll("\\", "/")}`)
-  .filter((file) => file.endsWith("/route.ts") && !BROWSER_ONLY.test(file));
+  .filter((file) => file.endsWith("/route.ts") && !NOT_FROM_APP.test(file));
 assert.ok(routes.length > 0, "API yo'llari topilmadi");
 
 const exported = /^export (?:const|async function|function) (GET|POST|PUT|PATCH|DELETE|OPTIONS)\b/gm;

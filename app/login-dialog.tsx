@@ -7,6 +7,8 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/compone
 import { LOGIN_RESULT_EVENT, nativeAuth } from "@/lib/api/native-auth";
 import type { Viewer } from "@/shared/contract";
 import PasswordAuth, { type AuthMode } from "./password-auth";
+import { TelegramLogin } from "./telegram-login";
+import { TwoFactorForm } from "./two-factor";
 
 function TelegramButton({ bot }: { bot: string }) {
   const host = useRef<HTMLDivElement>(null);
@@ -41,7 +43,7 @@ function GoogleMark() {
   );
 }
 
-function SocialLogin({ viewer, mode }: { viewer: Viewer; mode: AuthMode }) {
+function SocialLogin({ viewer, mode, onTwoFactor }: { viewer: Viewer; mode: AuthMode; onTwoFactor: (challenge: string) => void }) {
   const { google, telegramBot } = viewer.loginProviders;
   const native = nativeAuth();
   const [busy, setBusy] = useState(false);
@@ -75,15 +77,21 @@ function SocialLogin({ viewer, mode }: { viewer: Viewer; mode: AuthMode }) {
   return (
     <>
       <div className="auth-social">
-        {telegramBot && (native ? (
-          <button type="button" className="auth-btn auth-btn-telegram" disabled={busy} onClick={() => void startNative("telegram")}>
-            <Send size={18} aria-hidden="true" /> Telegram {verb}
-          </button>
-        ) : (
-          <div className="auth-telegram-slot" aria-label={`Telegram ${verb}`}>
-            <TelegramButton bot={telegramBot} />
-          </div>
-        ))}
+        {telegramBot && (
+          <TelegramLogin
+            verb={verb}
+            onTwoFactor={onTwoFactor}
+            fallback={native ? (
+              <button type="button" className="auth-btn auth-btn-telegram" disabled={busy} onClick={() => void startNative("telegram")}>
+                <Send size={18} aria-hidden="true" /> Telegram sahifasi orqali
+              </button>
+            ) : (
+              <div className="auth-telegram-slot" aria-label={`Telegram ${verb}`}>
+                <TelegramButton bot={telegramBot} />
+              </div>
+            )}
+          />
+        )}
         {google && (
           <a
             className="auth-btn auth-btn-google"
@@ -110,8 +118,9 @@ const HEADINGS: Record<AuthMode, { title: string; sub: string }> = {
  * Oyna ichidagi qism. DialogContent yopilganda o'chiriladi, shuning uchun har ochilishda
  * rejim boshidan (`initialMode`) boshlanadi — «Parolni tiklash» holati qolib ketmaydi.
  */
-function LoginPanel({ viewer, initialMode }: { viewer: Viewer; initialMode: AuthMode }) {
+function LoginPanel({ viewer, initialMode, reason }: { viewer: Viewer; initialMode: AuthMode; reason?: string }) {
   const [mode, setMode] = useState<AuthMode>(initialMode);
+  const [challenge, setChallenge] = useState<string | null>(null);
   const heading = HEADINGS[mode];
 
   return (
@@ -124,33 +133,36 @@ function LoginPanel({ viewer, initialMode }: { viewer: Viewer; initialMode: Auth
       </div>
       <div className="auth-body">
         <DialogTitle className="auth-title">{heading.title}</DialogTitle>
-        <DialogDescription className="auth-sub">{heading.sub}</DialogDescription>
+        <DialogDescription className="auth-sub">{(mode !== "forgot" && reason) || heading.sub}</DialogDescription>
 
-        {mode !== "forgot" && (
+        {challenge && <TwoFactorForm challenge={challenge} onBack={() => setChallenge(null)} />}
+        {!challenge && mode !== "forgot" && (
           <div className="auth-tabs" role="tablist" aria-label="Kirish turi">
             <button type="button" role="tab" aria-selected={mode === "login"} onClick={() => setMode("login")}>Kirish</button>
             <button type="button" role="tab" aria-selected={mode === "register"} onClick={() => setMode("register")}>Ro‘yxatdan o‘tish</button>
           </div>
         )}
 
-        {mode !== "forgot" && <SocialLogin viewer={viewer} mode={mode} />}
-        <PasswordAuth canReset={viewer.loginProviders.passwordReset} mode={mode} onModeChange={setMode} />
+        {!challenge && mode !== "forgot" && <SocialLogin viewer={viewer} mode={mode} onTwoFactor={setChallenge} />}
+        {!challenge && <PasswordAuth canReset={viewer.loginProviders.passwordReset} mode={mode} onModeChange={setMode} />}
       </div>
     </>
   );
 }
 
 /** Kirish oynasi — barcha joylarda yagona. Asosiy sahifa tarkibiga aralashmaydi; ochiladi/yopiladi. */
-export function LoginDialog({ viewer, open, onOpenChange, initialMode = "login" }: {
+export function LoginDialog({ viewer, open, onOpenChange, initialMode = "login", reason }: {
   viewer: Viewer;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialMode?: Exclude<AuthMode, "forgot">;
+  /** Nima uchun kirish kerakligi — oyna sarlavhasi ostida ko'rinadi. */
+  reason?: string;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="auth-dialog">
-        <LoginPanel viewer={viewer} initialMode={initialMode} />
+        <LoginPanel viewer={viewer} initialMode={initialMode} reason={reason} />
       </DialogContent>
     </Dialog>
   );

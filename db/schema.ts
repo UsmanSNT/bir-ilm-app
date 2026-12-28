@@ -192,10 +192,10 @@ export const loginCodes = sqliteTable("login_codes", {
   codeHash: text("code_hash").primaryKey(),
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
   expiresAt: text("expires_at").notNull(),
-  kind: text("kind", { enum: ["link", "flow", "handoff"] }).notNull().default("link"),
+  kind: text("kind", { enum: ["link", "flow", "handoff", "bot"] }).notNull().default("link"),
   /** Ilova oqimi: SHA-256(verifier) — kodni ushlab olgan boshqa ilova uni ishlata olmaydi. */
   challenge: text("challenge"),
-  /** handoff: tasdiqlangan Google/Telegram profili (JSON) — akkaunt ilova kodni qaytarganda bog'lanadi. */
+  /** bot: ekrandagi raqam va (tasdiqlangach) profil — server/auth/telegram-login.ts. handoff: tasdiqlangan Google/Telegram profili (JSON) — akkaunt ilova kodni qaytarganda bog'lanadi. */
   payload: text("payload"),
 },(t) => [index("idx_login_codes_user").on(t.userId)]);
 

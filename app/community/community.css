@@ -49,7 +49,16 @@
 .rt-play { position: absolute; inset: 0; margin: auto; width: 52px; height: 52px; display: grid; place-items: center; border-radius: 50%; background: #0009; color: #fff; }
 
 .rt-lightbox { position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 56px 12px; background: #000000f0; pointer-events: auto; }
-.rt-lightbox img, .rt-lightbox video { max-width: 100%; max-height: calc(100dvh - 112px); object-fit: contain; border-radius: 4px; }
+.rt-lightbox video { max-width: 100%; max-height: calc(100dvh - 112px); object-fit: contain; border-radius: 4px; }
+/* Rasm butun ekranda suriladi va kattalashadi; barmoq harakati sahifaga o'tmaydi. */
+.rt-zoom { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; cursor: zoom-in; }
+.rt-zoom.is-zoomed { cursor: grab; }
+.rt-zoom.is-zoomed:active { cursor: grabbing; }
+.rt-zoom img { max-width: calc(100vw - 24px); max-height: calc(100dvh - 128px); object-fit: contain; border-radius: 4px; will-change: transform; -webkit-user-drag: none; }
+.rt-zoom-tools { position: absolute; bottom: max(14px, env(safe-area-inset-bottom)); left: 50%; translate: -50% 0; display: flex; gap: 10px; }
+.rt-zoom-tools button { width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: #ffffff2b; color: #fff; cursor: pointer; }
+.rt-zoom-tools button:disabled { opacity: .4; cursor: default; }
+.rt-zoom-tools button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 .rt-lightbox-close { position: absolute; top: max(12px, env(safe-area-inset-top)); right: 12px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 50%; background: #ffffff1f; color: #fff; }
 .rt-lightbox-count { position: absolute; top: max(22px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; color: #fffc; font-size: 14px; pointer-events: none; }
 .rt-lightbox-nav { position: absolute; top: 50%; translate: 0 -50%; width: 48px; height: 48px; display: grid; place-items: center; border: 0; border-radius: 50%; background: #ffffff1f; color: #fff; }

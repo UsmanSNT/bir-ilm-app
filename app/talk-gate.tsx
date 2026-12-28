@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, Mic, Radio } from "lucide-react";
+import { ArrowLeft, Mic, Radio, UserPlus } from "lucide-react";
 import { fetchLiveSessionState, startLiveSessionRest } from "@/lib/api/live-client";
 import type { LiveSession } from "@/shared/contract/live";
 import TalkWaiting from "./talk-waiting";
@@ -10,15 +10,17 @@ import TalkWaiting from "./talk-waiting";
 const POLL_MS = 5000;
 
 /**
- * Boshlanmagan suhbat uchun oldingi oyna: timer, hamma uchun «Orqaga», admin uchun «Suhbatni boshlash».
+ * Boshlanmagan suhbat uchun oldingi oyna: timer, hamma uchun «Orqaga» va «Odam taklif qilish», boshlovchi uchun «Suhbatni boshlash».
  * Suhbat boshlanmaguncha xona ochilmaydi (server ham qo'shilishni rad etadi).
  */
-export default function TalkGate({ session, isAdmin, onBack, onEnter, onChange }: {
+export default function TalkGate({ session, canStart, onBack, onEnter, onChange, onInvite }: {
   session: LiveSession;
-  isAdmin: boolean;
+  /** Admin yoki suhbatni ochgan moderator. */
+  canStart: boolean;
   onBack: () => void;
   onEnter: (id: string) => void;
   onChange: (session: LiveSession) => void;
+  onInvite?: () => void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -41,7 +43,7 @@ export default function TalkGate({ session, isAdmin, onBack, onEnter, onChange }
     if (live || ended) return;
     let alive = true;
     const timer = setInterval(async () => {
-      const next = await fetchLiveSessionState(session.id);
+      const next = await fetchLiveSessionState(session.id).catch(() => null);
       if (alive && next && next.status !== "planned") handlers.current.onChange(next);
     }, POLL_MS);
     return () => { alive = false; clearInterval(timer); };
@@ -76,9 +78,10 @@ export default function TalkGate({ session, isAdmin, onBack, onEnter, onChange }
             <p className="live-waiting-title">{session.bookTitle}</p>
           </section>
         ) : (
-          <TalkWaiting scheduledAt={session.scheduledAt} bookTitle={session.bookTitle} title={session.title} canStart={isAdmin} busy={busy} onStart={() => void start()} />
+          <TalkWaiting scheduledAt={session.scheduledAt} bookTitle={session.bookTitle} title={session.title} canStart={canStart} busy={busy} onStart={() => void start()} />
         )}
         {error && <p className="talk-gate-error" role="alert">{error}</p>}
+        {onInvite && !ended && <button type="button" className="talk-gate-back" onClick={onInvite}><UserPlus size={16} aria-hidden="true" />Odam taklif qilish</button>}
         <button ref={backRef} type="button" className="talk-gate-back" onClick={onBack}><ArrowLeft size={16} aria-hidden="true" />Orqaga</button>
       </div>
     </div>,
