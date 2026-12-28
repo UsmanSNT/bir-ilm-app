@@ -475,7 +475,11 @@ export default function App() {
     headerObserver.current?.disconnect();
     headerObserver.current = null;
     if (!header) return;
-    const observer = new ResizeObserver(() => document.documentElement.style.setProperty("--app-header-h", `${header.offsetHeight}px`));
+    // Telefonda navbar suzuvchi kapsula: tepasidagi bo'shliq (margin) ham u egallagan joyga kiradi.
+    const observer = new ResizeObserver(() => {
+      const gap = parseFloat(getComputedStyle(header).marginTop) || 0;
+      document.documentElement.style.setProperty("--app-header-h", `${header.offsetHeight && header.offsetHeight + gap}px`);
+    });
     observer.observe(header);
     headerObserver.current = observer;
   }, []);

@@ -458,7 +458,7 @@ body .app-shell[hidden] { display: none; }
 .p-tile-icon.is-anor { background: var(--anor-och); color: var(--anor); }
 .p-tile-icon.is-tilla { background: var(--tilla-och); color: var(--tilla); }
 .p-tile-icon.is-firuza { background: var(--firuza-och); color: var(--firuza); }
-.p-main-tabs { position: sticky; top: 76px; z-index: 5; gap: 6px; margin: 0 -4px 16px; padding: 6px 4px; border: 0; background: var(--qogoz-2); border-radius: 999px; overflow-x: auto; scrollbar-width: none; }
+.p-main-tabs { position: sticky; top: calc(76px + var(--safe-top, 0px)); z-index: 5; gap: 6px; margin: 0 -4px 16px; padding: 6px 4px; border: 0; background: var(--qogoz-2); border-radius: 999px; overflow-x: auto; scrollbar-width: none; }
 .p-main-tabs button { flex: 1 0 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; padding: 0 16px; border: 0; border-radius: 999px; color: var(--siyoh-2); font-size: 14px; font-weight: 750; white-space: nowrap; }
 .p-main-tabs button[aria-selected="true"] { background: var(--lojuvard); color: #fff; font-weight: 800; }
 .p-main-tabs i { min-width: 22px; padding: 1px 7px; border-radius: 999px; background: #1e2f6e1a; font-style: normal; font-size: 12px; }

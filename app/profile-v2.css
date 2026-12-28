@@ -236,7 +236,7 @@ button.acc2-row:focus-visible { outline: 3px solid var(--firuza-2); outline-offs
 .pv-role-chip.is-store { background: var(--firuza-och); color: var(--firuza); }
 .sa { --pv-pad: 16px; grid-template-columns: minmax(0, 1fr); max-width: 760px; margin: 0 auto; }
 .sa > .pv { margin: -22px calc(-1 * var(--pv-pad)) 4px; }
-.sa .p-main-tabs { position: sticky; top: 8px; z-index: 5; margin: 0; }
+.sa .p-main-tabs { position: sticky; top: calc(8px + var(--safe-top, 0px)); z-index: 5; margin: 0; }
 /* Do'konning umumiy tugma rangi bu yerdagi tugmalarni bosib ketmasin. */
 .sa .pv-edit { color: #fff; font: 800 14.5px var(--f-ui); }
 .sa .pv-cover-btn { color: var(--sahifa); }

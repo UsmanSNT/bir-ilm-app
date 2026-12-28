@@ -117,9 +117,9 @@ html[data-ui="zamonaviy"] {
 [data-ui="zamonaviy"] .topbar-avatar { width: 42px; height: 42px; padding: 0; background: none; }
 [data-ui="zamonaviy"] .topbar-avatar img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
 [data-ui="zamonaviy"] .topbar-avatar span { border: 0; background: var(--z-iris-soft); color: var(--z-iris); font-weight: 800; }
-/* Telefon: navbar ixcham — 38px tugmalar (WCAG 2.2 AA bosish nishoni ≥ 24px), balandligi 58px — ichki sahifa paneli bilan bir xil. */
+/* Telefon: navbar ixcham — 38px tugmalar (WCAG 2.2 AA bosish nishoni ≥ 24px), balandligi 54px — ichki sahifa paneli bilan bir xil. */
 @media (max-width: 980px) {
-  [data-ui="zamonaviy"] body .app-shell .app-header:not(.is-inner) { height: auto; padding: 10px 14px 10px 16px; }
+  [data-ui="zamonaviy"] body .app-shell .app-header { height: auto; }
   [data-ui="zamonaviy"] .app-header .brand-mark { width: 36px; height: 36px; }
   [data-ui="zamonaviy"] .app-header .brand .wordmark { font-size: 23px; }
   [data-ui="zamonaviy"] .app-header :is(.icon-btn, .topbar-avatar) { width: 38px; min-width: 38px; height: 38px; min-height: 38px; }
@@ -132,6 +132,57 @@ html[data-ui="zamonaviy"] {
   [data-ui="zamonaviy"] .app-header .brand { gap: 5px; }
   [data-ui="zamonaviy"] .app-header .brand-mark { width: 30px; height: 30px; }
   [data-ui="zamonaviy"] .app-header .brand .wordmark { font-size: 21px; }
+}
+
+/*
+ * Telefon va planshet: navbar — suzuvchi suyuq shisha kapsula, ikki yoni dumaloq. Kontent uning ortidan xira o'tadi.
+ * --safe-top — ilovada telefonning soat/batareya qatori (mobile/native.css); veb-saytda 0.
+ * Fon shisha qo'llab-quvvatlanmasa yoki shaffoflik kamaytirilgan bo'lsa deyarli to'liq oq qoladi.
+ */
+@media (max-width: 980px) {
+  [data-ui="zamonaviy"] body .app-shell .app-header,
+  [data-ui="zamonaviy"] body .app-shell .app-header.is-scrolled,
+  [data-ui="zamonaviy"] body .app-shell.show-mobile-home .app-header:not(.is-scrolled) {
+    --glass: #fffffff2;
+    --glass-control: #0b0b120f;
+    top: calc(var(--safe-top, 0px) + 8px);
+    width: auto;
+    min-height: 54px;
+    margin: 8px 10px 0;
+    padding: 8px 8px 8px 14px;
+    border-radius: 999px;
+    background: linear-gradient(180deg, #ffffff4d, #ffffff00 45%, #ffffff1f), var(--glass);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    box-shadow:
+      inset 0 0 0 1px #ffffff8c, inset 0 1px 1px #fff, inset 0 -1px 1px #ffffffa6, inset 0 -8px 14px -10px #5b4cf526,
+      0 0 0 .5px #0b0b121f, 0 12px 28px -14px #0b0b1259;
+  }
+  [data-ui="zamonaviy"] body .app-shell .app-header.is-inner { padding-left: 8px; }
+  [data-ui="zamonaviy"] .app-header :is(.icon-btn, .streak-chip, .inner-back) { background: var(--glass-control); }
+  [data-ui="zamonaviy"] .app-header :is(.icon-btn, .streak-chip, .inner-back):hover:not(:disabled) { background: #0b0b1226; }
+  /* Shisha ortidan to'q rasm o'tganda ham mayda yozuv o'qilsin. */
+  [data-ui="zamonaviy"] .app-header .streak-chip small { color: var(--z-ink); }
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  @media (max-width: 980px) {
+    [data-ui="zamonaviy"] body .app-shell .app-header,
+    [data-ui="zamonaviy"] body .app-shell .app-header.is-scrolled,
+    [data-ui="zamonaviy"] body .app-shell.show-mobile-home .app-header:not(.is-scrolled) {
+      --glass: #ffffff61;
+      --glass-control: #ffffff80;
+      -webkit-backdrop-filter: blur(9px) saturate(1.7);
+      backdrop-filter: blur(9px) saturate(1.7);
+    }
+  }
+  @media (max-width: 980px) and (prefers-reduced-transparency: reduce) {
+    [data-ui="zamonaviy"] body .app-shell .app-header,
+    [data-ui="zamonaviy"] body .app-shell .app-header.is-scrolled,
+    [data-ui="zamonaviy"] body .app-shell.show-mobile-home .app-header:not(.is-scrolled) {
+      --glass: #fffffff2;
+      --glass-control: #0b0b120f;
+    }
+  }
 }
 
 /* Sahifa sarlavhasi (desktop va ichki sahifalar) */
@@ -165,7 +216,6 @@ html[data-ui="zamonaviy"] {
 [data-ui="zamonaviy"] body .app-shell .heading-inner h1 { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 [data-ui="zamonaviy"] .heading-inner .inner-action { margin-left: auto; }
 @media (max-width: 980px) {
-  [data-ui="zamonaviy"] body .app-shell .app-header.is-inner { height: auto; min-height: 58px; padding: 9px 12px; }
   [data-ui="zamonaviy"] .inner-back { width: 38px; height: 38px; }
   [data-ui="zamonaviy"] .inner-action { height: 34px; }
   .app-header.is-inner > :not(.inner-bar) { display: none; }
@@ -216,11 +266,16 @@ html[data-ui="zamonaviy"] {
   @media (max-width: 980px) {
     [data-ui="zamonaviy"] .dock,
     [data-ui="zamonaviy"] .dock[data-mode="store"] {
-      background: #0e0f18c7;
-      -webkit-backdrop-filter: blur(18px) saturate(1.6);
-      backdrop-filter: blur(18px) saturate(1.6);
+      color: #fff;
+      background: #0e0f1894;
+      -webkit-backdrop-filter: blur(9px) saturate(1.7);
+      backdrop-filter: blur(9px) saturate(1.7);
     }
     [data-ui="zamonaviy"] .dock::after { background: linear-gradient(180deg, #ffffff1f 0%, #ffffff05 40%, transparent 60%); }
+  }
+  @media (max-width: 980px) and (prefers-reduced-transparency: reduce) {
+    [data-ui="zamonaviy"] .dock,
+    [data-ui="zamonaviy"] .dock[data-mode="store"] { background: #0e0f18f2; }
   }
 }
 
@@ -234,8 +289,10 @@ html[data-ui="zamonaviy"] {
 [data-ui="zamonaviy"] .reader-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: inherit; }
 
 /* ───────────── Bosh sahifa ───────────── */
-[data-ui="zamonaviy"] body .app-shell.show-mobile-home .app-header:not(.is-scrolled) {
-  background: #ffffffe6; box-shadow: 0 1px 0 var(--z-line);
+@media (min-width: 981px) {
+  [data-ui="zamonaviy"] body .app-shell.show-mobile-home .app-header:not(.is-scrolled) {
+    background: #ffffffe6; box-shadow: 0 1px 0 var(--z-line);
+  }
 }
 [data-ui="zamonaviy"] body:has(.show-mobile-home),
 [data-ui="zamonaviy"] .show-mobile-home .workspace,
@@ -841,7 +898,7 @@ html[data-ui="zamonaviy"] {
   [data-ui="zamonaviy"] .ab-hero-copy { display: none; }
   /* Video ekran balandligiga sig'adi: navbar, tepadagi 12px, pastki menyu (56px, chekkadan 8px yoki xavfsiz hudud)
      va uning o'rtadagi «Do'kon» tugmasi chiqib turadigan 24px + 12px oraliq ayiriladi. */
-  [data-ui="zamonaviy"] .ab-hero .ab-video { --ab-chrome: calc(var(--app-header-h, 58px) + 104px + max(8px, env(safe-area-inset-bottom))); max-width: none; margin-inline: auto; }
+  [data-ui="zamonaviy"] .ab-hero .ab-video { --ab-chrome: calc(var(--safe-top, 0px) + var(--app-header-h, 58px) + 104px + max(8px, env(safe-area-inset-bottom))); max-width: none; margin-inline: auto; }
   [data-ui="zamonaviy"] .ab-hero .ab-video.is-portrait {
     width: min(100%, calc((100vh - var(--ab-chrome)) * 9 / 16));
     width: min(100%, calc((100svh - var(--ab-chrome)) * 9 / 16));

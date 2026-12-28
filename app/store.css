@@ -515,7 +515,7 @@
 
 /* Savat bo'limi: Oxirgi xaridlar | Savat | Baholar; Hisobim orqaga tugmasi; baholar ro'yxati */
 .sa-subtabs { margin-bottom: 14px; }
-.sa-back { position: sticky; top: 8px; z-index: 2; margin-bottom: 8px; justify-self: start; }
+.sa-back { position: sticky; top: calc(8px + var(--safe-top, 0px)); z-index: 2; margin-bottom: 8px; justify-self: start; }
 .sa-reviews { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .sa-review { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; width: 100%; padding: 12px; border: 1px solid #e3d9c2; border-radius: 14px; background: #fffdf7; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .sa-review:disabled { cursor: default; }
