@@ -810,7 +810,15 @@ export const storeMessages = sqliteTable("store_messages", {
   bookTitle: text("book_title"),
   imageFile: text("image_file"),
   createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
-}, (t) => [index("idx_store_messages_user").on(t.shopId, t.userId, t.id), index("idx_store_messages_order").on(t.orderId, t.id)]);
+  /** Muallif xabarni oxirgi marta tahrirlagan yoki o'chirgan vaqt (jonli yangilanish ham shundan biladi). */
+  changedAt: text("changed_at"),
+  /** O'chirilgan: matn, rasm va qo'shimchalar tozalanadi, o'rnida «Xabar o‘chirildi» qoladi. */
+  deleted: integer("deleted", { mode: "boolean" }).notNull().default(false),
+}, (t) => [
+  index("idx_store_messages_user").on(t.shopId, t.userId, t.id),
+  index("idx_store_messages_order").on(t.orderId, t.id),
+  index("idx_store_messages_changed").on(t.changedAt),
+]);
 
 /** Bir Ilm'ning ijtimoiy tarmoq havolalari (telegram, youtube, instagram, facebook) — admin kiritadi. */
 /** Donat rekvizitlari: bitta qator (id = "main"); faqat admin o'zgartiradi. */

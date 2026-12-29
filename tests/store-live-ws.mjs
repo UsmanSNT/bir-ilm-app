@@ -143,6 +143,16 @@ try {
   assert.ok(!JSON.stringify(staffPing).includes("Salom"), "Belgida matn yo'q");
   await b.next((m) => changed(m), "xaridorning o'ziga ham (boshqa qurilmalari uchun)");
 
+  // Xaridor xabarini tahrirladi va o'chirdi → xodimga har safar belgi.
+  const oneMessage = await load("app/api/v1/store/chat/messages/[id]/route.ts");
+  const { id: sentId } = sqlite.prepare("SELECT max(id) AS id FROM store_messages WHERE user_id = ?").get(buyer.userId);
+  await quiet(400);
+  s.inbox.length = 0;
+  for (const [method, body] of [["PATCH", { body: "Tahrirlandi" }], ["DELETE", undefined]]) {
+    await call(oneMessage[method], `/api/v1/store/chat/messages/${sentId}`, { method, cookie: buyer.cookie, body, params: { id: String(sentId) } });
+    await s.next((m) => changed(m) && m.userIds.includes(buyer.userId), `xodimga ${method}`);
+  }
+
   // Boshqa xaridor yozdi → xodim biladi, birinchi xaridor — yo'q.
   await call(chat.POST, "/api/v1/store/chat", { method: "POST", cookie: other.cookie, body: { body: "Men ham so'rayman" }, expect: 201 });
   await s.next((m) => changed(m) && m.userIds.includes(other.userId), "xodimga ikkinchi xaridor");

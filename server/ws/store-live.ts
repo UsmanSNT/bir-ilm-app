@@ -3,6 +3,7 @@
  * o'zgarishlar bazadan kuzatiladi: kimdir kuzatayotgan paytdagina, qisqa oraliqda yengil so'rov bilan.
  *
  *   • Yangi xabarlar — store_messages.id o'sishi (kimning yozishmasi ekani bilan).
+ *   • Tahrirlangan yoki o'chirilgan xabarlar — store_messages.changed_at o'sishi.
  *   • O'qildi belgisi, holat, biriktirish, «hal qilingan» — yozishma/buyurtma qatorining imzosi.
  *
  * Xaridorga faqat o'z yozishmalari haqida, xodimga (chat huquqi bilan) faqat o'z do'konlari yozishmalari haqida belgi ketadi.
@@ -34,6 +35,7 @@ const watchers = new Map<WebSocket, Watcher>();
 let timer: ReturnType<typeof setInterval> | null = null;
 let ticking = false;
 let lastMessageId = -1;
+let lastChangedAt = "";
 let signatures = new Map<string, string>();
 
 function send(ws: WebSocket, msg: StoreLiveServerMessage) {
@@ -74,12 +76,14 @@ export function resetStoreLive(): void {
   if (timer) clearInterval(timer);
   timer = null;
   lastMessageId = -1;
+  lastChangedAt = "";
   signatures = new Map();
 }
 
 async function start(db: Database) {
   // Boshlang'ich holat: shu paytdan keyingi o'zgarishlargina belgilanadi.
   lastMessageId = await maxMessageId(db);
+  lastChangedAt = await maxChangedAt(db);
   signatures = await readSignatures(db);
   timer = setInterval(() => {
     if (ticking) return;
@@ -94,6 +98,11 @@ async function start(db: Database) {
 async function maxMessageId(db: Database): Promise<number> {
   const [row] = await db.select({ id: sql<number>`coalesce(max(${storeMessages.id}), 0)` }).from(storeMessages);
   return Number(row?.id ?? 0);
+}
+
+async function maxChangedAt(db: Database): Promise<string> {
+  const [row] = await db.select({ at: sql<string>`coalesce(max(${storeMessages.changedAt}), '')` }).from(storeMessages);
+  return row?.at ?? "";
 }
 
 /** Har (do'kon, xaridor) uchun bitta satr — kaliti `<do'kon>|<xaridor>`: umumiy yozishma va buyurtmalar holati. */
@@ -133,6 +142,18 @@ async function tick(db: Database) {
     changed.add(`${m.shopId}|${m.userId}`);
     if (m.orderId) changedOrders.set(m.orderId, m.shopId);
     lastMessageId = Math.max(lastMessageId, m.id);
+  }
+
+  const edited = await db
+    .select({ at: storeMessages.changedAt, shopId: storeMessages.shopId, userId: storeMessages.userId, orderId: storeMessages.orderId })
+    .from(storeMessages)
+    .where(gt(storeMessages.changedAt, lastChangedAt))
+    .orderBy(storeMessages.changedAt)
+    .limit(500);
+  for (const m of edited) {
+    changed.add(`${m.shopId}|${m.userId}`);
+    if (m.orderId) changedOrders.set(m.orderId, m.shopId);
+    lastChangedAt = m.at!;
   }
 
   const next = await readSignatures(db);

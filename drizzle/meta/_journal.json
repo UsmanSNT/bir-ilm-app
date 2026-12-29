@@ -414,6 +414,13 @@
       "when": 1798421985538,
       "tag": "0058_admin_center",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "6",
+      "when": 1798553339437,
+      "tag": "0059_store_message_edit",
+      "breakpoints": true
     }
   ]
 }

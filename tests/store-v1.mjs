@@ -389,6 +389,40 @@ try {
   assert.equal(sqlite.prepare("SELECT admin_unread FROM store_threads WHERE user_id = ?").get(buyer.userId).admin_unread, 1, "Chek rasmi adminda o'qilmagan");
   console.log("PASS: Do'kon chati: buyurtma chatga tushadi, o'qilmaganlar, javob, chek rasmi (egasi va admin).");
 
+  // --- O'z xabarini tahrirlash va o'chirish ---------------------------------
+  const oneMessage = await load("app/api/v1/store/chat/messages/[id]/route.ts");
+  const change = (who, id, method, expect, body) => who.call(oneMessage[method], `/api/v1/store/chat/messages/${id}`, { method, params: { id: String(id) }, body, expect });
+  const say = async (body, extra = {}) => (await buyer.call(chat.POST, "/api/v1/store/chat", { method: "POST", body: { body, ...extra }, expect: 201 })).data;
+  const mineMsg = await say("Xato matn");
+  assert.ok(mineMsg.canEdit && mineMsg.canDelete && !mineMsg.edited && !mineMsg.deleted);
+  for (const who of [other, admin]) {
+    await change(who, mineMsg.id, "PATCH", 404, { body: "begona" });
+    await change(who, mineMsg.id, "DELETE", 404);
+  }
+  await change(buyer, mineMsg.id, "PATCH", 422, { body: "  " });
+  await change(buyer, "abc", "DELETE", 404);
+  const fixed = (await change(buyer, mineMsg.id, "PATCH", 200, { body: "To'g'ri matn" })).data;
+  assert.deepEqual([fixed.body, fixed.edited], ["To'g'ri matn", true]);
+  const previewOf = () => sqlite.prepare("SELECT last_preview AS p FROM store_threads WHERE user_id = ?").get(buyer.userId).p;
+  assert.equal(previewOf(), "To'g'ri matn", "Ro'yxatdagi matn ham yangilanadi");
+  const adminView = (await admin.call(adminChat.GET, `/api/v1/admin/store-chat/${buyer.userId}`, { params: { userId: buyer.userId } })).data.messages;
+  assert.equal(adminView.find((m) => m.id === mineMsg.id).canDelete, false, "Xodim xaridor xabarini o'zgartirmaydi");
+  assert.equal(adminView.find((m) => m.id === reply.id).canEdit, true, "Xodim o'z javobini tahrirlay oladi");
+  await change(buyer, reply.id, "DELETE", 404);
+
+  await change(buyer, receipt.payload.data.id, "PATCH", 400, { body: "rasm" });
+  await change(buyer, receipt.payload.data.id, "DELETE", 200);
+  assert.equal(previewOf(), "To'g'ri matn", "Eski xabar o'chsa, so'nggi matn o'zgarmaydi");
+  assert.equal((await fetchImage(buyer)).status, 404, "Rasm fayli ham o'chadi");
+  const gone = (await change(buyer, mineMsg.id, "DELETE", 200)).data;
+  assert.deepEqual([gone.body, gone.deleted, gone.canEdit, gone.canDelete], ["Xabar o‘chirildi", true, false, false]);
+  assert.equal(previewOf(), "Xabar o‘chirildi");
+  await change(buyer, mineMsg.id, "PATCH", 404, { body: "qayta" });
+  assert.equal((await change(admin, reply.id, "DELETE", 200)).data.deleted, true);
+  assert.equal((await buyer.call(chat.GET, "/api/v1/store/chat")).data.messages.find((m) => m.id === reply.id).body, "Xabar o‘chirildi", "Xaridorda ham o'chadi");
+  await change(buyer, ochat.messages[0].id, "DELETE", 400);
+  console.log("PASS: Xabarni tahrirlash va o'chirish: faqat muallif, buyurtma xabarlari o'zgarmaydi.");
+
   // --- AI: kalitsiz 503, mehmon 401 bo'lmasdan oldin sozlama tekshiriladi --
   delete process.env.GEMINI_API_KEY;
   await buyer.call(ai.POST, "/api/v1/store/ai", { method: "POST", body: { mode: "chat", messages: [{ role: "user", text: "Salom" }] }, expect: 503 });

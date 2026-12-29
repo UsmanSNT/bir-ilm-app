@@ -299,6 +299,10 @@ export const storeMessageSchema = z.object({
 });
 export type StoreMessageInput = z.infer<typeof storeMessageSchema>;
 
+/** O'z xabarini tahrirlash: faqat matn. */
+export const storeMessageEditSchema = storeMessageSchema.pick({ body: true });
+export type StoreMessageEdit = z.infer<typeof storeMessageEditSchema>;
+
 export const STORE_CHAT_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 
 export type StoreMessageKind = "text" | "order" | "image" | "status" | "requisites" | "receipt" | "system";
@@ -326,6 +330,13 @@ export type StoreMessage = {
   bookTitle: string | null;
   imageUrl: string | null;
   createdAt: string;
+  /** Muallif matnni keyin o'zgartirgan. */
+  edited: boolean;
+  /** Muallif o'chirgan: `body` — «Xabar o‘chirildi», boshqa mazmun yo'q. */
+  deleted: boolean;
+  /** So'rov yuborgan odam shu xabarni tahrirlashi / o'chirishi mumkinmi (faqat o'zi yozgani). */
+  canEdit: boolean;
+  canDelete: boolean;
 };
 
 /** Xaridorning yozishmasi. `unread` — o'qilmagan admin javoblari (ochilganda nolga tushadi). */
