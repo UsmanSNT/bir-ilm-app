@@ -476,6 +476,10 @@ button.sd-row:hover { background: var(--qogoz); }
 .sc-meta { display: flex; align-items: center; justify-content: flex-end; gap: 6px; font-size: 11px; opacity: .8; }
 .sc-meta em { display: inline-flex; align-items: center; gap: 3px; padding: 0 6px; border-radius: 6px; background: #0000000f; font-style: normal; font-weight: 750; }
 .sc-msg.is-mine .sc-meta em { background: #ffffff26; }
+.sc-more { position: relative; display: grid; place-items: center; width: 28px; height: 22px; margin: -3px -6px -3px 0; padding: 0; border: 0; border-radius: 8px; background: none; color: inherit; }
+.sc-more::after { content: ""; position: absolute; inset: -10px -6px; }
+.sc-more:hover { background: #00000014; }
+.sc-msg.is-deleted > p { font-style: italic; opacity: .75; }
 .sc-tag { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; font-weight: 800; opacity: .85; }
 .sc-image { display: block; padding: 0; border: 0; background: none; }
 .sc-image img { display: block; max-width: 100%; max-height: 280px; border-radius: 12px; object-fit: cover; }
