@@ -23,7 +23,7 @@ export function loginConfig(request: Request) {
     ? { clientId: env.GOOGLE_CLIENT_ID.trim(), clientSecret: env.GOOGLE_CLIENT_SECRET.trim() }
     : null;
   const telegram = env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_BOT_USERNAME
-    ? { token: env.TELEGRAM_BOT_TOKEN.trim(), username: env.TELEGRAM_BOT_USERNAME.trim().replace(/^@/, "") }
+    ? { token: env.TELEGRAM_BOT_TOKEN.trim(), username: env.TELEGRAM_BOT_USERNAME.trim().replace(/^@/, ""), botId: env.TELEGRAM_BOT_TOKEN.trim().split(":")[0] }
     : null;
   return { publicUrl, google, telegram };
 }
@@ -104,8 +104,9 @@ function safeEqual(a: string, b: string): boolean {
 /** https://core.telegram.org/widgets/login#checking-authorization */
 export async function telegramProfile(botToken: string, params: URLSearchParams): Promise<ProviderProfile> {
   const hash = params.get("hash") ?? "";
+  // `intent` — bizning parametr (kirish/ro'yxatdan o'tish), Telegram uni imzolamaydi.
   const fields = [...params.entries()]
-    .filter(([key]) => key !== "hash")
+    .filter(([key]) => key !== "hash" && key !== "intent")
     .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
     .map(([key, value]) => `${key}=${value}`)
     .join("\n");

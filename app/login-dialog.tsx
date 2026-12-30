@@ -1,34 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Send } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Info } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
-import { LOGIN_RESULT_EVENT, nativeAuth } from "@/lib/api/native-auth";
-import type { Viewer } from "@/shared/contract";
+import { LOGIN_RESULT_EVENT, nativeAuth, type LoginFailure } from "@/lib/api/native-auth";
+import { loadTelegramLogin, openTelegramLogin } from "@/lib/telegram-login";
+import type { AuthIntent, Viewer } from "@/shared/contract";
 import PasswordAuth, { type AuthMode } from "./password-auth";
-
-function TelegramButton({ bot }: { bot: string }) {
-  const host = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = host.current;
-    if (!el) return;
-    // Telegram'ning rasmiy vidjeti: bosilganda Telegram tasdiqlaydi va /api/auth/telegram/callback ga qaytaradi.
-    // Vidjet iframe — uni CSS bilan o'zgartirib bo'lmaydi, shuning uchun o'z konteynerida markazlanadi.
-    const script = document.createElement("script");
-    script.src = "https://telegram.org/js/telegram-widget.js?22";
-    script.async = true;
-    script.setAttribute("data-telegram-login", bot);
-    script.setAttribute("data-size", "large");
-    script.setAttribute("data-radius", "12");
-    script.setAttribute("data-auth-url", `${location.origin}/api/auth/telegram/callback`);
-    el.appendChild(script);
-    return () => {
-      el.innerHTML = "";
-    };
-  }, [bot]);
-  return <div ref={host} className="login-telegram" />;
-}
 
 function GoogleMark() {
   return (
@@ -41,67 +20,66 @@ function GoogleMark() {
   );
 }
 
-function SocialLogin({ viewer, mode }: { viewer: Viewer; mode: AuthMode }) {
-  const { google, telegramBot } = viewer.loginProviders;
+function TelegramMark() {
+  return (
+    <svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true">
+      <circle cx="24" cy="24" r="24" fill="#2AABEE" />
+      <path fill="#fff" d="M10.9 23.7c7-3 11.7-5.1 14-6 6.700-2.800 8.100-3.300 9-3.300.2 0 .6 0 .9.300.2.200.3.500.3.700v.8c-.4 3.800-1.900 13-2.700 17.200-.3 1.800-1 2.400-1.600 2.500-1.400.1-2.400-.9-3.700-1.800-2.100-1.400-3.200-2.200-5.200-3.500-2.300-1.500-.8-2.400.5-3.700.3-.4 6.300-5.800 6.400-6.300 0-.1 0-.3-.1-.4-.2-.1-.4-.1-.5-.1-.2 0-3.600 2.300-10.200 6.700-1 .7-1.800 1-2.600 1-.9 0-2.500-.5-3.700-.9-1.500-.5-2.700-.7-2.600-1.600.1-.5.700-1 1.800-1.600z" />
+    </svg>
+  );
+}
+
+/** Google | Telegram: ikkala yorliqda ham forma ostida, yonma-yon. */
+function SocialLogin({ viewer, intent }: { viewer: Viewer; intent: AuthIntent }) {
+  const { google, telegramBot, telegramBotId } = viewer.loginProviders;
   const native = nativeAuth();
   const [busy, setBusy] = useState(false);
 
-  // Ilovada kirish brauzerda tugaydi; xato bo'lsa ilova shu hodisani yuboradi.
+  // Skript oldindan yuklanadi: tasdiqlash oynasi bosish paytida darhol ochilmasa, brauzer uni bloklaydi.
   useEffect(() => {
-    const onResult = (event: Event) => {
-      setBusy(false);
-      toast.error(String((event as CustomEvent<string>).detail));
-    };
-    window.addEventListener(LOGIN_RESULT_EVENT, onResult);
-    return () => window.removeEventListener(LOGIN_RESULT_EVENT, onResult);
-  }, []);
+    if (telegramBotId && !native) loadTelegramLogin();
+  }, [telegramBotId, native]);
 
-  const startNative = async (provider: "google" | "telegram") => {
-    if (!native) return;
+  if (!google && !telegramBot) return null;
+
+  const start = async (provider: "google" | "telegram") => {
+    if (!native) {
+      if (provider === "google") location.assign(`/api/auth/google?intent=${intent}`);
+      else openTelegramLogin(telegramBotId, intent);
+      return;
+    }
     setBusy(true);
     try {
-      await native.login(provider);
+      await native.login(provider, intent);
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Kirishni boshlab bo'lmadi.");
     } finally {
       setBusy(false);
     }
   };
-
-  if (!google && !telegramBot) return null;
-  // Google/Telegram bilan birinchi kirishda hisob avtomatik ochiladi — ikkala yorliqda ham bir xil.
-  const verb = mode === "register" ? "orqali ro‘yxatdan o‘tish" : "bilan kirish";
+  const action = intent === "register" ? "orqali ro‘yxatdan o‘tish" : "orqali kirish";
 
   return (
-    <>
-      <div className="auth-social">
-        {telegramBot && (native ? (
-          <button type="button" className="auth-btn auth-btn-telegram" disabled={busy} onClick={() => void startNative("telegram")}>
-            <Send size={18} aria-hidden="true" /> Telegram {verb}
-          </button>
-        ) : (
-          <div className="auth-telegram-slot" aria-label={`Telegram ${verb}`}>
-            <TelegramButton bot={telegramBot} />
-          </div>
-        ))}
+    <div className="auth-social">
+      <p className="login-or"><span>yoki</span></p>
+      <div className="auth-social-row">
         {google && (
-          <a
-            className="auth-btn auth-btn-google"
-            href="/api/auth/google"
-            aria-disabled={busy}
-            onClick={native ? (e) => { e.preventDefault(); void startNative("google"); } : undefined}
-          >
-            <GoogleMark /> Google {verb}
-          </a>
+          <button type="button" className="auth-btn" disabled={busy} aria-label={`Google ${action}`} onClick={() => void start("google")}>
+            <GoogleMark /> Google
+          </button>
+        )}
+        {telegramBot && (
+          <button type="button" className="auth-btn" disabled={busy} aria-label={`Telegram ${action}`} onClick={() => void start("telegram")}>
+            <TelegramMark /> Telegram
+          </button>
         )}
       </div>
-      <p className="login-or"><span>yoki email bilan</span></p>
-    </>
+    </div>
   );
 }
 
 const HEADINGS: Record<AuthMode, { title: string; sub: string }> = {
-  login: { title: "Xush kelibsiz", sub: "Mutolaangiz, postlaringiz va do‘stlaringiz sizni kutmoqda." },
+  login: { title: "Xush kelibsiz", sub: "Mutolaangiz va do‘stlaringiz sizni kutmoqda." },
   register: { title: "Bir Ilm’ga qo‘shiling", sub: "Bir hafta. Bir kitob. Bir qadam oldinga." },
   forgot: { title: "Parolni tiklash", sub: "Emailingizni yozing — tiklash havolasini yuboramiz." },
 };
@@ -110,47 +88,62 @@ const HEADINGS: Record<AuthMode, { title: string; sub: string }> = {
  * Oyna ichidagi qism. DialogContent yopilganda o'chiriladi, shuning uchun har ochilishda
  * rejim boshidan (`initialMode`) boshlanadi — «Parolni tiklash» holati qolib ketmaydi.
  */
-function LoginPanel({ viewer, initialMode }: { viewer: Viewer; initialMode: AuthMode }) {
+function LoginPanel({ viewer, initialMode, initialNotice }: { viewer: Viewer; initialMode: AuthMode; initialNotice: string }) {
   const [mode, setMode] = useState<AuthMode>(initialMode);
+  const [notice, setNotice] = useState(initialNotice);
   const heading = HEADINGS[mode];
+  const switchTo = (next: AuthMode) => {
+    setMode(next);
+    setNotice("");
+  };
+
+  // Ilovada Google/Telegram brauzerda tugaydi; muvaffaqiyatsiz bo'lsa ilova shu hodisani yuboradi.
+  useEffect(() => {
+    const onResult = (event: Event) => {
+      const { message, unregistered } = (event as CustomEvent<LoginFailure>).detail;
+      if (!unregistered) return void toast.error(message);
+      setMode("register");
+      setNotice(message);
+    };
+    window.addEventListener(LOGIN_RESULT_EVENT, onResult);
+    return () => window.removeEventListener(LOGIN_RESULT_EVENT, onResult);
+  }, []);
 
   return (
-    <>
-      <div className="auth-peshtoq" aria-hidden="true">
-        <span className="auth-seal">
-          {/* eslint-disable-next-line @next/next/no-img-element -- kichik statik belgi, optimizatsiya shart emas */}
-          <img src="/assets/bir-ilm-mark.webp" alt="" width={52} height={52} />
-        </span>
-      </div>
-      <div className="auth-body">
-        <DialogTitle className="auth-title">{heading.title}</DialogTitle>
-        <DialogDescription className="auth-sub">{heading.sub}</DialogDescription>
+    <div className="auth-panel">
+      {/* eslint-disable-next-line @next/next/no-img-element -- kichik statik belgi, optimizatsiya shart emas */}
+      <img className="auth-logo" src="/assets/bir-ilm-mark.webp" alt="" width={72} height={72} />
+      <DialogTitle className="auth-title">{heading.title}</DialogTitle>
+      <DialogDescription className="auth-sub">{heading.sub}</DialogDescription>
 
-        {mode !== "forgot" && (
-          <div className="auth-tabs" role="tablist" aria-label="Kirish turi">
-            <button type="button" role="tab" aria-selected={mode === "login"} onClick={() => setMode("login")}>Kirish</button>
-            <button type="button" role="tab" aria-selected={mode === "register"} onClick={() => setMode("register")}>Ro‘yxatdan o‘tish</button>
-          </div>
-        )}
+      {mode !== "forgot" && (
+        <div className="auth-tabs" role="tablist" aria-label="Kirish turi">
+          <button type="button" role="tab" aria-selected={mode === "login"} onClick={() => switchTo("login")}>Kirish</button>
+          <button type="button" role="tab" aria-selected={mode === "register"} onClick={() => switchTo("register")}>Ro‘yxatdan o‘tish</button>
+        </div>
+      )}
+      {notice && <p className="auth-notice" role="status"><Info size={18} aria-hidden="true" />{notice}</p>}
 
-        {mode !== "forgot" && <SocialLogin viewer={viewer} mode={mode} />}
-        <PasswordAuth canReset={viewer.loginProviders.passwordReset} mode={mode} onModeChange={setMode} />
-      </div>
-    </>
+      <PasswordAuth canReset={viewer.loginProviders.passwordReset} mode={mode} onModeChange={switchTo}>
+        {mode !== "forgot" && <SocialLogin viewer={viewer} intent={mode} />}
+      </PasswordAuth>
+    </div>
   );
 }
 
 /** Kirish oynasi — barcha joylarda yagona. Asosiy sahifa tarkibiga aralashmaydi; ochiladi/yopiladi. */
-export function LoginDialog({ viewer, open, onOpenChange, initialMode = "login" }: {
+export function LoginDialog({ viewer, open, onOpenChange, initialMode = "login", notice = "" }: {
   viewer: Viewer;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialMode?: Exclude<AuthMode, "forgot">;
+  /** Oyna ochilganda ko'rinadigan izoh (masalan, hisob hali ro'yxatdan o'tmagan). */
+  notice?: string;
 }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="auth-dialog">
-        <LoginPanel viewer={viewer} initialMode={initialMode} />
+      <DialogContent className="auth-dialog auth-login" onOpenAutoFocus={(e) => { e.preventDefault(); (e.currentTarget as HTMLElement).focus(); }}>
+        <LoginPanel viewer={viewer} initialMode={initialMode} initialNotice={notice} />
       </DialogContent>
     </Dialog>
   );

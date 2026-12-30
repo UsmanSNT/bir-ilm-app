@@ -40,10 +40,11 @@ Asl logo va illyustratsiyalar `public/assets/README.md` orqali ulanadi. Kitob mu
 
 ## Email va parol bilan kirish
 
-- Kirish oynasida (Profil, Suhbat, Do‘kon) Google/Telegram tugmalari ostida **Email bilan kirish** formasi bor: «Kirish», «Hisob ochish», «Parolni unutdingizmi?».
+- **Kirish**: ism yoki tahallus + parol (email yozilsa ham ishlaydi). **Ro‘yxatdan o‘tish**: ism, email, parol. Ikkalasining ostida **Google | Telegram** tugmalari.
+- Ro‘yxatdan o‘tganda ismdan tahallus olinadi («G‘ulom Aliyev» → `gulom_aliyev`), agar u bo‘sh bo‘lsa. Bir xil ismli hisoblarda ism bilan shu tahallus egasi kiradi, boshqalari tahallus yoki email bilan kiradi. Tahallus profilda o‘zgartiriladi.
 - Ro‘yxatdan o‘tganda hozirgi mehmon ma’lumotlari (savat, progress, postlar) shu hisobga o‘tadi.
 - Parollar PBKDF2-SHA256 (600 000 iteratsiya, tasodifiy tuz) bilan xeshlanadi; ochiq parol hech qayerda saqlanmaydi.
-- Urinishlar cheklangan: kirish — IP va email bo‘yicha 15 daqiqada 10 ta; tiklash so‘rovi — 15 daqiqada 3 ta.
+- Urinishlar cheklangan: kirish — IP va hisob bo‘yicha 15 daqiqada 10 ta; tiklash so‘rovi — 15 daqiqada 3 ta.
 - **Parolni tiklash** havolasi 30 daqiqa amal qiladi, bir martalik; ishlatilganda shu hisobning barcha qurilmalardagi kirishlari yopiladi. Yuborish kanallari:
   - Email: `RESEND_API_KEY` va `MAIL_FROM` (resend.com, masalan `Bir Ilm <noreply@birilm.uz>`; domen Resend'da tasdiqlangan bo‘lishi kerak).
   - Telegram: foydalanuvchi hisobiga Telegram ham bog‘langan bo‘lsa, `TELEGRAM_BOT_TOKEN` orqali bot xabari ham yuboriladi.
@@ -79,6 +80,8 @@ set "TELEGRAM_BOT_USERNAME=bot_nomi_@siz"
 ```
 
 Qiymatni qo‘shtirnoq ichida yozing (`%`, `&`, `!` belgilari cmd'ni buzmasin). Saqlagach saytni qayta ishga tushiring: `schtasks /end /tn "BirIlm-Site"`, keyin `schtasks /run /tn "BirIlm-Site"`. Tugmalar faqat tegishli sirlar bor bo‘lganda ko‘rinadi.
+
+**Kirish va ro‘yxatdan o‘tish ajratilgan:** «Kirish» yorlig‘idagi Google/Telegram faqat avval ro‘yxatdan o‘tgan hisobni kiritadi. Notanish hisob uchun akkaunt ochilmaydi — oyna «Ro‘yxatdan o‘tish» yorlig‘ida izoh bilan ochiladi.
 
 **Google:** [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials) → *Create credentials → OAuth client ID* → *Web application*. *Authorized redirect URIs*: `https://birilm.uz/api/auth/google/callback`. OAuth consent screen'da ilova nomi va support email to‘ldiriladi. `GOOGLE_CLIENT_ID` va `GOOGLE_CLIENT_SECRET` shu yerdan.
 
@@ -271,7 +274,7 @@ Faqat qayta ishga tushirish kerak bo‘lsa (kod o‘zgarmagan): `scripts\restart
 
 ## Mehmon kirish sahifasi; Telegram tekshiruvi
 
-- Kirish yagona modal oynada (`app/login-dialog.tsx`): Google, Telegram (sozlangan bo'lsa) va email forma. Asosiy sahifalarga forma yoki matn qo'shilmaydi.
+- Kirish yagona modal oynada (`app/login-dialog.tsx`): ism/parol formasi va uning ostida Google | Telegram (sozlangan bo'lsa). Asosiy sahifalarga forma yoki matn qo'shilmaydi.
 - Shaxsiy sahifada mehmon faqat «Kirish yoki ro‘yxatdan o‘tish» tugmasini ko'radi.
 - Suhbat bo'limida kirish so'ralmaydi, faqat suhbatga qo'shilish tugmasi bosilganda modal ochiladi. «Fikr yozish» kartasi olib tashlandi: yozuvlar hamjamiyatga chiqadi.
 - Hamjamiyat va Book Store da kirish talab qilinsa ham shu modal ochiladi.

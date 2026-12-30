@@ -13,8 +13,18 @@ function newUserId(): string {
   return `reader_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
 }
 
+/** Bu Google/Telegram hisobi avval ro'yxatdan o'tganmi. */
+export async function isProviderRegistered(db: Database, profile: Pick<ProviderProfile, "provider" | "subject">): Promise<boolean> {
+  const row = await db.query.authAccounts.findFirst({
+    where: and(eq(authAccounts.provider, profile.provider), eq(authAccounts.subject, profile.subject)),
+    columns: { id: true },
+  });
+  return Boolean(row);
+}
+
 /**
- * Kirgan hisobning foydalanuvchisini qaytaradi.
+ * Kirgan hisobning foydalanuvchisini qaytaradi. «Kirish» yorlig'idan kelgan notanish hisob bu yergacha
+ * yetmaydi — uni `isProviderRegistered` oldinroq to'xtatadi (server/auth/login-flow.ts).
  *
  * Hisob birinchi marta kirayotgan bo'lsa, hozirgi mehmon akkauntga bog'lanadi —
  * shunda postlar, progress va rollar yo'qolmaydi. Faqat hozirgi akkauntda shu

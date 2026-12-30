@@ -1,7 +1,8 @@
 /** Google/Telegram qaytgandan keyingi umumiy qadam: akkaunt, sessiya, cookie, qaytish. */
 import { tryGetDb, type Database } from "@/server/db/client";
 import { ApiException } from "@/server/http/errors";
-import { signInWithProvider } from "@/server/services/accounts";
+import { isProviderRegistered, signInWithProvider } from "@/server/services/accounts";
+import { LOGIN_UNREGISTERED, type AuthIntent } from "@/shared/contract";
 import { resolveIdentity, sessionCookie } from "./identity";
 import { createHandoff, peekAppFlow, takeAppFlow } from "./link-codes";
 import { loginConfig, LoginError, type ProviderProfile } from "./providers";
@@ -49,7 +50,7 @@ export async function beginFlow(request: Request, headers: Headers): Promise<str
   return null;
 }
 
-export function backToApp(request: Request, result: "ok" | "error" | "2fa", message?: string, headers = new Headers()): Response {
+export function backToApp(request: Request, result: "ok" | "error" | "2fa" | typeof LOGIN_UNREGISTERED, message?: string, headers = new Headers()): Response {
   const url = new URL("/", loginConfig(request).publicUrl);
   url.searchParams.set("login", result);
   if (message) url.searchParams.set("message", message.slice(0, 160));
@@ -83,7 +84,18 @@ function returnToApp(params: Record<string, string>, headers: Headers): Response
   );
 }
 
-export async function finishLogin(request: Request, loadProfile: () => Promise<ProviderProfile>): Promise<Response> {
+/** «Kirish» tugmasi bilan kelgan, lekin hali ro'yxatdan o'tmagan hisob. */
+class UnregisteredError extends LoginError {
+  constructor(provider: ProviderProfile["provider"]) {
+    const name = provider === "google" ? "Google" : "Telegram";
+    super(`Bu ${name} hisobi hali ro‘yxatdan o‘tmagan. Avval ro‘yxatdan o‘ting — keyingi safar bir bosishda kirasiz.`);
+  }
+}
+
+/**
+ * `intent` — tugma qaysi yorliqda bosilgani: `login` notanish hisobga yangi akkaunt ochmaydi.
+ */
+export async function finishLogin(request: Request, intent: AuthIntent, loadProfile: () => Promise<ProviderProfile>): Promise<Response> {
   const headers = new Headers();
   headers.append("Set-Cookie", stateCookie(request, "", 0));
   const flow = readCookie(request, APP_FLOW_COOKIE);
@@ -93,6 +105,7 @@ export async function finishLogin(request: Request, loadProfile: () => Promise<P
     const profile = await loadProfile();
     const db = await tryGetDb();
     if (!db) throw new LoginError("Ma'lumotlar bazasi ulanmagan.");
+    if (intent === "login" && !(await isProviderRegistered(db, profile))) throw new UnregisteredError(profile.provider);
     if (flow) return await finishAppLogin(db, flow, profile, headers);
 
     const current = await resolveIdentity(request);
@@ -113,7 +126,9 @@ export async function finishLogin(request: Request, loadProfile: () => Promise<P
     const known = error instanceof LoginError || error instanceof ApiException;
     const message = known ? error.message : "Kirishda kutilmagan xato.";
     if (!known) console.error("[auth] login failed:", error);
-    return flow ? returnToApp({ error: message }, headers) : backToApp(request, "error", message, headers);
+    const unregistered = error instanceof UnregisteredError;
+    if (flow) return returnToApp({ error: message, ...(unregistered ? { reason: LOGIN_UNREGISTERED } : {}) }, headers);
+    return backToApp(request, unregistered ? LOGIN_UNREGISTERED : "error", message, headers);
   }
 }
 

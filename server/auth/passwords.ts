@@ -1,5 +1,5 @@
 /**
- * Email + parol bilan kirish va parolni tiklash.
+ * Ism/tahallus/email + parol bilan kirish va parolni tiklash.
  *
  * - Parol: PBKDF2-HMAC-SHA256, 600 000 iteratsiya (OWASP 2023), 16 baytli tasodifiy tuz.
  *   Format: `pbkdf2-sha256$<iteratsiya>$<tuz b64>$<xesh b64>` — keyinchalik kuchaytirish oson.
@@ -8,12 +8,12 @@
  * - Tiklash havolasi: 32 bayt token, bazada faqat SHA-256 xeshi, 30 daqiqa, bir martalik;
  *   ishlatilganda foydalanuvchining barcha sessiyalari yopiladi.
  */
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, ne, sql, type SQLWrapper } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
 import { ApiException, badRequest, unauthorized } from "@/server/http/errors";
 import { ensureUser } from "@/server/services/social";
-import type { ChangePasswordInput, PasswordLoginInput, RegisterInput } from "@/shared/contract";
+import { normalizeUsername, usernameFromName, type ChangePasswordInput, type RegisterInput } from "@/shared/contract";
 import { generateToken } from "./identity";
 import { hashToken } from "./sessions";
 
@@ -101,36 +101,81 @@ export async function registerWithPassword(db: Database, currentUserId: string, 
   if (await emailAccount(db, input.email)) {
     throw new ApiException("bad_request", "Bu email bilan hisob bor. «Kirish» yoki «Parolni unutdingizmi?» dan foydalaning.", 409);
   }
-  const hasEmail = await db.query.authAccounts.findFirst({
-    where: and(eq(authAccounts.userId, currentUserId), eq(authAccounts.provider, "email")),
-    columns: { id: true },
-  });
-  const userId = hasEmail ? newUserId() : currentUserId;
+  const linked = await db.query.authAccounts.findMany({ where: eq(authAccounts.userId, currentUserId), columns: { provider: true } });
+  const userId = linked.some((a) => a.provider === "email") ? newUserId() : currentUserId;
+  // Yangi hisobda formadagi ism yoziladi: foydalanuvchi keyin aynan shu ism bilan kiradi.
+  const isNewAccount = userId !== currentUserId || linked.length === 0;
   const hash = await hashPassword(input.password);
 
   await ensureUser(db, userId);
-  const user = await db.query.users.findFirst({ where: eq(users.id, userId), columns: { name: true } });
+  const user = await db.query.users.findFirst({ where: eq(users.id, userId), columns: { name: true, username: true } });
   const taken = () => new ApiException("bad_request", "Bu email bilan hisob bor. «Kirish» yoki «Parolni unutdingizmi?» dan foydalaning.", 409);
   try {
     await db.batch([
     db.insert(authAccounts).values({ provider: "email", subject: input.email, userId, email: input.email, displayName: input.name }),
     db.insert(userPasswords).values({ userId, hash }).onConflictDoUpdate({ target: userPasswords.userId, set: { hash, updatedAt: new Date().toISOString() } }),
-    ...(user?.name === "Kitobxon" || !user ? [db.update(users).set({ name: input.name, email: input.email }).where(eq(users.id, userId))] : []),
+    ...(isNewAccount || user?.name === "Kitobxon" ? [db.update(users).set({ name: input.name, email: input.email }).where(eq(users.id, userId))] : []),
     ]);
   } catch (error) {
     // Parallel ro'yxatdan o'tish: noyob indeks ikkinchisini to'xtatadi.
     if (await emailAccount(db, input.email)) throw taken();
     throw error;
   }
+  if (isNewAccount && !user?.username) await claimUsername(db, userId, input.name);
   return userId;
 }
 
-/** Email + parol tekshiruvi. Xato bo'lsa — umumiy xabar (qaysi biri noto'g'riligi aytilmaydi). */
-export async function loginWithPassword(db: Database, input: PasswordLoginInput): Promise<string> {
-  const account = await emailAccount(db, input.email);
-  const stored = account ? await db.query.userPasswords.findFirst({ where: eq(userPasswords.userId, account.userId) }) : null;
-  const ok = await verifyPassword(input.password, stored?.hash ?? (await dummy()));
-  if (!account || !stored || !ok) throw unauthorized("Email yoki parol noto'g'ri.");
+/** Ismdan tahallus: bo'sh bo'lsa beriladi, band bo'lsa jim o'tkaziladi (keyin profilda tanlaydi). */
+async function claimUsername(db: Database, userId: string, name: string): Promise<void> {
+  const username = usernameFromName(name);
+  if (!username) return;
+  const taken = await db.query.users.findFirst({ where: eq(users.username, username), columns: { id: true } });
+  if (taken) return;
+  await db
+    .update(users)
+    .set({ username })
+    .where(eq(users.id, userId))
+    .catch((error: unknown) => console.error("[auth] tahallus berilmadi:", error)); // parallel so'rov olib qo'ygan bo'lishi mumkin
+}
+
+/** Ismlarni solishtirish: katta-kichik harf va o‘/g‘ belgisining turli yozilishi farq qilmaydi. */
+const APOSTROPHES = ["‘", "’", "ʻ", "ʼ", "`"];
+const foldName = (value: string | SQLWrapper) =>
+  sql`lower(trim(${APOSTROPHES.reduce((text, mark) => sql`replace(${text}, ${mark}, ${"'"})`, sql`${value}`)}))`;
+
+export type LoginAccount = { userId: string | null; ambiguous: boolean };
+
+/**
+ * Kirish maydonidagi qiymat bo'yicha hisob: email → tahallus → ism (faqat paroli bor hisoblar orasida).
+ * Bir xil ismli hisoblar bo'lsa, tahallusi shu ismdan olingani tanlanadi; u ham bo'lmasa — `ambiguous`.
+ */
+export async function findLoginAccount(db: Database, login: string): Promise<LoginAccount> {
+  if (login.indexOf("@") > 0) {
+    return { userId: (await emailAccount(db, login.toLowerCase()))?.userId ?? null, ambiguous: false };
+  }
+  const withPassword = (where: ReturnType<typeof and>) =>
+    db
+      .select({ id: users.id, username: users.username })
+      .from(users)
+      .innerJoin(userPasswords, eq(userPasswords.userId, users.id))
+      .where(and(ne(users.status, "deleted"), where));
+
+  const [byUsername] = await withPassword(eq(users.username, normalizeUsername(login)));
+  if (byUsername) return { userId: byUsername.id, ambiguous: false };
+
+  const byName = await withPassword(sql`${foldName(users.name)} = ${foldName(login)}`);
+  if (byName.length <= 1) return { userId: byName[0]?.id ?? null, ambiguous: false };
+  const slug = usernameFromName(login);
+  const owner = slug ? byName.find((row) => row.username === slug) : undefined;
+  return { userId: owner?.id ?? null, ambiguous: !owner };
+}
+
+/** Parol tekshiruvi. Xato bo'lsa — umumiy xabar (hisob bor-yo'qligi aytilmaydi). */
+export async function loginWithPassword(db: Database, account: LoginAccount, password: string): Promise<string> {
+  const stored = account.userId ? await db.query.userPasswords.findFirst({ where: eq(userPasswords.userId, account.userId) }) : null;
+  const ok = await verifyPassword(password, stored?.hash ?? (await dummy()));
+  if (account.ambiguous) throw unauthorized("Bu ism bir nechta hisobda bor. Tahallus yoki email bilan kiring.");
+  if (!account.userId || !stored || !ok) throw unauthorized("Ism yoki parol noto'g'ri. Email bilan ham kirib ko'ring.");
   return account.userId;
 }
 

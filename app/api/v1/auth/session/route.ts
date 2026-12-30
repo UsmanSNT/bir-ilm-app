@@ -69,6 +69,7 @@ export const GET = defineRoute<undefined, Viewer>({
       loginProviders: {
         google: Boolean(config.google),
         telegramBot: config.telegram?.username ?? null,
+        telegramBotId: config.telegram?.botId ?? null,
         password: true,
         passwordReset: canSendEmail() || canSendTelegram(),
       },

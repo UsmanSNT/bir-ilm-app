@@ -140,6 +140,71 @@ try {
   await call(login.POST, "/api/v1/auth/login", { method: "POST", ip: "10.9.9.9", body: { email, password: "kitob-sevaman-1" }, expect: 429 });
   console.log("PASS: Kirish: umumiy xato xabari, boshqa qurilmadan kirish, IP bo'yicha cheklov.");
 
+  // --- Ism yoki tahallus bilan kirish ---------------------------------------------
+  const tag = crypto.randomUUID().slice(0, 6);
+  const signUp = async (name, password) => {
+    const client = await guest();
+    const mail = `test-${crypto.randomUUID().slice(0, 8)}@example.com`;
+    const { cookie } = await call(register.POST, "/api/v1/auth/register", { method: "POST", cookie: client.cookie, body: { name, email: mail, password }, expect: 201 });
+    return { ...client, cookie, mail };
+  };
+  const enter = (name, password, expect = 200) => call(login.POST, "/api/v1/auth/login", { method: "POST", body: { login: name, password }, expect });
+  const one = await signUp(`G‘ulom ${tag}`, "birinchi-parol-1");
+  assert.equal((await viewer(one.cookie)).username, `gulom_${tag}`, "Tahallus ismdan olinadi");
+  for (const id of [`G‘ulom ${tag}`, `g'ulom ${tag}`, `  Gʻulom ${tag} `, `gulom_${tag}`, `@Gulom_${tag}`, one.mail]) {
+    assert.equal((await enter(id, "birinchi-parol-1")).payload.data.userId, one.userId, `«${id}» bilan kirish`);
+  }
+  const badName = await enter(`G‘ulom ${tag}`, "noto'g'ri-parol", 401);
+  assert.equal(badName.payload.error.message, wrong.payload.error.message);
+  await enter("", "birinchi-parol-1", 422);
+  // Bir xil ism: birinchi egasi kira oladi, ikkinchisi tahallus yoki email bilan kiradi; parollar aralashmaydi.
+  const two = await signUp(`G'ulom ${tag}`, "ikkinchi-parol-2");
+  assert.equal((await viewer(two.cookie)).username, null, "Band tahallus berilmaydi");
+  assert.equal((await enter(`G'ulom ${tag}`, "birinchi-parol-1")).payload.data.userId, one.userId);
+  await enter(`G'ulom ${tag}`, "ikkinchi-parol-2", 401);
+  assert.equal((await enter(two.mail, "ikkinchi-parol-2")).payload.data.userId, two.userId);
+  sqlite.prepare("UPDATE users SET username = NULL WHERE id = ?").run(one.userId);
+  assert.match((await enter(`G'ulom ${tag}`, "birinchi-parol-1", 401)).payload.error.message, /bir nechta hisobda/);
+  console.log("PASS: Ism/tahallus/email bilan kirish: yozilish farqlari, bir xil ismlar, umumiy xato xabari.");
+
+  // --- Google: «Kirish» faqat ro'yxatdan o'tganlarga ------------------------------
+  {
+    process.env.GOOGLE_CLIENT_ID = "test-client";
+    process.env.GOOGLE_CLIENT_SECRET = "test-secret";
+    const start = await load("app/api/auth/google/route.ts");
+    const callback = await load("app/api/auth/google/callback/route.ts");
+    const sub = `google-${tag}`;
+    const claims = { iss: "https://accounts.google.com", aud: "test-client", exp: Math.floor(Date.now() / 1000) + 600, sub, email: `${sub}@example.com`, name: "Google Kitobxon" };
+    const resend = globalThis.fetch;
+    globalThis.fetch = async (url, init) => String(url) === "https://oauth2.googleapis.com/token"
+      ? Response.json({ id_token: `x.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.x` })
+      : resend(url, init);
+    const go = async (query, cookie, tamper = (state) => state) => {
+      const began = await start.GET(new Request(`${ORIGIN}/api/auth/google${query}`));
+      const state = new URL(began.headers.get("location")).searchParams.get("state");
+      const stateCookie = began.headers.getSetCookie().find((c) => c.startsWith("bir_oauth_state=")).split(";")[0];
+      const res = await callback.GET(new Request(`${ORIGIN}/api/auth/google/callback?code=c&state=${tamper(state)}`, { headers: { Cookie: [stateCookie, cookie].filter(Boolean).join("; ") } }));
+      const reader = res.headers.getSetCookie().find((c) => c.startsWith("bir_reader="));
+      return { result: new URL(res.headers.get("location")).searchParams.get("login"), cookie: reader?.split(";")[0] };
+    };
+    const newcomer = await guest();
+    for (const query of ["", "?intent=login"]) {
+      const refused = await go(query, newcomer.cookie);
+      assert.equal(refused.result, "unregistered");
+      assert.equal(refused.cookie, undefined);
+    }
+    assert.equal((await go("?intent=login", newcomer.cookie, (state) => state.replace("login", "register"))).result, "error", "Niyatni yo'lda o'zgartirib bo'lmaydi");
+    assert.equal((await viewer(newcomer.cookie)).signedIn, false);
+    const joined = await go("?intent=register", newcomer.cookie);
+    assert.equal(joined.result, "ok");
+    assert.equal((await viewer(joined.cookie)).userId, newcomer.userId);
+    const returning = await go("?intent=login");
+    assert.equal(returning.result, "ok");
+    assert.equal((await viewer(returning.cookie)).userId, newcomer.userId, "Keyingi safar bir bosishda kiradi");
+    globalThis.fetch = resend;
+    console.log("PASS: Google: notanish hisob «Kirish»dan o'tmaydi, ro'yxatdan o'tgach bir bosishda kiradi.");
+  }
+
   // --- Chiqish va qayta kirish (cookie sarlavhada birinchi bo'lmasa ham) -------
   // Brauzer cookie'larni yaratilish tartibida yuboradi: chiqishdan keyin yangi sessiya cookie'si
   // boshqalaridan (masalan, Cloudflare'ning __cf_bm) keyin turadi.

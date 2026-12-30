@@ -54,6 +54,14 @@ const RESERVED_USERNAMES = new Set(["admin", "administrator", "moderator", "biri
 /** «@Ali_99 » → «ali_99». */
 export const normalizeUsername = (value: string) => value.trim().replace(/^@+/, "").toLowerCase();
 
+/**
+ * Ismdan tahallus: «G‘ulom Aliyev» → «gulom_aliyev». Mos kelmasa (kirill, juda qisqa, band qilingan) — null.
+ */
+export function usernameFromName(name: string): string | null {
+  const slug = name.trim().toLowerCase().replace(/['‘’ʻʼ`]/g, "").replace(/\s+/g, "_");
+  return USERNAME_PATTERN.test(slug) && !RESERVED_USERNAMES.has(slug) ? slug : null;
+}
+
 const usernameSchema = z
   .string()
   .max(40)

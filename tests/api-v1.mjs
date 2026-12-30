@@ -1144,7 +1144,15 @@ try {
 
     // Mehmon post yozgan, keyin Telegram bilan kiradi — post va akkaunt saqlanib qoladi.
     const guest = await webClient();
-    const first = await loginAs(guest.cookie, signed(tgUser));
+    const registering = (params) => { params.set("intent", "register"); return params; };
+
+    // «Kirish» notanish Telegram hisobiga akkaunt ochmaydi.
+    const stranger = await loginAs(guest.cookie, signed(tgUser));
+    assert.equal(stranger.result, "unregistered");
+    assert.equal(stranger.cookie, undefined, "Sessiya ochilmasin");
+    assert.equal(sqlite.prepare("SELECT count(*) AS n FROM auth_accounts WHERE subject = ?").get(tgUser.id).n, 0, "Hisob yozilmasin");
+
+    const first = await loginAs(guest.cookie, registering(signed(tgUser)));
     assert.equal(first.result, "ok");
     const me = await viewerFor(first.cookie);
     assert.equal(me.userId, guest.userId, "Birinchi kirishda mehmon akkaunt saqlanishi kerak");
@@ -1231,7 +1239,7 @@ try {
     const app = await nativeClient("android");
     const verifier = randomBytes(32).toString("hex");
     const { payload: started } = await app.call(appLogin.POST, "/api/v1/auth/app-login", {
-      method: "POST", body: { provider: "telegram", challenge: sha(verifier) }, expect: 201,
+      method: "POST", body: { provider: "telegram", intent: "register", challenge: sha(verifier) }, expect: 201,
     });
     const startUrl = new URL(started.data.url);
     assert.equal(startUrl.pathname, "/api/auth/telegram");
@@ -1243,8 +1251,22 @@ try {
     const flowCookie = page.headers.getSetCookie().find((c) => c.startsWith("bir_app_flow="))?.split(";")[0];
     assert.ok(flowCookie, "Oqim cookie'si o'rnatilishi kerak");
 
+    // «Kirish» bilan kelgan notanish hisob ilovaga kod emas, sabab bilan qaytadi.
+    {
+      const { payload } = await app.call(appLogin.POST, "/api/v1/auth/app-login", {
+        method: "POST", body: { provider: "telegram", intent: "login", challenge: sha(verifier) }, expect: 201,
+      });
+      const url = new URL(payload.data.url);
+      const start = await tgStart.GET(request(url.pathname + url.search));
+      assert.match(await start.text(), /callback\?intent=login"/);
+      const cookie = start.headers.getSetCookie().find((c) => c.startsWith("bir_app_flow="))?.split(";")[0];
+      const text = await (await tgCallback.GET(request(`/api/auth/telegram/callback?${signed(tgUser)}&intent=login`, { headers: { Cookie: cookie } }))).text();
+      assert.match(text, /reason=unregistered/);
+      assert.doesNotMatch(text, /code=[a-f0-9]{64}/);
+    }
+
     // Telegram tasdiqlaydi → sahifa ilovaga kod bilan qaytaradi, brauzerga sessiya yozilmaydi.
-    const back = await tgCallback.GET(request(`/api/auth/telegram/callback?${signed(tgUser)}`, { headers: { Cookie: flowCookie } }));
+    const back = await tgCallback.GET(request(`/api/auth/telegram/callback?${signed(tgUser)}&intent=register`, { headers: { Cookie: flowCookie } }));
     const html = await back.text();
     const code = /uz\.birilm\.app:\/\/auth\?code=([a-f0-9]{64})/.exec(html)?.[1];
     assert.ok(code, "Ilovaga qaytish havolasi bo'lishi kerak");
@@ -1264,7 +1286,7 @@ try {
     const again2 = new URL(again.data.url);
     const page2 = await tgStart.GET(request(again2.pathname + again2.search));
     const flow2 = page2.headers.getSetCookie().find((c) => c.startsWith("bir_app_flow="))?.split(";")[0];
-    const back2 = await tgCallback.GET(request(`/api/auth/telegram/callback?${signed(tgUser)}`, { headers: { Cookie: flow2 } }));
+    const back2 = await tgCallback.GET(request(`/api/auth/telegram/callback?${signed(tgUser)}&intent=register`, { headers: { Cookie: flow2 } }));
     const code2 = /code=([a-f0-9]{64})/.exec(await back2.text())?.[1];
     await app.call(appRedeem.POST, "/api/v1/auth/app-login/redeem", {
       method: "POST", body: { code: code2, verifier: randomBytes(32).toString("hex") }, headers: { "X-Forwarded-For": "198.51.100.2" }, expect: 400,
@@ -1276,7 +1298,7 @@ try {
     });
     const u3 = new URL(third.data.url);
     const flow3 = (await tgStart.GET(request(u3.pathname + u3.search))).headers.getSetCookie().find((c) => c.startsWith("bir_app_flow="))?.split(";")[0];
-    const code3 = /code=([a-f0-9]{64})/.exec(await (await tgCallback.GET(request(`/api/auth/telegram/callback?${signed(tgUser)}`, { headers: { Cookie: flow3 } }))).text())?.[1];
+    const code3 = /code=([a-f0-9]{64})/.exec(await (await tgCallback.GET(request(`/api/auth/telegram/callback?${signed(tgUser)}&intent=register`, { headers: { Cookie: flow3 } }))).text())?.[1];
     const { payload: redeemed } = await app.call(appRedeem.POST, "/api/v1/auth/app-login/redeem", {
       method: "POST", body: { code: code3, verifier: verifier3 }, headers: { "X-Forwarded-For": "198.51.100.3" },
     });
