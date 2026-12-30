@@ -3,6 +3,7 @@ import { and, desc, eq, inArray, like, or, sql, type SQL } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
 import { badRequest, forbidden, notFound } from "@/server/http/errors";
+import { isSelfDeleted } from "./user-status";
 import type { AdminUser, AdminUserKind, AdminUsersSummary, SetUserStatusInput, UserRole } from "@/shared/contract";
 
 const { authAccounts, loginChallenges, loginCodes, passwordResets, userSessions, users } = schema;
@@ -158,6 +159,8 @@ export async function setUserStatus(db: Database, actorId: string, targetId: str
   if (input.status === "blocked" && !target.registered) {
     throw badRequest("Mehmonni bloklab bo'lmaydi: u cookie'ni tozalab qayta kiradi. Kerak bo'lsa, o'chiring.");
   }
+  // Hisobini o'zi o'chirgan: ma'lumotlari yo'q qilingan, tiklaydigan narsa qolmagan.
+  if (await isSelfDeleted(db, targetId)) throw badRequest("Bu hisobni egasi o'zi o'chirgan — ma'lumotlari yo'q qilingan, tiklab bo'lmaydi.");
   const stamp = new Date().toISOString();
   const update = db
     .update(users)

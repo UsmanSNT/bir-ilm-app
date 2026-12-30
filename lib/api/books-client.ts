@@ -1,6 +1,7 @@
 /** Kitoblar katalogi: yuklash, tahrirlash va media fayllarni bo'laklab yuklash. */
 "use client";
 
+import { useBlocksVersion } from "./safety-client";
 import { useCallback, useEffect, useState } from "react";
 import type { z } from "zod";
 import { forShop } from "./admin-shop";
@@ -113,6 +114,7 @@ type CommentsState = { bookId: string; items: BookComment[]; total: number; next
  */
 export function useBookComments(bookId: string) {
   const [state, setState] = useState<CommentsState | null>(null);
+  const blocks = useBlocksVersion();
 
   useEffect(() => {
     let alive = true;
@@ -123,7 +125,7 @@ export function useBookComments(bookId: string) {
     return () => {
       alive = false;
     };
-  }, [bookId]);
+  }, [bookId, blocks]);
 
   const current = state?.bookId === bookId ? state : null;
   const view: BookCommentsView = {

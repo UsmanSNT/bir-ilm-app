@@ -26,6 +26,7 @@ import type {
 import { decodeCursor, encodeCursor } from "./cursor";
 import { createCommunityPost, removePost, requireSignedIn } from "./community";
 import { notifyReply } from "./notifications";
+import { BLOCKED_MESSAGE, isBlockedBy, notBlocked } from "./user-blocks";
 import { plainToDoc } from "@/shared/contract";
 
 const { users, readingPosts, postReplies, readerFollows, focusSessions } = schema;
@@ -146,7 +147,7 @@ export async function getFeed(
   query: FeedQuery,
 ): Promise<Page<Post>> {
   // O'chirilgan hisoblarning postlari lentada ko'rinmaydi (hisob tiklansa — qaytadi).
-  const conditions: (SQL | undefined)[] = [ne(users.status, "deleted")];
+  const conditions: (SQL | undefined)[] = [ne(users.status, "deleted"), notBlocked(viewerId, readingPosts.userId)];
 
   if (query.scope === "following") {
     const followed = db
@@ -193,7 +194,7 @@ export async function getFeed(
 
   const hasMore = rows.length > query.limit;
   const items = hasMore ? rows.slice(0, query.limit) : rows;
-  const replies = await getRepliesFor(db, items.map((row) => row.id));
+  const replies = await getRepliesFor(db, items.map((row) => row.id), viewerId);
   const last = items[items.length - 1];
 
   return {
@@ -208,7 +209,7 @@ export async function getFeed(
 const parentReply = alias(postReplies, "parent_reply");
 const parentAuthor = alias(users, "parent_author");
 
-async function getRepliesFor(db: Database, postIds: string[]): Promise<Reply[]> {
+async function getRepliesFor(db: Database, postIds: string[], viewerId: string): Promise<Reply[]> {
   if (!postIds.length) return [];
 
   return db
@@ -226,7 +227,7 @@ async function getRepliesFor(db: Database, postIds: string[]): Promise<Reply[]> 
     .innerJoin(users, eq(users.id, postReplies.userId))
     .leftJoin(parentReply, eq(parentReply.id, postReplies.parentId))
     .leftJoin(parentAuthor, eq(parentAuthor.id, parentReply.userId))
-    .where(and(inArray(postReplies.postId, postIds), ne(users.status, "deleted")))
+    .where(and(inArray(postReplies.postId, postIds), ne(users.status, "deleted"), notBlocked(viewerId, postReplies.userId)))
     .orderBy(postReplies.createdAt, postReplies.id);
 }
 
@@ -303,6 +304,9 @@ export async function createReply(
         .limit(1)
     : [];
   if (input.parentId && !parent) throw notFound("Javob berilayotgan izoh topilmadi.");
+  for (const owner of [post.userId, parent?.userId]) {
+    if (owner && (await isBlockedBy(db, owner, userId))) throw forbidden(BLOCKED_MESSAGE);
+  }
 
   const [created] = await db
     .insert(postReplies)

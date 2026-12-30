@@ -4,14 +4,14 @@ import { API_PREFIX } from "./config";
 
 type Envelope<T> = { data?: T; error?: { message?: string; fields?: Record<string, string[]> } };
 
-async function call<T>(path: string, method: string, body: unknown): Promise<T> {
+export async function call<T>(path: string, method: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${API_PREFIX}${path}`, {
       method,
       credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
+      body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch {
     throw new Error("Internet aloqasini tekshiring.");

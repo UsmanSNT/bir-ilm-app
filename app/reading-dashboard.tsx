@@ -21,6 +21,8 @@ import { ReaderSearch } from "./community/reader-search";
 import { ReaderSuggestions } from "./community/reader-suggestions";
 import { WeekPrompt } from "./community/week-prompt";
 import { absoluteUrl } from "@/lib/api/config";
+import { setUserBlocked, useBlocksVersion } from "@/lib/api/safety-client";
+import ReportDialog, { type Reported } from "./report-dialog";
 
 const empty: SocialData = { userId: "", role: "user", signedIn: false, reportedPosts: 0, posts: [], readers: [], following: [], followers: 0, focusMinutes: 0, sessions: 0, profile: null, authorProfile: null };
 
@@ -60,6 +62,8 @@ export default function ReadingDashboard({ name, pages, total = 0, shelf = NO_SH
   const [reader, setReader] = useState<ReadingPost | null>(null);
   const [highlightReply, setHighlightReply] = useState<string | null>(null);
   const [readerLoading, setReaderLoading] = useState(false);
+  const [reported, setReported] = useState<Reported | null>(null);
+  const blocks = useBlocksVersion();
   const moderator = canModerate(data.role);
 
   // Gurungdagi «Barchasi» — ommabop tartib (ko'rish, yurakcha, izoh): har yangilanishda qayta saralanadi.
@@ -88,7 +92,7 @@ export default function ReadingDashboard({ name, pages, total = 0, shelf = NO_SH
       void reload(ctrl.signal).catch(e => { if (!ctrl.signal.aborted) setError(e.message); }).finally(() => { if (!ctrl.signal.aborted) setLoading(false); });
     });
     return () => ctrl.abort();
-  }, [reload]);
+  }, [reload, blocks]);
 
   useEffect(() => {
     const refreshFocus = () => { void reload().catch(() => {}); };
@@ -243,6 +247,13 @@ export default function ReadingDashboard({ name, pages, total = 0, shelf = NO_SH
     },
     remove: post => void action({ type: "delete", postId: post.id }, () => { setReader(old => (old?.id === post.id ? null : old)); toast.success("Post o'chirildi."); }),
     report: (post, reason) => void action({ type: "report", postId: post.id, reason }, () => toast.success("Shikoyatingiz moderatorlarga yuborildi.")),
+    reportReply: (id, name) => setReported({ target: "reply", id, name }),
+    block: (userId, name) => {
+      if (!window.confirm(`${name} bloklansinmi? Uning post va izohlari sizga ko‘rinmaydi, u sizga yoza olmaydi.`)) return;
+      setUserBlocked({ userId, blocked: true })
+        .then(() => { setReader(null); setAuthor(""); toast.success(`${name} bloklandi. Blokdan chiqarish: Menyu → Bloklangan kitobxonlar.`); })
+        .catch((e: unknown) => toast.error(e instanceof Error ? e.message : "Bloklanmadi."));
+    },
     dismissReports: post => void action({ type: "dismissReports", postId: post.id }, () => toast.success("Shikoyat yopildi — post qoldi.")),
   };
 
@@ -356,6 +367,7 @@ export default function ReadingDashboard({ name, pages, total = 0, shelf = NO_SH
         </section>
       </aside>}
     </div>
+    <ReportDialog item={reported} onClose={() => setReported(null)} />
     <PostReader post={reader} loading={readerLoading} actions={actions} highlightReplyId={highlightReply} onClose={() => { setReader(null); setReaderLoading(false); setHighlightReply(null); }} />
     {viewer && <LoginDialog viewer={viewer} open={loginOpen} onOpenChange={setLoginOpen} />}
     {mode === "feed" && <ReaderSearch open={searchOpen} onOpenChange={setSearchOpen} renderFollow={followButton} onOpenAuthor={id => { setAuthor(id); setScope("all"); window.scrollTo({ top: 0 }); }} />}

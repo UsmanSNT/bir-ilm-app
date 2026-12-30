@@ -99,6 +99,7 @@ export default function PasswordAuth({ canReset, mode, onModeChange, children }:
         {mode !== "forgot" && <PasswordField id="pw-password" value={password} onChange={setPassword} autoComplete={mode === "login" ? "current-password" : "new-password"} />}
         {mode === "register" && <small className="pw-hint">Kamida {PASSWORD_LIMITS.min} belgi.</small>}
         {mode === "login" && canReset && <button type="button" className="pw-forgot" onClick={() => onModeChange("forgot")}>Parolni unutdingizmi?</button>}
+        {mode === "register" && <small className="pw-hint">Ro‘yxatdan o‘tib, <a href="https://birilm.uz/terms" target="_blank" rel="noopener noreferrer">foydalanish shartlari</a> va <a href="https://birilm.uz/privacy" target="_blank" rel="noopener noreferrer">maxfiylik siyosatiga</a> rozilik bildirasiz.</small>}
         {error && <p className="pw-error" role="alert">{error}</p>}
         {sent && <p className="pw-ok" role="status">Agar bu email ro‘yxatda bo‘lsa, tiklash havolasi yuborildi. Pochtangizni (va «Spam»ni) tekshiring.</p>}
         {!sent && <button type="submit" className="button" disabled={busy}>{busy ? "Kuting…" : mode === "login" ? "Kirish" : mode === "register" ? "Hisob ochish" : "Havola yuborish"}</button>}

@@ -136,6 +136,13 @@ export const readerFollows = sqliteTable("reader_follows", {
   followedId: text("followed_id").notNull().references(() => users.id, { onDelete: "cascade" }),
 }, (t) => [uniqueIndex("idx_follow_pair").on(t.followerId, t.followedId), index("idx_follow_target").on(t.followedId)]);
 
+/** Bloklangan kitobxonlar: `userId` ularning post va izohlarini ko'rmaydi, ular esa unga yoza olmaydi. */
+export const userBlocks = sqliteTable("user_blocks", {
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  blockedId: text("blocked_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+  createdAt: text("created_at").notNull().default(sql`CURRENT_TIMESTAMP`),
+}, (t) => [primaryKey({ columns: [t.userId, t.blockedId] }), index("idx_user_blocks_blocked").on(t.blockedId)]);
+
 export const focusSessions = sqliteTable("focus_sessions", {
   id: text("id").primaryKey(),
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),

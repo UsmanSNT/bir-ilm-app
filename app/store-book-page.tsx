@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { ArrowUpRight, Bell, BellOff, Bookmark, BookOpen, Headphones, MessageCircle, Pencil, ShoppingCart, Sparkles, Star, Store, ThumbsUp, Trash2 } from "lucide-react";
+import { ArrowUpRight, Bell, BellOff, Bookmark, BookOpen, Flag, Headphones, MessageCircle, Pencil, ShoppingCart, Sparkles, Star, Store, ThumbsUp, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteReview, fetchReviews, notifyStoreChanged, saveReview, StoreError, voteReview } from "@/lib/api/store-client";
 import { relatedBooks } from "@/lib/store-related";
@@ -11,6 +11,8 @@ import { askAi } from "./store-ai";
 import { BookCover, ExpandableText, FormattedText, RATING_WORDS, RatingLine, StarInput, Stars } from "./store-ui";
 import { Chip, IconButton, Price, StockNote, TopBar } from "./store-kit";
 import { BookGrid, SectionHead } from "./store-market";
+import { useBlocksVersion } from "@/lib/api/safety-client";
+import ReportDialog, { type Reported } from "./report-dialog";
 import EbookReader from "./ebook-reader";
 import EbookSourceNote from "./ebook-source";
 
@@ -232,6 +234,7 @@ function Reviews({ bookId, onNeedLogin }: { bookId: string; onNeedLogin: () => v
   const keepButton = useRef<HTMLButtonElement>(null);
   // Bosilgan tugma yo'qolganda (karta ↔ forma) fokus mantiqiy joyga o'tadi — klaviatura foydalanuvchisi adashmaydi.
   const pendingFocus = useRef<FocusTarget | null>(null);
+  const blocks = useBlocksVersion();
 
   const apply = useCallback((next: ReviewSummary) => {
     setSummary(next);
@@ -249,7 +252,7 @@ function Reviews({ bookId, onNeedLogin }: { bookId: string; onNeedLogin: () => v
       .then((next) => { if (alive) apply(next); })
       .catch((e: Error) => { if (alive) { setError(e.message); setSummary({ average: 0, count: 0, items: [], distribution: [0, 0, 0, 0, 0] }); } });
     return () => { alive = false; };
-  }, [bookId, apply]);
+  }, [bookId, apply, blocks]);
 
   useEffect(() => {
     const target = pendingFocus.current;
@@ -289,6 +292,7 @@ function Reviews({ bookId, onNeedLogin }: { bookId: string; onNeedLogin: () => v
       else toast.error(e instanceof Error ? e.message : "Saqlanmadi.");
     }
   };
+  const [reported, setReported] = useState<Reported | null>(null);
   const visible = showAll ? others : others.slice(0, REVIEWS_PREVIEW);
 
   const submit = async (e: FormEvent) => {
@@ -323,6 +327,7 @@ function Reviews({ bookId, onNeedLogin }: { bookId: string; onNeedLogin: () => v
 
   return (
     <section ref={section} className="zb-panel sd-rv" aria-labelledby={headingId}>
+      <ReportDialog item={reported} onClose={() => setReported(null)} />
       <div className="sd-rv-head">
         <h3 id={headingId}>Sharhlar</h3>
         {summary?.count ? (
@@ -411,7 +416,7 @@ function Reviews({ bookId, onNeedLogin }: { bookId: string; onNeedLogin: () => v
             </div>
           )}
           <ul className="sd-rv-list">
-            {visible.map((r) => <ReviewItem key={r.id} review={r} onVote={() => void vote(r)} />)}
+            {visible.map((r) => <ReviewItem key={r.id} review={r} onVote={() => void vote(r)} onReport={() => setReported({ target: "review", id: String(r.id), name: r.name })} />)}
           </ul>
           {others.length > REVIEWS_PREVIEW && (
             <button type="button" className="sd-rv-more" aria-expanded={showAll} onClick={() => setShowAll(!showAll)}>
@@ -424,7 +429,7 @@ function Reviews({ bookId, onNeedLogin }: { bookId: string; onNeedLogin: () => v
   );
 }
 
-function ReviewItem({ review, onVote }: { review: BookReview; onVote: () => void }) {
+function ReviewItem({ review, onVote, onReport }: { review: BookReview; onVote: () => void; onReport: () => void }) {
   return (
     <li>
       <span className="sd-rv-avatar" style={{ background: avatarTone(review.name) }} aria-hidden="true">{avatarLetter(review.name)}</span>
@@ -438,6 +443,7 @@ function ReviewItem({ review, onVote }: { review: BookReview; onVote: () => void
         <button type="button" className={`sd-rv-vote${review.voted ? " is-on" : ""}`} aria-pressed={review.voted} onClick={onVote}>
           <ThumbsUp size={13} aria-hidden="true" /> Foydali{review.helpful > 0 && <span> · {review.helpful}</span>}
         </button>
+        <button type="button" className="sd-rv-vote" onClick={onReport} aria-label={`${review.name} sharhi ustidan shikoyat`}><Flag size={13} aria-hidden="true" /> Shikoyat</button>
       </div>
     </li>
   );

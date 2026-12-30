@@ -283,7 +283,7 @@ export default function App() {
   const returnTab = useRef<Record<string, string>>({});
   // «Biz haqimizda» sozlamalari: ochiq bo'lsa — qayerdan ochilgani (boshqa bo'limdan bo'lsa, yopilganda o'shanga qaytiladi).
   const [adminPage, setAdminPage] = useState<AdminPage>("overview");
-  const [profileEntry, setProfileEntry] = useState<{ screen?: "appeals"; nonce: number }>({ nonce: 0 });
+  const [profileEntry, setProfileEntry] = useState<{ screen?: "appeals" | "delete"; nonce: number }>({ nonce: 0 });
   const [aboutSettings, setAboutSettings] = useState(false);
   const inner = useInnerHeaderHost();
   const [now, setNow] = useState(0);
@@ -584,6 +584,12 @@ export default function App() {
         setTab("talks");
         requestTalk(talk);
       } else if (about) setTab("about");
+      else if (new URLSearchParams(window.location.search).has("delete-account")) {
+        // birilm.uz/delete-account sahifasidagi tugma; mehmonga profilning o'zi kirish oynasini ochadi.
+        window.history.replaceState(null, "", window.location.pathname);
+        setProfileEntry((prev) => ({ screen: "delete", nonce: prev.nonce + 1 }));
+        setTab("profile");
+      }
       else if (nav.tab !== "home") setTab(nav.tab);
       setAdminPage(toAdminPage(nav.adminPage));
       if (nav.store && !about && !talk) {

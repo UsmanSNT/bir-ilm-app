@@ -14,7 +14,7 @@ const HINTS: Record<Kind, string> = {
   guests: "Hali ro‘yxatdan o‘tmaganlar (biror narsa yozgan yoki saqlagan mehmonlar). Shunchaki kirib chiqqanlar «Tashriflar» bo‘limida sanaladi.",
   active: "Email, Google yoki Telegram bilan kirganlar. Rol faqat shularga beriladi.",
   blocked: "Hisobiga kira olmaydi va barcha qurilmalaridan chiqarilgan. Yozgan postlari ko‘rinib turadi.",
-  deleted: "Hisobiga kira olmaydi, postlari va profili hech kimga ko‘rinmaydi. Ma’lumotlari bazada saqlanadi — tiklash mumkin.",
+  deleted: "Hisobiga kira olmaydi, postlari va profili hech kimga ko‘rinmaydi. Admin o‘chirgan hisobni tiklash mumkin; egasi o‘zi o‘chirgan bo‘lsa — ma’lumotlari yo‘q qilingan.",
 };
 const EMPTY: Record<Kind, string> = { guests: "Mehmon topilmadi.", active: "Aktiv foydalanuvchi topilmadi.", blocked: "Bloklanganlar yo‘q.", deleted: "O‘chirilganlar yo‘q." };
 

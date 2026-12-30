@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { Activity, ArrowRight, Bell, BookOpen, HeartHandshake, Bookmark, CalendarDays, Camera, ChartNoAxesColumnIncreasing, ChevronLeft, ChevronRight, CircleHelp, Crown, Download, Flag, ListChecks, Heart, Info, KeyRound, Languages, LogOut, Mail, MessageCircle, ShieldCheck, ShoppingBag, Smartphone, Store, Lock, UserRound, Users } from "lucide-react";
+import { Activity, ArrowRight, Bell, BookOpen, HeartHandshake, Bookmark, CalendarDays, Camera, ChartNoAxesColumnIncreasing, ChevronLeft, ChevronRight, CircleHelp, Crown, Download, Flag, ListChecks, Heart, Info, KeyRound, Languages, LogOut, Mail, MessageCircle, ShieldCheck, ShoppingBag, Smartphone, Store, Lock, Trash2, UserRound, Users, UserX } from "lucide-react";
 import { useViewer } from "@/lib/api/roles-client";
 import { useCatalog } from "@/lib/api/books-client";
 import { useStoreAttention, useStoreMe } from "@/lib/api/store-client";
@@ -18,6 +18,7 @@ import { DonationDialog, useDonationAvailable } from "./donation";
 import { signOutViewer } from "@/lib/api/session";
 import AccountEditor from "./account-editor";
 import TwoFactorSettings from "./two-factor-settings";
+import { BlockedList, DeleteAccountForm } from "./account-safety";
 import { absoluteUrl } from "@/lib/api/config";
 import ReadingDashboard from "./reading-dashboard";
 import { formatDate } from "./community/post-card";
@@ -30,10 +31,10 @@ import ScrollIcon from "./scroll-icon";
 
 
 /** Bir Ilm shaxsiy sahifasi: o‘qish, postlar, faollik va Bir Ilm sozlamalari (do‘kon ma’lumotlari bu yerda emas). */
-export type ProfileScreensProps = { name: string; page: number; total: number; shelf: string[]; shelfCount: number; streak: number; rank: number; points: number; onNavigate: (tab: string) => void; onRename: (name: string) => void; onNotifications: () => void; onOpenPost: (postId: string, replyId?: string | null) => void; /** Darrov ochiladigan ichki ekran (bildirishnomadan). */ initialScreen?: "appeals" };
+export type ProfileScreensProps = { name: string; page: number; total: number; shelf: string[]; shelfCount: number; streak: number; rank: number; points: number; onNavigate: (tab: string) => void; onRename: (name: string) => void; onNotifications: () => void; onOpenPost: (postId: string, replyId?: string | null) => void; /** Darrov ochiladigan ichki ekran (bildirishnomadan). */ initialScreen?: "appeals" | "delete" };
 type ProfileTab = "reading" | "posts" | "activity";
 const PROFILE_TABS: [ProfileTab, string][] = [["posts", "Postlar"], ["reading", "Mutolaa"], ["activity", "Faollik"]];
-type Screen = "profile" | "activity" | "settings" | "posts" | "privacy" | "faq" | "appeals" | "quizzes" | "devices" | "password" | "account" | "twofactor";
+type Screen = "profile" | "activity" | "settings" | "posts" | "privacy" | "faq" | "appeals" | "quizzes" | "devices" | "password" | "account" | "twofactor" | "blocked" | "delete";
 
 function Cover({ small = false, book }: { small?: boolean; book: Book | null }) {
   if (book?.coverUrl) return <span className={`p-book p-book-image ${small ? "p-book-small" : ""}`} aria-hidden="true"><img src={book.coverUrl} alt="" /></span>;
@@ -95,7 +96,7 @@ export default function ProfileScreens(p: ProfileScreensProps) {
   }, [tab, activity, reactionsRetry]);
   // Postlaringizga boshqalar yozgan izohlar (ism emas, foydalanuvchi ID si bo'yicha — bir xil ismlilar ham to'g'ri ajraladi).
   const replies = (social?.posts ?? []).flatMap(post => post.replies.filter(reply => reply.userId !== social?.userId).map(reply => ({ ...reply, book: post.book }))).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  const titles: Record<Screen, string> = { profile: "Shaxsiy sahifa", activity: "Faollik", settings: "Menyu", posts: "Mening postlarim", privacy: "Maxfiylik va xavfsizlik", account: "Shaxsiy ma’lumotlar", twofactor: "Ikki bosqichli himoya", faq: "Ko‘p so‘raladigan savollar", appeals: "Murojaat va shikoyat", quizzes: "Viktorinalar", devices: "Kamera va mikrofon", password: "Parol" };
+  const titles: Record<Screen, string> = { profile: "Shaxsiy sahifa", activity: "Faollik", settings: "Menyu", posts: "Mening postlarim", privacy: "Maxfiylik va xavfsizlik", account: "Shaxsiy ma’lumotlar", twofactor: "Ikki bosqichli himoya", blocked: "Bloklangan kitobxonlar", delete: "Hisobni o‘chirish", faq: "Ko‘p so‘raladigan savollar", appeals: "Murojaat va shikoyat", quizzes: "Viktorinalar", devices: "Kamera va mikrofon", password: "Parol" };
   const count = (value: number | undefined) => status === "ready" ? value ?? 0 : "—";
 
   const empty = (icon: ReactNode, title: string, text: string) => <div className="p-empty">{icon}<h2>{title}</h2><p>{text}</p><button className="p-primary" onClick={() => p.onNavigate("community")}>Hamjamiyatga o‘tish <ArrowRight size={16} /></button></div>;
@@ -131,6 +132,7 @@ export default function ProfileScreens(p: ProfileScreensProps) {
   ];
   if (viewer?.signedIn) securityItems.push({ id: "twofactor", title: "Ikki bosqichli himoya", icon: Lock, tone: "tilla", value: viewer.twoFactor ? "Yoqilgan" : "O‘chiq", onClick: () => open("twofactor") });
   if (viewer?.accounts.some(a => a.provider === "email")) securityItems.push({ id: "password", title: viewer.hasPassword ? "Parolni o‘zgartirish" : "Parol o‘rnatish", icon: KeyRound, tone: "kulrang", onClick: () => open("password") });
+  if (viewer?.signedIn) securityItems.push({ id: "blocked", title: "Bloklangan kitobxonlar", icon: UserX, tone: "pushti", onClick: () => open("blocked") }, { id: "delete", title: "Hisobni o‘chirish", icon: Trash2, tone: "anor", danger: true, onClick: () => open("delete") });
   // Yangi xabar yoki chek bo'lsa — chatga, yangi buyurtma bo'lsa — buyurtmalarga, aks holda panelga.
   const storeSection = storeAttention.chats + storeAttention.receipts ? "admin-chat" : storeAttention.orders ? "admin-orders" : "admin";
   // Bir Ilm adminida hamma boshqaruv bitta sahifada; moderator va do'kon xodimlarida — o'z bo'limlari.
@@ -229,10 +231,12 @@ export default function ProfileScreens(p: ProfileScreensProps) {
     {screen === "appeals" && <AppealsScreen />}
     {screen === "account" && (viewer ? <AccountEditor viewer={viewer} onRename={p.onRename} /> : <div className="p-empty"><UserRound /><h2>Yuklanmoqda…</h2></div>)}
     {screen === "twofactor" && (viewer?.signedIn ? <div className="p-settings"><TwoFactorSettings viewer={viewer} /></div> : <div className="p-empty"><Lock /><h2>Avval hisobga kiring</h2><p>Xavfsizlik kodi email, Google yoki Telegram bilan kirgan hisob uchun qo‘yiladi.</p></div>)}
+    {screen === "blocked" && <BlockedList />}
+    {screen === "delete" && <div className="p-settings"><DeleteAccountForm viewer={viewer} /></div>}
     {screen === "quizzes" && (canModerate(role) ? <AdminQuizzes /> : <div className="p-empty"><ShieldCheck /><h2>Ruxsat yo‘q</h2><p>Bu bo‘lim faqat adminlar uchun.</p></div>)}
     {screen === "devices" && <DeviceSettings />}
     {screen === "posts" && <ReadingDashboard mode="profile" name={p.name} pages={p.page} shelf={p.shelf} shelfCount={p.shelfCount} streak={p.streak} />}
-    {screen === "privacy" && <div className="p-info"><ShieldCheck /><h2>Ma’lumotlaringiz haqida</h2><p>Mutolaa jarayoni va ilova sozlamalari ushbu brauzerda saqlanadi. Postlar, javoblar va obunalar xizmat bazasida saqlanadi.</p><p>Ilovani yaxshilash uchun tashriflar statistikasi yuritiladi: qaysi bo‘lim ochilgani, qurilma turi, brauzer va qaysi saytdan kelingani. Bunda IP manzil saqlanmaydi; hisobingizga kirgan bo‘lsangiz, tashrif unga bog‘lanadi. Hujum aniqlansa, uning manba IP manzili 180 kungacha saqlanadi.</p><p>Postlaringizni “Mening postlarim” bo‘limida boshqarishingiz mumkin. Brauzer ma’lumotlarini o‘chirish qurilmada saqlangan jarayonga kirishni yo‘qotishi mumkin.</p><p><a href="https://birilm.uz/privacy" target="_blank" rel="noopener noreferrer">To‘liq maxfiylik siyosati</a></p></div>}
+    {screen === "privacy" && <div className="p-info"><ShieldCheck /><h2>Ma’lumotlaringiz haqida</h2><p>Mutolaa jarayoni va ilova sozlamalari ushbu brauzerda saqlanadi. Postlar, javoblar va obunalar xizmat bazasida saqlanadi.</p><p>Ilovani yaxshilash uchun tashriflar statistikasi yuritiladi: qaysi bo‘lim ochilgani, qurilma turi, brauzer va qaysi saytdan kelingani. Bunda IP manzil saqlanmaydi; hisobingizga kirgan bo‘lsangiz, tashrif unga bog‘lanadi. Hujum aniqlansa, uning manba IP manzili 180 kungacha saqlanadi.</p><p>Postlaringizni “Mening postlarim” bo‘limida boshqarishingiz mumkin. Brauzer ma’lumotlarini o‘chirish qurilmada saqlangan jarayonga kirishni yo‘qotishi mumkin.</p><p><a href="https://birilm.uz/privacy" target="_blank" rel="noopener noreferrer">To‘liq maxfiylik siyosati</a> · <a href="https://birilm.uz/terms" target="_blank" rel="noopener noreferrer">Foydalanish shartlari</a></p></div>}
     {screen === "faq" && <div className="p-faq">{[["Mutolaa jarayonini qanday yangilayman?", "Shaxsiy sahifadagi «Hozirgi mutolaa» kartasini bosing va o‘qilgan sahifa sonini kiriting."], ["Kitobni qanday saqlayman?", "Javonim bo‘limida kitobni tanlab, javonga qo‘shish tugmasini bosing."], ["Suhbatga qanday qo‘shilaman?", "Suhbatlar bo‘limini oching. U yerda jonli suhbat va muhokamalarni topasiz."]].map(([question, answer]) => <details key={question}><summary>{question}</summary><p>{answer}</p></details>)}</div>}
   </section>;
 }
