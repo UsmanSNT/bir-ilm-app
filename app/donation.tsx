@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { Check, Copy, ExternalLink, HeartHandshake } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { detectPlatform } from "@/lib/api/config";
 import { useDonation } from "@/lib/api/site-client";
 import { formatCardNumber, hasDonation, type DonationSettings } from "@/shared/contract";
 
@@ -96,8 +97,11 @@ export function DonationDialog({ open, onOpenChange }: { open: boolean; onOpenCh
   );
 }
 
+/** Google Play tashqi to'lov orqali pul yig'ishga ruxsat bermasligi mumkin: Android ilovada donat yo'q, saytda bor. */
+export const donationHidden = (): boolean => detectPlatform() === "android";
+
 /** Donat usullari kiritilgan bo'lsagina `true` — tugma va menyu bandini ko'rsatish uchun. */
 export function useDonationAvailable(): boolean {
   const { value } = useDonation();
-  return hasDonation(value);
+  return hasDonation(value) && !donationHidden();
 }

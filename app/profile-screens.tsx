@@ -14,7 +14,7 @@ import AdminQuizzes from "./admin-quizzes";
 import SocialLinks from "./social-links";
 import { ChangePasswordForm } from "./password-auth";
 import { LoginDialog } from "./login-dialog";
-import { DonationDialog, useDonationAvailable } from "./donation";
+import { DonationDialog, donationHidden, useDonationAvailable } from "./donation";
 import { signOutViewer } from "@/lib/api/session";
 import AccountEditor from "./account-editor";
 import TwoFactorSettings from "./two-factor-settings";
@@ -157,7 +157,7 @@ export default function ProfileScreens(p: ProfileScreensProps) {
       // Sozlangan bo'lsa — hamma uchun donat oynasi; sozlanmagan bo'lsa — faqat adminga sozlash sahifasiga yo'l.
       ...(donationAvailable
         ? [{ id: "donate", title: "Loyihani qo‘llab-quvvatlash", icon: HeartHandshake, tone: "anor", value: "Donat", onClick: () => setDonateOpen(true) } satisfies MenuItem]
-        : role === "admin"
+        : role === "admin" && !donationHidden()
           ? [{ id: "donate", title: "Loyihani qo‘llab-quvvatlash", icon: HeartHandshake, tone: "anor", value: "Sozlanmagan", onClick: () => p.onNavigate("admin:links") } satisfies MenuItem]
           : []),
       { id: "faq", title: "Ko‘p so‘raladigan savollar", icon: CircleHelp, tone: "lojuvard", onClick: () => open("faq") },

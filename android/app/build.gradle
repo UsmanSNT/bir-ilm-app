@@ -13,8 +13,8 @@ android {
         applicationId "uz.birilm.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 9
-        versionName "1.8"
+        versionCode 10
+        versionName "1.9"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         // LiveKit'ning native kutubxonasi har protsessor turi uchun alohida; telefonlar ARM. Emulyator: -PbirIlmAbis=x86_64
         ndk {
