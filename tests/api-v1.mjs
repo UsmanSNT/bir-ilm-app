@@ -799,6 +799,7 @@ try {
     assert.equal(created.data.bookId, bookId);
     assert.equal(created.data.name, "Haqiqiy Ism", "Ism profildan olinishi kerak");
     assert.equal(created.data.body, "Juda foydali\n\nkitob", "Boshqaruv belgilari olinib, bo'sh qatorlar ixchamlanishi kerak");
+    assert.equal(created.data.role, "user");
     assert.equal(created.data.mine, true);
     assert.equal(created.data.canDelete, true);
     assert.equal(created.data.editedAt, null);
@@ -810,6 +811,9 @@ try {
     const viewer = await webClient();
     const { payload: asViewer } = await viewer.call(bookComments.GET, path, { params });
     assert.equal(asViewer.data.items[0].mine, false);
+    sqlite.prepare("UPDATE users SET role = 'moderator' WHERE id = ?").run(guest.userId);
+    assert.equal((await viewer.call(bookComments.GET, path, { params })).payload.data.items[0].role, "moderator", "Kitob izohida ham hozirgi rol keladi");
+    sqlite.prepare("UPDATE users SET role = 'user' WHERE id = ?").run(guest.userId);
     assert.equal(asViewer.data.items[0].canDelete, false);
     await viewer.call(bookComment.PATCH, itemPath(created.data.id), { method: "PATCH", body: { body: "o'zgartirish" }, params: itemParams(created.data.id), expect: 401 });
 
@@ -1025,6 +1029,19 @@ try {
     assert.equal((await social(mod, "POST", { type: "post", kind: "announcement", book: "Yakshanba suhbati", body: "18:00 da" })).status, 200);
     const news = (await json(await social(author, "GET", undefined, "?scope=announcements"))).body;
     assert.ok(news.posts.some((p) => p.kind === "announcement" && p.title === "Yakshanba suhbati" && p.body === "18:00 da"));
+
+    // Rol hammaga ko'rinadi (belgi uchun) va rol olinsa darhol yo'qoladi; so'rov tanasidagi rol inobatga olinmaydi.
+    const newsId = news.posts.find((p) => p.title === "Yakshanba suhbati").id;
+    assert.equal(news.posts.find((p) => p.id === newsId).role, "moderator");
+    await social(author, "POST", { type: "reply", postId: newsId, body: "Boraman", role: "admin" });
+    await social(mod, "POST", { type: "reply", postId: newsId, body: "Kutamiz" });
+    const thread = (await json(await social(reporter, "GET", undefined, `?post=${newsId}`))).body.posts[0].replies;
+    assert.deepEqual(thread.map((r) => r.role), ["user", "moderator"]);
+    const profileRole = async () => (await json(await social(reporter, "GET", undefined, `?author=${mod.userId}`))).body.authorProfile.role;
+    assert.equal(await profileRole(), "moderator");
+    sqlite.prepare("UPDATE users SET role = 'user' WHERE id = ?").run(mod.userId);
+    assert.equal(await profileRole(), "user", "Rol olinsa belgi ham yo'qolishi kerak");
+    sqlite.prepare("UPDATE users SET role = 'moderator' WHERE id = ?").run(mod.userId);
 
     // Oddiy post → shikoyat → faqat moderator ko'radi → moderator o'chiradi.
     await social(author, "POST", { type: "post", book: "Test kitob", body: "Nomaqbul matn" });

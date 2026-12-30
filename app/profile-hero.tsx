@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import type { Viewer } from "@/shared/contract";
 import { USER_ROLE_LABELS } from "@/shared/contract/roles";
 import { absoluteUrl, siteOrigin } from "@/lib/api/config";
+import { RoleChip } from "./role-badge";
 import { dayKey, useLibrarySave } from "./library-store";
 
 export type ProfileHeroProps = {
@@ -176,7 +177,7 @@ export default function ProfileHero(p: ProfileHeroProps) {
         <h2>{viewer.name || "Kitobxon"}</h2>
         <p className="pv-handle">
           {viewer.username ? <span>@{viewer.username}</span> : <button type="button" onClick={p.onEdit}>+ tahallus qo‘shish</button>}
-          {role !== "user" && <b className={`pv-role-chip is-${role}`}>{USER_ROLE_LABELS[role]}</b>}
+          {role !== "user" && <RoleChip role={role} />}
         </p>
         {viewer.bio ? <p className="pv-bio">{linkify(viewer.bio)}</p> : <button type="button" className="pv-bio-empty" onClick={p.onEdit}>O‘zingiz haqingizda qisqacha yozing</button>}
         {(viewer.profession || joinedYear) && (

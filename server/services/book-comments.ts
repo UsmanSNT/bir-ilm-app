@@ -12,14 +12,14 @@ import { and, desc, eq, lt, sql } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
 import { schema } from "@/server/db/client";
 import { ApiException, forbidden, notFound } from "@/server/http/errors";
-import { canModerate } from "@/shared/contract/roles";
+import { canModerate, type UserRole } from "@/shared/contract/roles";
 import type { BookComment, BookCommentPage, ListCommentsQuery } from "@/shared/contract/library";
 import { requireSignedIn } from "./community";
 import { getUserRole } from "./roles";
 import { ensureUser } from "./social";
 import { resolveName, touchActivity } from "./library";
 
-const { books, comments } = schema;
+const { books, comments, users } = schema;
 
 /** Spam chegarasi: bir foydalanuvchi shu oynada (daqiqa) ko'pi bilan shuncha izoh yozadi. */
 export const COMMENT_RATE = { windowMinutes: 10, max: 20 } as const;
@@ -45,12 +45,13 @@ const commentColumns = {
 };
 
 /** So'rovchi nuqtai nazaridan izohni ochiq ko'rinishga o'tkazadi. */
-function toPublic(row: CommentRow, viewer: { userId: string; moderator: boolean }): BookComment {
+function toPublic(row: CommentRow, role: UserRole, viewer: { userId: string; moderator: boolean }): BookComment {
   const mine = row.userId === viewer.userId;
   return {
     id: row.id,
     bookId: row.bookId,
     name: row.userName,
+    role,
     body: row.body,
     createdAt: row.createdAt,
     editedAt: row.editedAt,
@@ -90,8 +91,9 @@ export async function listBookComments(
     getUserRole(db, viewerId),
     db.select({ total: sql<number>`count(*)` }).from(comments).where(eq(comments.bookId, bookId)),
     db
-      .select(commentColumns)
+      .select({ ...commentColumns, role: users.role })
       .from(comments)
+      .leftJoin(users, eq(users.id, comments.userId))
       .where(
         query.before === undefined
           ? eq(comments.bookId, bookId)
@@ -107,7 +109,7 @@ export async function listBookComments(
   const viewer = { userId: viewerId, moderator: canModerate(role) };
 
   return {
-    items: page.map((row) => toPublic(row, viewer)),
+    items: page.map((row) => toPublic(row, row.role ?? "user", viewer)),
     total: count?.total ?? 0,
     nextBefore: hasMore ? page[0].id : null,
   };
@@ -142,7 +144,7 @@ export async function createBookComment(
   const created = result[0];
   if (created) {
     await touchActivity(db, userId, name);
-    return toPublic(created, { userId, moderator: false });
+    return toPublic(created, await getUserRole(db, userId), { userId, moderator: false });
   }
 
   // Yozilmadi: sabab — kitob yo'q yoki tezlik chegarasi.
@@ -170,7 +172,7 @@ export async function updateBookComment(
   // Tahrir paytida izoh o'chirilgan bo'lsa.
   if (!row) throw notFound("Izoh topilmadi.");
 
-  return toPublic(row, { userId, moderator: false });
+  return toPublic(row, await getUserRole(db, userId), { userId, moderator: false });
 }
 
 /** Izohni o'chiradi — muallif yoki moderator/admin. */

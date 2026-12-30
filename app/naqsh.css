@@ -850,7 +850,8 @@ button.m-listen-soon:focus-visible { outline: 3px solid var(--firuza-2); outline
 .h-feed-empty small { color: var(--siyoh-3); }
 /* Desktop (bosh sahifa grid'i): doiralar salomlashuv ostida, postlar eng pastda uch ustunda. */
 @media (min-width: 701px) {
-  .m-home-screen .h-stories { grid-column: 1 / -1; grid-row: 3; margin: 0; }
+  .m-home-screen .m-home-lead { grid-column: 1 / -1; grid-row: 3; }
+  .m-home-screen .h-stories { margin: 0; }
   .m-home-screen .m-week { grid-row: 4 / span 2; }
   .m-home-screen .m-wisdom-wrap { grid-row: 4; }
   .m-home-screen .m-shortcuts { grid-row: 5; }

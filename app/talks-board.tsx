@@ -21,7 +21,7 @@ import {
 import { toast } from "sonner";
 import { useCatalog } from "@/lib/api/books-client";
 import type { Book } from "@/shared/contract";
-import type { LiveSession } from "@/shared/contract/live";
+import { canHostLiveSession, type LiveSession } from "@/shared/contract/live";
 import BookEditor from "./book-editor";
 import TalkManage from "./talk-manage";
 import TalkGate from "./talk-gate";
@@ -190,6 +190,7 @@ export default function TalksBoard({
     return { upcoming: open, past: done.filter((s) => s.archive), pending: done.filter((s) => !s.archive) };
   }, [sessions]);
 
+  const canHost = (s: LiveSession) => userId !== null && canHostLiveSession(isAdmin ? "admin" : staff ? "moderator" : "user", s, userId);
   const isMine = (s: LiveSession) => reminders.includes(s.id) || (userId !== null && s.moderatorId === userId);
 
   function toggleReminder(s: LiveSession) {
@@ -229,7 +230,7 @@ export default function TalksBoard({
             <button type="button" className="tb-action primary" onClick={() => open(s)} >
               <Mic size={17} /> Qo‘shilish
             </button>
-          ) : isAdmin ? (
+          ) : canHost(s) ? (
             <button type="button" className="tb-action primary" onClick={() => open(s)} >
               <Play size={17} /> Suhbatni boshlash
             </button>
@@ -402,7 +403,7 @@ export default function TalksBoard({
       {gateSession && (
         <TalkGate
           session={gateSession}
-          isAdmin={isAdmin}
+          canStart={canHost(gateSession)}
           onBack={() => setGateId(null)}
           onChange={onChange}
           onEnter={(id) => {

@@ -2,6 +2,7 @@
 
 import { UserCheck, UserPlus } from "lucide-react";
 import { absoluteUrl } from "@/lib/api/config";
+import { RoleBadge } from "../role-badge";
 import type { Reader } from "../social-types";
 
 /** Lentadagi «Kitobxonlar bilan tanishing» qatori: faol kitobxonlar, obuna holati tugmada ko'rinadi. */
@@ -30,7 +31,7 @@ export function ReaderSuggestions({ readers, following, busy, canFollow, onFollo
                     ? <img src={absoluteUrl(reader.avatarUrl)} alt="" referrerPolicy="no-referrer" loading="lazy" />
                     : reader.name.slice(0, 1).toUpperCase()}
                 </span>
-                <strong>{reader.name}</strong>
+                <span className="name-with-role"><strong>{reader.name}</strong><RoleBadge role={reader.role} size={15} /></span>
                 <small>{reader.posts} post · {reader.followers} kuzatuvchi</small>
               </button>
               <button

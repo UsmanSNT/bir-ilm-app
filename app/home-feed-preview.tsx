@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ChevronRight, GalleryHorizontalEnd, Heart, MessageCircle, PenLine } from "lucide-react";
 import { absoluteUrl } from "@/lib/api/config";
+import { RoleBadge } from "./role-badge";
 import type { ReadingPost, SocialData } from "./social-types";
 
 const PREVIEW_COUNT = 3;
@@ -78,7 +79,7 @@ export function HomeFeedPreview({ onOpenPost, onOpenCommunity }: {
                     ? <img src={absoluteUrl(post.avatarUrl)} alt="" referrerPolicy="no-referrer" />
                     : post.name.slice(0, 1).toUpperCase()}
                 </span>
-                <span className="h-post-meta"><strong>{post.name}</strong>{post.book && <small>{post.book}</small>}</span>
+                <span className="h-post-meta"><span className="name-with-role"><strong>{post.name}</strong><RoleBadge role={post.role} size={15} /></span>{post.book && <small>{post.book}</small>}</span>
               </span>
               <span className="h-post-text">{post.title || post.body}</span>
               <span className="h-post-stats">

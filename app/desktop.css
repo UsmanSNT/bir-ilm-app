@@ -79,7 +79,7 @@
   [data-ui="zamonaviy"] .m-home-screen .m-week { padding: 32px; border-radius: 28px; }
   /* Yashirin salomlashuv qatorlari bo'sh joy qoldirmasin: doiralar birinchi qatorda. */
   .m-home-screen :is(.m-top, .m-greeting-row) { display: none; }
-  .m-home-screen .h-stories { grid-row: 1; }
+  .m-home-screen .m-home-lead { grid-row: 1; }
   .m-home-screen .m-week { grid-row: 2 / span 2; }
   .m-home-screen .m-wisdom-wrap { grid-row: 2; align-self: stretch; }
   .m-home-screen .m-shortcuts { grid-row: 3; align-self: end; }

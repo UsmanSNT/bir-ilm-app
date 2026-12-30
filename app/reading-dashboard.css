@@ -22,7 +22,7 @@
 .profile-editor form { display: grid; gap: 12px; }
 .profile-editor textarea { width: 100%; min-width: 0; resize: vertical; border: 1px solid #c3e4e2; border-radius: 6px; padding: 12px; }
 .public-profile { padding: 18px 0; border-bottom: 1px solid #d5eceb; }
-.public-profile > span { display: block; margin-block: 10px; font-size: 14px; color: #636074; }
+.public-profile > span:not(.role-chip) { display: block; margin-block: 10px; font-size: 14px; color: #636074; }
 .page-heading .focus-launcher { width: auto; min-height: 52px; padding: 8px 14px; flex-shrink: 0; }
 .page-heading .focus-launcher small { font-size: 12px; }
 .profile-ranking { margin-bottom: 24px; }
