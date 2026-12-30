@@ -56,6 +56,7 @@ const books = await load("app/api/v1/books/route.ts");
 const live = await load("app/api/v1/live/route.ts");
 const liveOne = await load("app/api/v1/live/[id]/route.ts");
 const liveStart = await load("app/api/v1/live/[id]/start/route.ts");
+const recordings = await load("app/api/v1/live/[id]/recordings/route.ts");
 const { canHostLiveSession, liveSessionVisibleTo } = await load("server/services/live.ts");
 const { saturdayOnOrAfter, saturdaySessionAt } = await load("shared/journey.ts");
 
@@ -137,6 +138,14 @@ try {
   assert.equal((await admin.call(liveStart.POST, startPath(open), { method: "POST", params: { id: open.id } })).data.status, "live", "Admin har qanday suhbatni boshlaydi");
   assert.deepEqual([canHostLiveSession("admin", { moderatorId: "x" }, "y"), canHostLiveSession("moderator", { moderatorId: "y" }, "y"), canHostLiveSession("moderator", { moderatorId: "x" }, "y"), canHostLiveSession("user", { moderatorId: "y" }, "y")], [true, true, false, false]);
   console.log("PASS: Suhbatni admin yoki uni ochgan moderator boshlaydi; boshqa moderator va foydalanuvchi — yo'q.");
+
+  // --- Kim yozib oladi ---------------------------------------------------------------
+  const record = (who, talk, expect) => who.call(recordings.POST, `/api/v1/live/${talk.id}/recordings`, { method: "POST", body: { mime: "audio/webm" }, params: { id: talk.id }, expect });
+  await record(user, open, 403);
+  await record(otherModerator, team, 403);
+  assert.ok((await record(moderator, team, 201)).data.id, "Suhbatni ochgan moderator yozib oladi");
+  await record(admin, team, 201);
+  console.log("PASS: Suhbatni admin yoki uni ochgan moderator yozib oladi; boshqa moderator va foydalanuvchi — yo'q.");
 
   // --- «Bir Ilm yo'li» va hafta kitobi faqat hamma uchun suhbatlarni hisobga oladi ---------
   const title = `Yo'l ${tag}`;

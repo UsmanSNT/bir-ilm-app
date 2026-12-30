@@ -155,14 +155,13 @@ html[data-keyboard] .live-overlay .live-stage video { height: 100%; width: 100%;
 
 /* ⋮ menyusi (Radix uni body oxiriga chiqaradi — xona oynasidan yuqorida turishi kerak). */
 .live-menu[data-slot="dropdown-menu-content"] {
-  z-index: 1100; min-width: 250px; max-width: calc(100vw - 24px); padding: 6px; border: 0; border-radius: 18px; background: #1a2455f7; color: #f1efff;
+  z-index: 1100; min-width: 0; padding: 6px; border: 0; border-radius: 18px; background: #1a2455f7; color: #f1efff;
   box-shadow: 0 24px 60px -18px #000d, inset 0 0 0 1px #ffffff1f; font-family: var(--f-ui);
 }
-.live-menu [data-slot="dropdown-menu-item"] { gap: 14px; min-height: 46px; padding: 6px 12px; border-radius: 12px; font-size: 14.5px; font-weight: 600; cursor: pointer; }
-.live-menu [data-slot="dropdown-menu-item"] svg { width: 21px; height: 21px; flex: none; color: #c9d0f2; }
+.live-menu [data-slot="dropdown-menu-item"] { justify-content: center; width: 48px; min-height: 48px; padding: 0; border-radius: 12px; cursor: pointer; }
+.live-menu [data-slot="dropdown-menu-item"] svg { width: 22px; height: 22px; flex: none; color: #c9d0f2; }
 .live-menu [data-slot="dropdown-menu-item"][data-highlighted] { background: #ffffff1a; color: #fff; }
 .live-menu [data-slot="dropdown-menu-item"][data-disabled] { opacity: .5; }
-.live-menu [data-slot="dropdown-menu-item"] small { display: block; margin-top: 1px; color: #aab4e6; font-size: 11.5px; font-weight: 600; }
 .live-menu [data-slot="dropdown-menu-item"][data-variant="destructive"], .live-menu [data-slot="dropdown-menu-item"][data-variant="destructive"] svg { color: #ff8d98; }
 .live-menu [data-slot="dropdown-menu-separator"] { margin: 5px 10px; background: #ffffff1f; }
 

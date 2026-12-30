@@ -351,16 +351,23 @@ async function handleMessage(db: Database, client: Client, msg: WsClientMessage)
       return;
     }
 
-    // ── Faqat admin: yozib olishni yoqish/o'chirish (yozuvni adminning brauzeri qiladi) ──
+    // ── Admin yoki suhbatni ochgan moderator: yozib olish (yozuvni o'sha odamning brauzeri qiladi) ──
 
     case "mod:recording": {
       if (!client.sessionId) return;
-      if ((await getUserRole(db, client.userId)) !== "admin") {
-        send(client.ws, { type: "error", message: "Yozib olishni faqat admin boshqaradi." });
+      const session = await live.getLiveSession(db, client.sessionId);
+      const recordRole = await getUserRole(db, client.userId);
+      if (!session || !live.canHostLiveSession(recordRole, session, client.userId)) {
+        send(client.ws, { type: "error", message: "Suhbatni admin yoki uni ochgan moderator yozib oladi." });
         return;
       }
-      const session = await live.getLiveSession(db, client.sessionId);
-      if (!session || (msg.on && session.status === "planned")) {
+      // Moderator boshqa odam (admin) boshlagan yozuvni to'xtata yoki almashtira olmaydi.
+      const recorder = await recorderOf(db, client.sessionId);
+      if (recordRole !== "admin" && recorder && recorder !== client.userId) {
+        send(client.ws, { type: "error", message: "Bu yozuvni boshqa odam boshqarmoqda." });
+        return;
+      }
+      if (msg.on && session.status === "planned") {
         send(client.ws, { type: "error", message: "Suhbat boshlanmaguncha yozib bo'lmaydi." });
         return;
       }

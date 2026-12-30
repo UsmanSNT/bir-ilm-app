@@ -66,6 +66,9 @@ function Cover({ title, url, color, size }: { title: string; url?: string | null
   );
 }
 
+/** Kitobsiz, darhol ochiladigan suhbat nomi. */
+const FREE_TALK = "Erkin suhbat";
+
 export default function TalksBoard({
   sessions,
   loading,
@@ -109,8 +112,8 @@ export default function TalksBoard({
     setFreeBusy(true);
     setFreeError("");
     const created = await createLiveSession({
-      bookTitle: "Erkin suhbat",
-      title: "Erkin suhbat",
+      bookTitle: FREE_TALK,
+      title: FREE_TALK,
       scheduledAt: new Date().toISOString(),
       announcement: isAdmin && !freeQuiet
         ? { title: "Erkin suhbat boshlandi", body: "Jonli erkin suhbat hozir ochiq. «Suhbatlar» bo‘limidan qo‘shiling." }
@@ -209,10 +212,35 @@ export default function TalksBoard({
     else onJoin(s.id);
   }
 
+  // Kitobi yo'q suhbat (masalan, «Erkin suhbat»): muqovasiz oddiy karta — bosh sahifadagi jonli karta bilan bir xil.
+  const plainCard = (s: LiveSession, live: boolean, reminded: boolean) => (
+    <article className={`m-live is-row${live ? "" : " is-planned"}`} key={s.id}>
+      <button type="button" className="tb-stretch" aria-label={`${s.bookTitle} suhbatini ochish`} onClick={() => open(s)} />
+      <span className="m-live-icon" aria-hidden="true"><Mic size={22} /></span>
+      <span className="m-live-text">
+        <small>{live ? <><i aria-hidden="true" />Jonli efirda{s.participantCount > 0 && ` · ${s.participantCount} kishi`}</> : koreaStamp(s.scheduledAt)}</small>
+        <strong>{s.bookTitle}</strong>
+        {s.title !== s.bookTitle && <span>{s.title}</span>}
+      </span>
+      {(live || canHost(s)) && <button type="button" className="m-live-go" onClick={() => open(s)}>{live ? "Qo‘shilish" : "Boshlash"}</button>}
+      {isAdmin ? (
+        <button type="button" className="tb-action tb-manage" onClick={() => setManaging(s.id)} aria-label="Suhbatni boshqarish" title="Boshqarish">
+          <Settings2 size={17} />
+        </button>
+      ) : !live && (
+        <button type="button" className={`tb-action tb-icon${reminded ? " on" : ""}`} onClick={() => toggleReminder(s)} aria-pressed={reminded} aria-label={reminded ? "Eslatmani olib tashlash" : "Eslatma qo‘yish"}>
+          {reminded ? <BellRing size={17} /> : <Bell size={17} />}
+        </button>
+      )}
+    </article>
+  );
+
   const featured = (s: LiveSession) => {
     const book = bookFor(s.bookTitle);
     const live = s.status === "live";
     const reminded = reminders.includes(s.id);
+    // Katalog yuklanguncha kitobli suhbat bir lahza oddiy karta bo'lib ko'rinmasin.
+    if (!book && (!catalog.loading || s.bookTitle === FREE_TALK)) return plainCard(s, live, reminded);
     return (
       <article className={`tb-feature naqsh-card${live ? " is-live" : ""}`} key={s.id}>
         <button type="button" className="tb-stretch" aria-label={`${s.bookTitle} suhbatini ochish`} onClick={() => open(s)} />
