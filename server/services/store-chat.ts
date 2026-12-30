@@ -10,9 +10,11 @@
  *   xaridor yangi xabar yozsa qayta ochiladi.
  * - O'qildi belgisi: har tomon o'qigan oxirgi xabar id si (`user_read_id`, `admin_read_id`).
  * - Ish vaqtidan tashqari avtojavob (do'kon sozlamalarida yoqilsa): yozishmaga 6 soatda ko'pi bilan bir marta.
+ * - Muallif o'z xabarini o'chira oladi (matn, rasm, rekvizit), matnini tahrirlay oladi; o'chirilgani o'rnida ikki tomonda ham
+ *   «Xabar o‘chirildi» qoladi. Buyurtma, holat, chek va tizim xabarlari — hisob-kitob izi, ular o'zgarmaydi.
  * - Rasmlar diskda: BIR_ILM_MEDIA_DIR/store-chat/<xaridor-id>/<fayl>; faqat egasi va do'kon xodimlari ko'radi.
  */
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { Database } from "@/server/db/client";
@@ -21,7 +23,7 @@ import { ApiException, badRequest, notFound } from "@/server/http/errors";
 import { mediaRoot } from "./books";
 import { requireSignedIn } from "./community";
 import { getStoreSettings } from "./store-settings";
-import { staffIds } from "./store-staff";
+import { requireStore, staffIds } from "./store-staff";
 import { orderDetailsText, withItems, type OrderRow, type OrderTextSource } from "./store-order-view";
 import type {
   AdminConversation,
@@ -69,8 +71,15 @@ function readMeta(raw: string | null): Meta {
   }
 }
 
-function toMessage(row: MessageRow): StoreMessage {
+const DELETED_BODY = "Xabar o‘chirildi";
+const DELETABLE: readonly MessageRow["kind"][] = ["text", "image", "requisites"];
+
+/** Kim ko'ryapti: tahrirlash va o'chirish huquqi shunga qarab belgilanadi. */
+type Viewer = { side: "user" | "admin"; id: string };
+
+function toMessage(row: MessageRow, viewer: Viewer | null): StoreMessage {
   const meta = readMeta(row.meta);
+  const own = viewer !== null && row.sender === viewer.side && row.senderId === viewer.id && !row.deleted;
   return {
     id: row.id,
     sender: row.sender,
@@ -85,6 +94,10 @@ function toMessage(row: MessageRow): StoreMessage {
     bookTitle: row.bookTitle,
     imageUrl: row.imageFile ? `/media/store-chat/${row.userId}/${row.imageFile}` : null,
     createdAt: row.createdAt,
+    edited: row.changedAt !== null && !row.deleted,
+    deleted: row.deleted,
+    canEdit: own && row.kind === "text",
+    canDelete: own && DELETABLE.includes(row.kind),
   };
 }
 
@@ -248,7 +261,7 @@ async function orderSnapshot(db: Database, orderId: string): Promise<StoreOrder 
   return order;
 }
 
-async function readMessages(db: Database, shopId: string, userId: string, after: number, orderId: string | null): Promise<StoreMessage[]> {
+async function readMessages(db: Database, shopId: string, userId: string, after: number, orderId: string | null, viewer: Viewer): Promise<StoreMessage[]> {
   const rows = await db
     .select()
     .from(storeMessages)
@@ -261,7 +274,7 @@ async function readMessages(db: Database, shopId: string, userId: string, after:
     .orderBy(after > 0 ? asc(storeMessages.id) : desc(storeMessages.id))
     .limit(MAX_MESSAGES);
   // Birinchi yuklashda oxirgi MAX_MESSAGES ta, vaqt bo'yicha o'sish tartibida.
-  return (after > 0 ? rows : rows.reverse()).map(toMessage);
+  return (after > 0 ? rows : rows.reverse()).map((row) => toMessage(row, viewer));
 }
 
 const lastIdOf = (messages: StoreMessage[], fallback: number) => messages.reduce((max, m) => Math.max(max, m.id), fallback);
@@ -270,7 +283,7 @@ async function insertMessage(db: Database, message: NewMessage): Promise<StoreMe
   const [insert, update] = messageStatements(db, message);
   const [row] = await insert.returning();
   await update;
-  return toMessage(row);
+  return toMessage(row, { side: message.sender, id: message.senderId });
 }
 
 /**
@@ -299,14 +312,14 @@ async function autoReply(db: Database, shopId: string, userId: string, orderId: 
 export async function getUserChat(db: Database, userId: string, after = 0, orderId: string | null = null, shopId: string = MAIN_SHOP_ID): Promise<StoreChat> {
   if (orderId) {
     const row = await ownOrderRow(db, userId, orderId);
-    const messages = await readMessages(db, row.shopId, userId, after, orderId);
+    const messages = await readMessages(db, row.shopId, userId, after, orderId, { side: "user", id: userId });
     const order = await orderSnapshot(db, orderId);
     const unread = order?.userUnread ?? 0;
     const readTo = lastIdOf(messages, row.userReadId);
     if (unread > 0 || readTo > row.userReadId) await db.update(storeOrders).set({ userUnread: 0, userReadId: readTo }).where(eq(storeOrders.id, orderId));
     return { messages, unread, order: order && { ...order, userUnread: 0 }, readId: row.adminReadId };
   }
-  const messages = await readMessages(db, shopId, userId, after, null);
+  const messages = await readMessages(db, shopId, userId, after, null, { side: "user", id: userId });
   const thread = await db.query.storeThreads.findFirst({ where: threadOf(shopId, userId), columns: { userUnread: true, userReadId: true, adminReadId: true } });
   const unread = thread?.userUnread ?? 0;
   if (thread) {
@@ -447,6 +460,42 @@ export async function sendUserMessage(db: Database, userId: string, input: Store
   return message;
 }
 
+// ── Xabarni tahrirlash va o'chirish ─────────────────────────────────
+
+/** Faqat muallifning o'zi; do'kon javobi bo'lsa — hali ham shu do'konda chat huquqi bor xodim. */
+async function ownMessage(db: Database, actorId: string, messageId: number): Promise<MessageRow> {
+  const row = await db.query.storeMessages.findFirst({ where: and(eq(storeMessages.id, messageId), eq(storeMessages.senderId, actorId)) });
+  if (!row || row.deleted) throw notFound("Xabar topilmadi.");
+  if (row.sender === "admin") await requireStore(db, row.shopId, actorId, "chat");
+  return row;
+}
+
+async function changeMessage(db: Database, row: MessageRow, set: Partial<MessageRow>, lastPreview: string): Promise<StoreMessage> {
+  const lastId = sql`(select max(id) from store_messages where shop_id = ${row.shopId} and user_id = ${row.userId} and order_id is null)`;
+  await db.batch([
+    db.update(storeMessages).set({ ...set, changedAt: new Date().toISOString() }).where(and(eq(storeMessages.id, row.id), eq(storeMessages.deleted, false))),
+    // Umumiy yozishmaning so'nggi xabari bo'lsa — ro'yxatdagi matn ham yangilanadi (buyurtmalarda u xabarning o'zidan o'qiladi).
+    ...(row.orderId ? [] : [db.update(storeThreads).set({ lastPreview }).where(and(threadOf(row.shopId, row.userId), sql`${lastId} = ${row.id}`))]),
+  ]);
+  const fresh = await db.query.storeMessages.findFirst({ where: eq(storeMessages.id, row.id) });
+  return toMessage(fresh!, { side: row.sender, id: row.senderId });
+}
+
+export async function editMessage(db: Database, actorId: string, messageId: number, body: string): Promise<StoreMessage> {
+  const row = await ownMessage(db, actorId, messageId);
+  if (row.kind !== "text") throw badRequest("Faqat matnli xabar tahrirlanadi.");
+  if (row.body === body) return toMessage(row, { side: row.sender, id: actorId });
+  return changeMessage(db, row, { body }, preview("text", body));
+}
+
+export async function deleteMessage(db: Database, actorId: string, messageId: number): Promise<StoreMessage> {
+  const row = await ownMessage(db, actorId, messageId);
+  if (!DELETABLE.includes(row.kind)) throw badRequest("Bu xabarni o‘chirib bo‘lmaydi.");
+  const message = await changeMessage(db, row, { kind: "text", body: DELETED_BODY, meta: null, bookId: null, bookTitle: null, imageFile: null, deleted: true }, DELETED_BODY);
+  if (row.imageFile) await unlink(path.join(chatDir(row.userId), row.imageFile)).catch(() => undefined);
+  return message;
+}
+
 // ── Rasm va chek ────────────────────────────────────────────────────
 
 export function hasImageSignature(mime: string, head: Uint8Array): boolean {
@@ -535,7 +584,7 @@ export async function reviewReceipt(db: Database, shopId: string, actorId: strin
       : []),
   ]);
   const fresh = await db.query.storeMessages.findFirst({ where: eq(storeMessages.id, messageId) });
-  return { message: toMessage(fresh!), order: await orderSnapshot(db, order.id) };
+  return { message: toMessage(fresh!, null), order: await orderSnapshot(db, order.id) };
 }
 
 /** To'lov rekvizitlari kartasi: do'kon sozlamalaridan (Bir Ilm donat rekvizitlaridan emas), buyurtma summasi bilan. */
@@ -589,14 +638,15 @@ export async function listThreads(db: Database, shopId: string): Promise<StoreTh
 }
 
 /** Xodim yozishmani ochadi (umumiy yoki buyurtma): xaridor xabarlari o'qilgan bo'ladi. */
-export async function getThreadForAdmin(db: Database, shopId: string, userId: string, after = 0, orderId: string | null = null): Promise<AdminStoreChat> {
+export async function getThreadForAdmin(db: Database, shopId: string, actorId: string, userId: string, after = 0, orderId: string | null = null): Promise<AdminStoreChat> {
   const customer = await db.query.users.findFirst({ where: eq(users.id, userId), columns: { name: true } });
   if (!customer) throw notFound("Yozishma topilmadi.");
+  const viewer: Viewer = { side: "admin", id: actorId };
 
   if (orderId) {
     const row = await db.query.storeOrders.findFirst({ where: eq(storeOrders.id, orderId) });
     if (!row || row.userId !== userId || row.shopId !== shopId) throw notFound("Buyurtma topilmadi.");
-    const messages = await readMessages(db, shopId, userId, after, orderId);
+    const messages = await readMessages(db, shopId, userId, after, orderId, viewer);
     const readTo = lastIdOf(messages, row.adminReadId);
     if (row.adminUnread > 0 || readTo > row.adminReadId) await db.update(storeOrders).set({ adminUnread: 0, adminReadId: readTo }).where(eq(storeOrders.id, orderId));
     const order = await orderSnapshot(db, orderId);
@@ -606,7 +656,7 @@ export async function getThreadForAdmin(db: Database, shopId: string, userId: st
   }
 
   const thread = await db.query.storeThreads.findFirst({ where: threadOf(shopId, userId) });
-  const messages = await readMessages(db, shopId, userId, after, null);
+  const messages = await readMessages(db, shopId, userId, after, null, viewer);
   if (thread) {
     const readTo = lastIdOf(messages, thread.adminReadId);
     if (thread.adminUnread > 0 || readTo > thread.adminReadId) await db.update(storeThreads).set({ adminUnread: 0, adminReadId: readTo }).where(threadOf(shopId, userId));

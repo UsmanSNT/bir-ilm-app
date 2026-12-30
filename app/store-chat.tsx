@@ -4,12 +4,16 @@
  * Do'kon yozishmasi (xaridor ham, xodim ham shu oynadan foydalanadi).
  * Xabar turlari: matn, rasm, buyurtma kartasi, to'lov rekvizitlari (nusxalash bilan), chek (holati bilan), tizim xabari.
  * Buyurtma yozishmasida tepada holat paneli (keyingi qadam bilan); xaridor to'lovdan oldin buyurtmani bekor qila oladi.
+ * O‘z xabari yonidagi «⋯» orqali matnni tahrirlash va xabarni o‘chirish mumkin (`MessageSheet`).
  * Yangi xabarlar jonli keladi (WS belgisi → HTTP orqali qayta o'qish); o'qildi belgisi va tezkor javoblar bor.
  */
 import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
-import { BookOpen, Bot, Check, CheckCheck, Clock, Copy, CreditCard, ImagePlus, Receipt, Send, ShoppingBag, X } from "lucide-react";
+import { BookOpen, Bot, Check, CheckCheck, Clock, Copy, CreditCard, ImagePlus, MoreHorizontal, Pencil, Receipt, Send, ShoppingBag, Trash2, X } from "lucide-react";
+import { Dialog } from "radix-ui";
 import { toast } from "sonner";
 import {
+  deleteChatMessage,
+  editChatMessage,
   fetchAdminThread,
   fetchChat,
   reviewReceipt,
@@ -53,11 +57,11 @@ function ChatImage({ src, alt }: { src: string; alt: string }) {
   return <img src={image.src} alt={alt} loading="lazy" />;
 }
 
-function Bubble({ m, mine, read, side, order, onZoom, onReview }: {
+function Bubble({ m, mine, read, side, order, onZoom, onReview, onMenu }: {
   m: StoreMessage; mine: boolean; read: boolean; side: "user" | "admin";
   /** Buyurtma xabari uchun — shu buyurtmaning joriy ma'lumoti (tuzilmali karta chiziladi). */
   order: StoreOrder | null;
-  onZoom: (url: string) => void; onReview: (m: StoreMessage, decision: "approve" | "reject") => void;
+  onZoom: (url: string) => void; onReview: (m: StoreMessage, decision: "approve" | "reject") => void; onMenu: (m: StoreMessage) => void;
 }) {
   const anchor = messageAnchor(m.id);
   if (m.kind === "status" || m.kind === "system") return <li id={anchor} className="sc-system"><span>{m.body}</span></li>;
@@ -65,10 +69,14 @@ function Bubble({ m, mine, read, side, order, onZoom, onReview }: {
   const meta = (
     <span className="sc-meta">
       {!mine && <em className="sc-who">{side === "admin" ? "Xaridor" : "Do‘kon"}</em>}
+      {m.edited && <em>tahrirlangan</em>}
       {m.auto && <em>Avtojavob</em>}
       {m.viaAi && <em><Bot size={12} />AI orqali</em>}
       <time dateTime={m.createdAt}>{hm(m.createdAt)}</time>
       {mine && (read ? <CheckCheck size={14} aria-label="O‘qildi" /> : <Check size={14} aria-label="Yuborildi" />)}
+      {(m.canEdit || m.canDelete) && (
+        <button type="button" className="sc-more" onClick={() => onMenu(m)} aria-label="Xabarni tahrirlash yoki o‘chirish" title={m.canEdit ? "Tahrirlash yoki o‘chirish" : "O‘chirish"}><MoreHorizontal size={16} /></button>
+      )}
     </span>
   );
 
@@ -108,7 +116,7 @@ function Bubble({ m, mine, read, side, order, onZoom, onReview }: {
 
   const receipt = m.kind === "receipt" ? m.receiptStatus ?? "pending" : null;
   return (
-    <li id={anchor} className={`sc-msg ${mine ? "is-mine" : "is-theirs"}${m.kind === "order" ? " is-order" : ""}${receipt ? ` is-receipt is-${receipt}` : ""}`}>
+    <li id={anchor} className={`sc-msg ${mine ? "is-mine" : "is-theirs"}${m.kind === "order" ? " is-order" : ""}${m.deleted ? " is-deleted" : ""}${receipt ? ` is-receipt is-${receipt}` : ""}`}>
       {m.kind === "order" && <span className="sc-tag"><ShoppingBag size={13} />Buyurtma</span>}
       {m.bookTitle && <span className="sc-tag"><BookOpen size={13} />{m.bookTitle}</span>}
       {m.imageUrl && (
@@ -131,6 +139,55 @@ function Bubble({ m, mine, read, side, order, onZoom, onReview }: {
       )}
       {meta}
     </li>
+  );
+}
+
+/** O'z xabari ustidagi amallar: matnni tahrirlash (faqat matnli xabar) va o'chirish. */
+function MessageSheet({ message, onClose, onChanged }: { message: StoreMessage; onClose: () => void; onChanged: (m: StoreMessage) => void }) {
+  const [text, setText] = useState(message.body);
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const body = text.trim();
+
+  async function run(action: () => Promise<StoreMessage>, success: string) {
+    setBusy(true);
+    try {
+      onChanged(await action());
+      toast.success(success);
+      onClose();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Saqlanmadi.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Dialog.Root open onOpenChange={(open) => { if (!open && !busy) onClose(); }}>
+      <Dialog.Overlay className="sc-sheet-backdrop" />
+      <Dialog.Content className="sc-sheet">
+        <span className="sc-sheet-grip" aria-hidden />
+        <Dialog.Title className="sc-sheet-title">{editing ? "Xabarni tahrirlash" : "Xabar"}</Dialog.Title>
+        <Dialog.Description className="sc-sheet-desc">
+          {editing ? "O‘zgargan matn suhbatdoshingizga ham ko‘rinadi." : "O‘chirilgan xabar ikkala tomonda ham yo‘qoladi va qayta tiklanmaydi."}
+        </Dialog.Description>
+        {editing ? (
+          <>
+            <textarea className="sc-sheet-input" value={text} onChange={(e) => setText(e.target.value)} maxLength={STORE_LIMITS.chatBody} rows={4} aria-label="Xabar matni" disabled={busy} autoFocus />
+            <div className="sc-sheet-actions">
+              <button type="button" className="sd-btn is-ghost" disabled={busy} onClick={onClose}>Bekor qilish</button>
+              <button type="button" className="sd-btn is-primary" disabled={busy || !body || body === message.body} onClick={() => void run(() => editChatMessage(message.id, body), "Xabar tahrirlandi")}>{busy ? "Saqlanmoqda…" : "Saqlash"}</button>
+            </div>
+          </>
+        ) : (
+          <div className="sc-sheet-actions">
+            {message.canEdit
+              ? <button type="button" className="sd-btn is-ghost" disabled={busy} onClick={() => setEditing(true)}><Pencil size={17} />Tahrirlash</button>
+              : <button type="button" className="sd-btn is-ghost" disabled={busy} onClick={onClose}>Bekor qilish</button>}
+            <button type="button" className="sd-btn is-confirm-danger" disabled={busy} onClick={() => void run(() => deleteChatMessage(message.id), "Xabar o‘chirildi")}><Trash2 size={17} />{busy ? "O‘chirilmoqda…" : "O‘chirish"}</button>
+          </div>
+        )}
+      </Dialog.Content>
+    </Dialog.Root>
   );
 }
 
@@ -165,6 +222,7 @@ export default function StoreChatThread({ side, customerId, orderId, shopId = nu
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [zoom, setZoom] = useState<string | null>(null);
+  const [menu, setMenu] = useState<StoreMessage | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [aboutBook, setAboutBook] = useState(book ?? null);
   const endRef = useRef<HTMLDivElement>(null);
@@ -209,6 +267,8 @@ export default function StoreChatThread({ side, customerId, orderId, shopId = nu
   }, [zoom]);
 
   const append = (m: StoreMessage) => setData((d) => (d ? { ...d, messages: d.messages.some((x) => x.id === m.id) ? d.messages : [...d.messages, m] } : d));
+
+  const replace = (m: StoreMessage) => setData((d) => (d ? { ...d, messages: d.messages.map((x) => (x.id === m.id ? m : x)) } : d));
 
   async function run(action: () => Promise<StoreMessage>) {
     setBusy(true);
@@ -313,7 +373,7 @@ export default function StoreChatThread({ side, customerId, orderId, shopId = nu
         {data?.messages.length === 0 && !error && <li className="sc-note">{empty}</li>}
         {rows.map((r) => ("day" in r
           ? <li key={`d-${r.day}`} className="sc-day"><span>{r.day}</span></li>
-          : <Bubble key={r.id} m={r} side={side} order={r.kind === "order" && order?.id === r.orderId ? order : null} mine={r.sender === side} read={r.id <= (data?.readId ?? 0)} onZoom={setZoom} onReview={(m, d) => void review(m, d)} />))}
+          : <Bubble key={r.id} m={r} side={side} order={r.kind === "order" && order?.id === r.orderId ? order : null} mine={r.sender === side} read={r.id <= (data?.readId ?? 0)} onZoom={setZoom} onReview={(m, d) => void review(m, d)} onMenu={setMenu} />))}
       </ul>
 
       <div className="sc-composer">
@@ -338,6 +398,8 @@ export default function StoreChatThread({ side, customerId, orderId, shopId = nu
       <div ref={endRef} aria-hidden />
 
       {cancelling && order && <CancelOrderSheet order={order} onClose={() => setCancelling(false)} onCancelled={setOrder} />}
+
+      {menu && <MessageSheet message={menu} onClose={() => setMenu(null)} onChanged={replace} />}
 
       {zoom && (
         <div className="sc-zoom" role="dialog" aria-modal="true" aria-label="Rasm" onClick={() => setZoom(null)}>

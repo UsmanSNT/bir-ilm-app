@@ -390,6 +390,10 @@ export const sendChatImage = async (original: File, orderId?: string | null, rec
   return call<StoreMessage>(`/store/chat/image?${orderQuery(orderId).slice(1)}${receipt ? "&receipt=1" : ""}${orderId ? "" : shopQuery(shopId)}`, { method: "POST", body: file, headers: { "Content-Type": file.type } });
 };
 
+/** O'z xabarini tahrirlash / o'chirish (xaridor va xodim uchun bir xil). */
+export const editChatMessage = (id: number, body: string) => call<StoreMessage>(`/store/chat/messages/${id}`, json("PATCH", { body }));
+export const deleteChatMessage = (id: number) => call<StoreMessage>(`/store/chat/messages/${id}`, { method: "DELETE" });
+
 /** Xaridorning barcha yozishmalari (umumiy + har buyurtma). Jonli yangilanadi. */
 export function useStoreInbox(enabled: boolean): { inbox: StoreInbox | null; reload: () => void } {
   const [inbox, setInbox] = useState<StoreInbox | null>(null);

@@ -21,7 +21,7 @@ export const GET = defineRoute<Query, AdminStoreChat>({
   handler: async ({ request, db, identity, input, params }) => {
     const shopId = shopFrom(request);
     await requireStore(db, shopId, identity.userId, "chat");
-    return getThreadForAdmin(db, shopId, params.userId, input.after, input.order ?? null);
+    return getThreadForAdmin(db, shopId, identity.userId, params.userId, input.after, input.order ?? null);
   },
 });
 
