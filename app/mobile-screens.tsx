@@ -490,21 +490,22 @@ export default function MobileScreens({
             </div>
           </header>
 
-          <HomeStories items={stories} />
+          <div className="m-home-lead">
+            <HomeStories items={stories} />
+            {liveTalks.map((live) => (
+              <button type="button" className="m-live" key={live.id} onClick={() => onJoinTalk(live.id)} aria-label={`${live.bookTitle}: jonli suhbatga qo‘shilish`}>
+                <span className="m-live-icon" aria-hidden="true"><Mic size={22} /></span>
+                <span className="m-live-text">
+                  <small><i aria-hidden="true" />Jonli efirda{live.participantCount > 0 && ` · ${live.participantCount} kishi`}{live.audience === "team" && " · jamoa"}</small>
+                  <strong>{live.bookTitle}</strong>
+                  {live.title !== live.bookTitle && <span>{live.title}</span>}
+                </span>
+                <span className="m-live-go">Qo‘shilish</span>
+              </button>
+            ))}
+          </div>
 
           <InstallCard />
-
-          {liveTalks.map((live) => (
-            <button type="button" className="m-live" key={live.id} onClick={() => onJoinTalk(live.id)} aria-label={`${live.bookTitle}: jonli suhbatga qo‘shilish`}>
-              <span className="m-live-icon" aria-hidden="true"><Mic size={22} /></span>
-              <span className="m-live-text">
-                <small><i aria-hidden="true" />Jonli efirda{live.participantCount > 0 && ` · ${live.participantCount} kishi`}{live.audience === "team" && " · jamoa"}</small>
-                <strong>{live.bookTitle}</strong>
-                {live.title !== live.bookTitle && <span>{live.title}</span>}
-              </span>
-              <span className="m-live-go">Qo‘shilish</span>
-            </button>
-          ))}
 
           <section className="m-card m-week">
             <div className="m-week-head">
