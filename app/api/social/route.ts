@@ -101,7 +101,7 @@ export async function GET(request: Request) {
       if (term.length < 2) return Response.json({ readers: [] }, { headers });
       const like = `%${term.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
       const found = (await db.prepare(
-        "SELECT u.id, u.name, u.bio, u.avatar_url AS avatarUrl, (SELECT count(*) FROM reading_posts p WHERE p.user_id=u.id) AS posts, (SELECT count(*) FROM reader_follows f WHERE f.followed_id=u.id) AS followers FROM users u WHERE u.id LIKE 'reader_%' AND u.status='active' AND u.id<>? AND u.name LIKE ? ESCAPE '\\' AND (EXISTS (SELECT 1 FROM reading_posts x WHERE x.user_id=u.id) OR EXISTS (SELECT 1 FROM auth_accounts a WHERE a.user_id=u.id)) ORDER BY followers DESC, posts DESC, u.name LIMIT 20",
+        "SELECT u.id, u.name, u.bio, u.avatar_url AS avatarUrl, u.role, (SELECT count(*) FROM reading_posts p WHERE p.user_id=u.id) AS posts, (SELECT count(*) FROM reader_follows f WHERE f.followed_id=u.id) AS followers FROM users u WHERE u.id LIKE 'reader_%' AND u.status='active' AND u.id<>? AND u.name LIKE ? ESCAPE '\\' AND (EXISTS (SELECT 1 FROM reading_posts x WHERE x.user_id=u.id) OR EXISTS (SELECT 1 FROM auth_accounts a WHERE a.user_id=u.id)) ORDER BY followers DESC, posts DESC, u.name LIMIT 20",
       ).bind(id, like).all<Reader>()).results;
       return Response.json({ readers: found }, { headers });
     }
@@ -129,7 +129,7 @@ export async function GET(request: Request) {
     }
     if (mainFeed) conditions.push("COALESCE(p.kind,'')<>'announcement'");
     const reportsColumn = moderator ? "(SELECT count(*) FROM post_reports r WHERE r.post_id=p.id)" : "0";
-    const postColumns = `p.id, p.user_id AS userId, u.name, u.avatar_url AS avatarUrl, p.book, p.body, p.kind, p.format, p.title, p.content, p.design, p.edited_at AS editedAt, p.created_at AS createdAt, ${reportsColumn} AS reports`;
+    const postColumns = `p.id, p.user_id AS userId, u.name, u.avatar_url AS avatarUrl, u.role, p.book, p.body, p.kind, p.format, p.title, p.content, p.design, p.edited_at AS editedAt, p.created_at AS createdAt, ${reportsColumn} AS reports`;
     let rows: PostRow[];
     let hasMore: boolean;
     if (hot) {
@@ -151,10 +151,10 @@ export async function GET(request: Request) {
     const posts = await decorate(rows, id, Boolean(single));
     const replies: PostReply[] = [];
     if (posts.length) {
-      const result = await db.prepare(`SELECT r.id, r.post_id AS postId, r.user_id AS userId, u.name, u.avatar_url AS avatarUrl, r.body, r.created_at AS createdAt, r.parent_id AS parentId, pu.name AS parentName FROM post_replies r JOIN users u ON u.id=r.user_id LEFT JOIN post_replies pr ON pr.id=r.parent_id LEFT JOIN users pu ON pu.id=pr.user_id WHERE u.status<>'deleted' AND r.post_id IN (${posts.map(() => "?").join(",")}) ORDER BY r.rowid ASC`).bind(...posts.map(p => p.id)).all<PostReply>();
+      const result = await db.prepare(`SELECT r.id, r.post_id AS postId, r.user_id AS userId, u.name, u.avatar_url AS avatarUrl, u.role, r.body, r.created_at AS createdAt, r.parent_id AS parentId, pu.name AS parentName FROM post_replies r JOIN users u ON u.id=r.user_id LEFT JOIN post_replies pr ON pr.id=r.parent_id LEFT JOIN users pu ON pu.id=pr.user_id WHERE u.status<>'deleted' AND r.post_id IN (${posts.map(() => "?").join(",")}) ORDER BY r.rowid ASC`).bind(...posts.map(p => p.id)).all<PostReply>();
       replies.push(...result.results);
     }
-    const profileQuery = "SELECT u.id, u.name, u.bio, u.avatar_url AS avatarUrl, (SELECT count(*) FROM reading_posts p WHERE p.user_id=u.id) AS posts, (SELECT count(*) FROM reader_follows f WHERE f.followed_id=u.id) AS followers FROM users u";
+    const profileQuery = "SELECT u.id, u.name, u.bio, u.avatar_url AS avatarUrl, u.role, (SELECT count(*) FROM reading_posts p WHERE p.user_id=u.id) AS posts, (SELECT count(*) FROM reader_follows f WHERE f.followed_id=u.id) AS followers FROM users u";
     // Faqat faol kitobxonlar: post yozgan yoki Google/Telegram bilan kirganlar (bo'sh mehmon akkauntlar emas).
     const readers = (await db.prepare(`${profileQuery} WHERE u.id LIKE 'reader_%' AND u.status='active' AND (EXISTS (SELECT 1 FROM reading_posts x WHERE x.user_id=u.id) OR EXISTS (SELECT 1 FROM auth_accounts a WHERE a.user_id=u.id)) ORDER BY posts DESC, u.created_at DESC LIMIT 100`).all<Reader>()).results;
     const reportedPosts = moderator

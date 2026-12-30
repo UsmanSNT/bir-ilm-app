@@ -347,3 +347,21 @@
 @media (prefers-reduced-motion: reduce) {
   [data-slot="dialog-content"].create-sheet, [data-slot="dialog-content"].create-sheet[data-state="closed"] { animation: none; }
 }
+
+/* ── Moderator / admin belgisi (app/role-badge.tsx) ── */
+.role-badge { position: relative; display: inline-flex; flex: none; align-items: center; padding: 0; border: 0; background: none; line-height: 0; vertical-align: -.18em; }
+button.role-badge { cursor: pointer; }
+/* Belgi kichik, lekin barmoq bilan bosiladigan maydon kengroq. */
+button.role-badge::after { position: absolute; inset: -9px -8px; content: ""; }
+button.role-badge:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; border-radius: 6px; }
+.role-badge.is-moderator { color: #5b4cf5; }
+.role-badge.is-admin { color: #c77d00; }
+.role-shield { display: block; flex: none; }
+.role-chip { display: inline-flex; align-items: center; gap: 5px; width: max-content; padding: 4px 10px 4px 8px; border-radius: 999px; font-size: 12.5px; font-weight: 800; line-height: 1.3; }
+.role-chip.is-moderator { background: #efedff; color: #4334d6; }
+.role-chip.is-admin { background: #fff4dd; color: #8a5a00; }
+.role-badge-pop { width: max-content; max-width: 240px; padding: 12px 14px; border-radius: 16px; }
+.role-badge-pop p { margin: 8px 0 0; font-size: 13px; line-height: 1.4; }
+.name-with-role { display: flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; }
+.name-with-role > :first-child { min-width: 0; }
+.public-profile .role-chip { margin-top: 6px; }

@@ -7,6 +7,7 @@ import { canModerate } from "@/shared/contract/roles";
 import FeedFilter, { type FeedOption } from "./feed-filter";
 import { toast } from "sonner";
 import { useViewer } from "@/lib/api/roles-client";
+import { RoleChip } from "./role-badge";
 import type { SocialData, ReadingPost } from "./social-types";
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { LoginDialog } from "./login-dialog";
@@ -328,7 +329,7 @@ export default function ReadingDashboard({ name, pages, total = 0, shelf = NO_SH
         <Composer open={composing} onOpenChange={open => { setComposing(open); if (!open) { setEditing(null); setPreset(null); } }} editing={editing} moderator={moderator} preset={preset} books={books} onPublished={(id, edited) => void onPublished(id, edited)} onLoginRequired={() => requireLogin()} />
 
         {author && <div className="author-filter"><span>{authorName} postlari</span><button className="icon-btn" title="Filtrni tozalash" aria-label="Filtrni tozalash" onClick={() => setAuthor("")}><X size={17}/></button></div>}
-        {author && data.authorProfile && <section className="public-profile"><h3>{data.authorProfile.name}</h3><p>{data.authorProfile.bio || "Hali o'zi haqida ma'lumot kiritmagan."}</p><span>{data.authorProfile.posts} post · {data.authorProfile.followers} kuzatuvchi</span>{author !== data.userId && followButton(author)}</section>}
+        {author && data.authorProfile && <section className="public-profile"><h3>{data.authorProfile.name}</h3><RoleChip role={data.authorProfile.role} /><p>{data.authorProfile.bio || "Hali o'zi haqida ma'lumot kiritmagan."}</p><span>{data.authorProfile.posts} post · {data.authorProfile.followers} kuzatuvchi</span>{author !== data.userId && followButton(author)}</section>}
         {error && <div className="feed-error" role="alert">{error}<button className="text-btn" disabled={loading} onClick={() => void refresh()}>Qayta urinish</button></div>}
         {loading && !data.posts.length ? <p className="feed-empty" role="status">Lenta yuklanmoqda...</p> : data.posts.length ? data.posts.map((post, index) => <PostEntry key={post.id} post={post} actions={actions} after={index === 0 && suggestions.length > 1 ? <ReaderSuggestions readers={suggestions} following={data.following} busy={busy} canFollow={Boolean(data.userId)} onFollow={(target, follow) => void action({ type: "follow", target, follow })} onOpen={id => { setAuthor(id); setScope("all"); window.scrollTo({ top: 0 }); }} /> : null} />) : !error && <div className="feed-empty"><BookOpen size={28}/><h3>{scope === "reported" ? "Ko'rib chiqiladigan shikoyat yo'q" : scope === "announcements" ? "Hozircha e'lonlar yo'q" : mode === "feed" ? "Hozircha postlar yo'q" : scope === "following" ? "Fikirdoshlaringizni toping" : "Hozircha postlar yo'q"}</h3><p>{mode === "feed" ? "Kitobxonlarning yangi postlari shu yerda ko'rinadi." : scope === "following" ? "Obuna bo'lgan kitobxonlaringizning postlari shu yerda ko'rinadi." : "O'qigan kitobingizdan sizga eng ta'sir qilgan fikrni ulashing."}</p></div>}
         {/* Belgi ko'ringanda keyingi sahifa o'zi yuklanadi; tugma — klaviatura va eski brauzerlar uchun. */}

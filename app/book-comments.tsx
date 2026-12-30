@@ -7,6 +7,7 @@ import { LIBRARY_LIMITS, type BookComment, type Viewer } from "@/shared/contract
 import { useBookComments } from "@/lib/api/books-client";
 import { parseServerTime, relativeTimeUz } from "@/lib/format-time";
 import { avatarLetter, avatarTone } from "@/lib/avatar-tone";
+import { RoleBadge } from "./role-badge";
 import { LoginDialog } from "./login-dialog";
 
 /** Bosilgan tugma yo'qolganda fokus o'tadigan joy: `${izohId}:${joy}`. */
@@ -187,6 +188,7 @@ export default function BookComments({ bookId, viewer }: { bookId: string; viewe
                     <div className="lib-comment-meta">
                       <span className="lib-comment-who">
                         <strong>{comment.name}</strong>
+                        <RoleBadge role={comment.role} size={15} explain />
                         <time dateTime={isoOf(comment.createdAt)}>{relativeTimeUz(comment.createdAt)}</time>
                         {comment.editedAt && <span className="lib-edited">· tahrirlangan</span>}
                       </span>

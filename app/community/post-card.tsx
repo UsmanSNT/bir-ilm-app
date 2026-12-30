@@ -14,6 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { absoluteUrl } from "@/lib/api/config";
 import { REACTIONS, type ReactionCount } from "@/shared/contract/community";
 import type { ReadingPost } from "../social-types";
+import { RoleBadge } from "../role-badge";
 import { MediaAlbum, RichContent } from "./rich-text";
 import DesignCard from "./design-card";
 import { hasShareSheet, sharePost, shareUrl } from "./share-post";
@@ -186,6 +187,7 @@ function Replies({ post, actions, highlightId = null }: { post: ReadingPost; act
             <div className="post-reply-main">
               <p className="post-reply-head">
                 <strong>{reply.name}</strong>
+                <RoleBadge role={reply.role} size={15} explain />
                 <time dateTime={reply.createdAt}>{formatDate(reply.createdAt)}</time>
               </p>
               {reply.parentName && (
@@ -253,7 +255,10 @@ function PostHeader({ post, actions }: { post: ReadingPost; actions: PostActions
           {post.avatarUrl ? <img src={absoluteUrl(post.avatarUrl)} alt="" referrerPolicy="no-referrer" /> : post.name.slice(0, 1).toUpperCase()}
         </button>
         <div className="post-author">
-          <button type="button" className="author-link" onClick={() => actions.openAuthor(post.userId)}>{post.name}</button>
+          <span className="name-with-role">
+            <button type="button" className="author-link" onClick={() => actions.openAuthor(post.userId)}>{post.name}</button>
+            <RoleBadge role={post.role} explain />
+          </span>
           <span className="post-meta">
             <time dateTime={post.createdAt}>{formatDate(post.createdAt)}</time>
           </span>
@@ -440,7 +445,10 @@ export function PostReader({ post, loading, actions, highlightReplyId = null, on
               <div className="reader-byline">
                 <span className="reader-avatar">{post.avatarUrl ? <img src={absoluteUrl(post.avatarUrl)} alt="" referrerPolicy="no-referrer" /> : post.name.slice(0, 1).toUpperCase()}</span>
                 <span>
-                  <button type="button" className="author-link" onClick={() => { onClose(); actions.openAuthor(post.userId); }}>{post.name}</button>
+                  <span className="name-with-role">
+                    <button type="button" className="author-link" onClick={() => { onClose(); actions.openAuthor(post.userId); }}>{post.name}</button>
+                    <RoleBadge role={post.role} explain />
+                  </span>
                   <small>{formatDate(post.createdAt, true)}{post.format === "article" ? ` · ${post.readMinutes} daqiqa o'qish` : ""}</small>
                 </span>
               </div>

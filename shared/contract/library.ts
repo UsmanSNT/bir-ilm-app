@@ -2,6 +2,7 @@
 import { z } from "zod";
 import { AUDIO_LINK_MAX, normalizeAudioLink } from "./audio-link";
 import type { EbookInfo } from "./ebook";
+import type { UserRole } from "./roles";
 
 export const LIBRARY_LIMITS = {
   commentBody: 2000,
@@ -194,6 +195,8 @@ export type BookComment = {
   createdAt: string;
   /** Tahrirlangan vaqt; null — o'zgartirilmagan. */
   editedAt: string | null;
+  /** Muallifning hozirgi roli (moderator/admin belgisi); eski server javobida bo'lmasligi mumkin. */
+  role?: UserRole;
   /** So'rovchi shu izohning muallifimi. */
   mine: boolean;
   /** So'rovchi izohni o'chira oladimi (muallif yoki moderator/admin). */

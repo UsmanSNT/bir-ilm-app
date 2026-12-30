@@ -4,8 +4,10 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Search, X } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { absoluteUrl } from "@/lib/api/config";
+import type { UserRole } from "@/shared/contract/roles";
+import { RoleBadge } from "../role-badge";
 
-type FoundReader = { id: string; name: string; bio: string; avatarUrl: string | null; posts: number; followers: number };
+type FoundReader = { id: string; name: string; bio: string; avatarUrl: string | null; posts: number; followers: number; role?: UserRole };
 
 const DEBOUNCE_MS = 300;
 const MIN_LENGTH = 2;
@@ -76,7 +78,7 @@ export function ReaderSearch({ open, onOpenChange, renderFollow, onOpenAuthor }:
                     : reader.name.slice(0, 1).toUpperCase()}
                 </span>
                 <span className="reader-search-text">
-                  <strong>{reader.name}</strong>
+                  <span className="name-with-role"><strong>{reader.name}</strong><RoleBadge role={reader.role} /></span>
                   <small>{reader.posts} post · {reader.followers} kuzatuvchi</small>
                 </span>
               </button>

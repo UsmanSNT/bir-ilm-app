@@ -1,7 +1,7 @@
 import type { UserRole } from "@/shared/contract/roles";
 import type { CardDesign, Doc, MediaItem, PostFormat, ReactionCount } from "@/shared/contract/community";
 
-export type Reader = { id: string; name: string; bio: string; posts: number; followers: number; avatarUrl?: string | null };
+export type Reader = { id: string; name: string; bio: string; posts: number; followers: number; avatarUrl?: string | null; role?: UserRole };
 export type PostReply = {
   id: string; postId: string; userId: string; name: string; body: string; createdAt: string;
   /** Qaysi izohga javob; null — postning o'ziga izoh. */
@@ -10,12 +10,16 @@ export type PostReply = {
   parentName: string | null;
   /** Izoh muallifining rasmi; yo'q bo'lsa ismining bosh harfi ko'rsatiladi. */
   avatarUrl?: string | null;
+  /** Moderator/admin belgisi uchun; eski server javobida bo'lmasligi mumkin. */
+  role?: UserRole;
 };
 export type ReadingPost = {
   id: string;
   userId: string;
   name: string;
   avatarUrl: string | null;
+  /** Muallif roli (moderator/admin belgisi); eski server javobida bo'lmasligi mumkin. */
+  role?: UserRole;
   /** Qaysi kitob haqida (ixtiyoriy). */
   book: string;
   /** Matnli nusxa; maqolada lentada faqat boshi keladi. */
