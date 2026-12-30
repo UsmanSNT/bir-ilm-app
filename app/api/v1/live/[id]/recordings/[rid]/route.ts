@@ -1,5 +1,5 @@
 /**
- * Xom yozuv: bo'lak qo'shish (PUT, faqat yozayotgan admin) va o'chirish (DELETE, admin).
+ * Xom yozuv: bo'lak qo'shish (PUT, faqat yozuvni boshlagan odam) va o'chirish (DELETE, admin).
  *
  *   PUT + X-Upload-Offset, X-Recording-Seconds → { received }
  * Bo'lak qayta yuborilsa (tarmoq uzilib, javob kelmagan bo'lsa) ikki marta yozilmaydi.
@@ -16,9 +16,9 @@ export const runtime = "edge";
 
 export const PUT = defineRoute<undefined, { received: number }>({
   handler: async ({ db, identity, request, params }) => {
-    await requireRole(db, identity.userId, ["admin"], "Suhbatni faqat admin yozib oladi.");
+    await requireRole(db, identity.userId, ["admin", "moderator"], "Suhbatni admin yoki uni ochgan moderator yozib oladi.");
     const row = await getRecordingRow(db, params.id, params.rid);
-    if (row.createdBy !== identity.userId) throw forbidden("Bu yozuvni boshqa admin yozmoqda.");
+    if (row.createdBy !== identity.userId) throw forbidden("Bu yozuvni boshqa odam yozmoqda.");
 
     const file = path.join(liveDir(params.id), row.file);
     const size = await stat(file).then((s) => s.size, () => 0);

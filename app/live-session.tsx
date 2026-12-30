@@ -509,7 +509,11 @@ export default function LiveSession({
   /** Suhbatni tugatish. Yozuv ketayotgan bo'lsa, u ham to'xtashi kerak (xona yopiladi) — avval so'raymiz. */
   async function endTalk() {
     // Yozuv suhbatdan mustaqil: suhbat tugaydi, yozuv esa «Yozuvni to'xtatish» bosilguncha davom etadi.
-    if (recorderRef.current && !window.confirm("Suhbat tugaydi, lekin yozuv davom etadi. Yozuvni alohida «Yozuvni to'xtatish» tugmasi bilan to'xtatasiz. Davom etasizmi?")) return;
+    // Menyuda faqat ikonka turadi: adashib bosilsa, suhbat hamma uchun yopilib qolmasin.
+    const question = recorderRef.current
+      ? "Suhbat tugaydi, lekin yozuv davom etadi. Yozuvni alohida «Yozuvni to'xtatish» tugmasi bilan to'xtatasiz. Davom etasizmi?"
+      : "Suhbat hamma uchun tugatilsinmi?";
+    if (!window.confirm(question)) return;
     clientRef.current?.endSession();
   }
 
@@ -683,7 +687,10 @@ export default function LiveSession({
     : { label: av.micOn ? "Siz efirdasiz" : "Sukutdan chiqish", icon: av.micOn ? Mic : MicOff, state: av.micOn ? "live" : "muted", disabled: publishLocked, pending: av.busy === "mic", action: av.toggleMic };
   const MainIcon = mainControl.icon;
 
-  // Yozib olish (faqat admin) — sarlavha qatorida, «Tugatish» yonida.
+  // Yozib olish (admin yoki suhbatni ochgan moderator) — sarlavha qatorida, «Tugatish» yonida.
+  // Yozuvni boshlagan odam boshqaradi; admin boshqaning yozuvini ham to'xtata oladi.
+  const recControls = roomAdmin || ownRecording;
+  const soundLabel = av.soundOn ? "Suhbat ovozini o‘chirish" : "Suhbat ovozini yoqish";
   const recLocked = status === "planned" || av.status !== "connected";
   const recHint = status === "planned" ? "Suhbat boshlangach yozib olinadi" : "Ovoz serveriga ulanilmagan";
 
@@ -777,26 +784,23 @@ export default function LiveSession({
                       <button type="button" className="live-plain-btn" aria-label="Suhbat menyusi"><EllipsisVertical size={20} /></button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent className="live-menu" align="end" sideOffset={8}>
-                      <DropdownMenuItem disabled={publishLocked || av.busy === "screen"} onSelect={() => void av.toggleScreen()}>
+                      {/* Faqat ikonkalar: nomi ekran o'quvchi va sichqoncha uchun `aria-label`/`title` da. */}
+                      <DropdownMenuItem disabled={publishLocked || av.busy === "screen"} aria-label={screenLabel} title={publishLocked ? lockedHint : screenLabel} onSelect={() => void av.toggleScreen()}>
                         {av.screenOn ? <MonitorX /> : <MonitorUp />}
-                        <span>{screenLabel}{publishLocked && <small>{lockedHint}</small>}</span>
                       </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={av.toggleSound}>
+                      <DropdownMenuItem aria-label={soundLabel} title={soundLabel} onSelect={av.toggleSound}>
                         {av.soundOn ? <VolumeX /> : <Volume2 />}
-                        <span>{av.soundOn ? "Suhbat ovozini o‘chirish" : "Suhbat ovozini yoqish"}</span>
                       </DropdownMenuItem>
-                      {roomAdmin && !recording && (
-                        <DropdownMenuItem disabled={recLocked || recBusy} onSelect={() => void startRecording()}>
+                      {canHost && !recording && (
+                        <DropdownMenuItem disabled={recLocked || recBusy} aria-label="Yozib olishni boshlash" title={recLocked ? recHint : "Yozib olishni boshlash"} onSelect={() => void startRecording()}>
                           <CircleDot />
-                          <span>Yozib olishni boshlash{recLocked && <small>{recHint}</small>}</span>
                         </DropdownMenuItem>
                       )}
                       {canHost && (
                         <>
                           <DropdownMenuSeparator />
-                          <DropdownMenuItem variant="destructive" onSelect={() => void endTalk()}>
+                          <DropdownMenuItem variant="destructive" aria-label="Suhbatni tugatish" title="Suhbatni tugatish" onSelect={() => void endTalk()}>
                             <Square />
-                            <span>Suhbatni tugatish</span>
                           </DropdownMenuItem>
                         </>
                       )}
@@ -808,12 +812,12 @@ export default function LiveSession({
             {(recording || mediaState) && (
               <div className="live-status-row">
                 {mediaState && <span className={`live-media-pill media-${media ? av.status : "none"}`} role="status"><i />{mediaState}</span>}
-                {recording && !roomAdmin && (
+                {recording && !recControls && (
                   <span className={`live-rec${recPaused ? " paused" : ""}`}>
                     <i /> {recPaused ? "Yozuv pauzada" : "Suhbat yozib olinmoqda"}
                   </span>
                 )}
-                {recording && roomAdmin && (
+                {recording && recControls && (
                   <span className={`live-rec-ctl on${recPaused ? " paused" : ""}`} role="group" aria-label="Yozib olish">
                     <span className="live-rec-time" title={recPaused ? "Yozuv pauzada" : "Suhbat yozib olinmoqda"}>
                       <i /> {ownRecording ? clockOf(recElapsed) : "REC"}

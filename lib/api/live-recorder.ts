@@ -1,5 +1,5 @@
 /**
- * Jonli suhbatni yozib olish — adminning brauzerida.
+ * Jonli suhbatni yozib olish — boshlagan odamning (admin yoki suhbatni ochgan moderator) brauzerida.
  *
  * LiveKit'ning serverdagi yozib olish xizmati (Egress) uy serverida yo'q, shuning uchun xonadagi
  * barcha ovozlar (o'zining mikrofoni + boshqalar) Web Audio orqali bitta oqimga qo'shiladi,
