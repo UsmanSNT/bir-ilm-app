@@ -9,6 +9,7 @@ import { ABOUT_PATH } from "@/lib/app-link";
 import { useViewer } from "@/lib/api/roles-client";
 import { useAbout, useTeam } from "@/lib/api/site-client";
 import { resolveAboutVideo, teamProfileUrl, videoEmbedUrl, videoThumbnail, websiteLabel, type TeamMember } from "@/shared/contract";
+import { COPIED, SHARE_FAILED, shareLink } from "./share-link";
 import { SESSION, computeJourney, formatCountdown, formatSpan, type Journey } from "@/shared/journey";
 import AboutSettings from "./about-settings";
 import JourneyShelfPage from "./journey-shelf";
@@ -327,20 +328,11 @@ function SessionTicket({ journey, now, onOpenTalks }: { journey: Journey; now: n
   );
 }
 
-/** Telefonda tizim ulashish oynasi, u yo'q brauzerda — matn va havola nusxalanadi. */
 async function shareAbout(completed: number, elapsed: string) {
   const text = `Bir Ilm — har shanba bitta kitob.\n${elapsed}dan beri ${completed} ta kitobni birga o‘qidik. Siz ham qo‘shiling!`;
-  const url = `${siteOrigin()}${ABOUT_PATH}`;
-  try {
-    if (navigator.share) {
-      await navigator.share({ title: "Bir Ilm", text, url });
-      return;
-    }
-    await navigator.clipboard.writeText(`${text}\n${url}`);
-    toast.success("Nusxalandi — xohlagan joyingizga yuboring.");
-  } catch (error) {
-    if (!(error instanceof DOMException && error.name === "AbortError")) toast.error("Ulashib bo‘lmadi.");
-  }
+  const result = await shareLink({ title: "Bir Ilm", text, url: `${siteOrigin()}${ABOUT_PATH}` });
+  if (result === "copied") toast.success(COPIED);
+  if (result === "failed") toast.error(SHARE_FAILED);
 }
 
 type AboutProps = {

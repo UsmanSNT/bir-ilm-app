@@ -85,7 +85,7 @@ const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init) => {
   if (String(url).startsWith("https://api.telegram.org/") || String(url).startsWith("https://api.resend.com/")) {
     sent.push({ url: String(url), body: JSON.parse(init.body) });
-    return new Response("{}", { status: 200 });
+    return Response.json({ ok: true, result: {} });
   }
   return realFetch(url, init);
 };

@@ -101,7 +101,7 @@ function EditorDialog({ book, onClose, asWeekBook, kind }: { book: Book | null; 
       setExistingTalk(talk);
       setTalkWhen(localInput(new Date(talk.scheduledAt)));
       setTalkTitle(talk.title);
-    });
+    }).catch(() => {});
   }, [isAdmin, book]);
   const existingPlanned = existingTalk?.status === "planned";
   const whenChanged = !existingTalk || talkWhen !== localInput(new Date(existingTalk.scheduledAt));

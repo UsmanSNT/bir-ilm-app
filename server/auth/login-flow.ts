@@ -84,11 +84,15 @@ function returnToApp(params: Record<string, string>, headers: Headers): Response
   );
 }
 
+export function unregisteredMessage(provider: ProviderProfile["provider"]): string {
+  const name = provider === "google" ? "Google" : "Telegram";
+  return `Bu ${name} hisobi hali ro‘yxatdan o‘tmagan. Avval ro‘yxatdan o‘ting — keyingi safar bir bosishda kirasiz.`;
+}
+
 /** «Kirish» tugmasi bilan kelgan, lekin hali ro'yxatdan o'tmagan hisob. */
 class UnregisteredError extends LoginError {
   constructor(provider: ProviderProfile["provider"]) {
-    const name = provider === "google" ? "Google" : "Telegram";
-    super(`Bu ${name} hisobi hali ro‘yxatdan o‘tmagan. Avval ro‘yxatdan o‘ting — keyingi safar bir bosishda kirasiz.`);
+    super(unregisteredMessage(provider));
   }
 }
 

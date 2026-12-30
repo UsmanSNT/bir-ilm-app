@@ -24,6 +24,8 @@ export const ERROR_CODES = [
   "validation_failed",
   "db_unavailable",
   "internal_error",
+  /** Tashqi xizmat (masalan, Telegram bot) hozir javob bermayapti. */
+  "unavailable",
 ] as const;
 
 export type ErrorCode = (typeof ERROR_CODES)[number];

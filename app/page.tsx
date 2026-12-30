@@ -31,6 +31,8 @@ import {
 import { toast, Toaster } from "sonner";
 import ListenLink, { audioLinkOf } from "./listen-link";
 import LiveSession from "./live-session";
+import { requestTalk, requestedTalk } from "./talk-invite";
+import { pendingTelegramLogin } from "@/lib/api/telegram-login";
 import ReadingDashboard, { type PostFocus } from "./reading-dashboard";
 import SocialLinks from "./social-links";
 import BookDiscovery from "./book-discovery";
@@ -59,7 +61,7 @@ import { markNotificationsRead, refreshNotifications, useNotifications } from "@
 import { absoluteUrl } from "@/lib/api/config";
 import { ExitGuard } from "./exit-guard";
 import { readNav, toMainTab, writeNav } from "./nav-memory";
-import { APP_LINK_EVENT, appLinkPath, takeAboutLink, takeAppOffer, type AppLink } from "@/lib/app-link";
+import { APP_LINK_EVENT, appLinkPath, takeAboutLink, takeAppOffer, takeTalkLink, type AppLink } from "@/lib/app-link";
 
 
 type State = {
@@ -277,7 +279,6 @@ export default function App() {
   const shownName = signedIn ? data.name || GUEST_NAME : GUEST_NAME;
   const [tab, setTab] = useState("home");
   // Bosh sahifadagi jonli suhbat bosilganda «Suhbatlar» ochilib, darhol o'sha xonaga kiriladi.
-  const [openTalk, setOpenTalk] = useState<{ id: string } | null>(null);
   // Ichki sahifadan («Biz haqimizda», «Faollar») «Orqaga» — qaysi bo'limdan ochilgan bo'lsa, o'shanga.
   const returnTab = useRef<Record<string, string>>({});
   // «Biz haqimizda» sozlamalari: ochiq bo'lsa — qayerdan ochilgani (boshqa bo'limdan bo'lsa, yopilganda o'shanga qaytiladi).
@@ -472,6 +473,12 @@ export default function App() {
     setFocusPost((prev) => ({ postId, replyId, nonce: (prev?.nonce ?? 0) + 1 }));
   };
 
+  /** «Suhbatlar»ga o'tib, aynan shu suhbatni ochadi (bosh sahifadagi jonli lenta va taklif havolasi). */
+  const openTalk = (id: string) => {
+    go("talks");
+    requestTalk(id);
+  };
+
   // Ilova ochiq turganda bosilgan havola (mobile/app-links.ts): post Gurungda, viktorina bosh sahifada ochiladi.
   const [homeKey, setHomeKey] = useState(0);
   const openAppLink = useRef<(link: AppLink) => void>(() => {});
@@ -485,6 +492,11 @@ export default function App() {
       if (link.kind === "about") {
         setModal("");
         go("about");
+        return;
+      }
+      if (link.kind === "talk") {
+        setModal("");
+        openTalk(link.id);
         return;
       }
       // Bosh sahifa viktorinani manzildan o'qiydi — yangidan ochiladi.
@@ -567,13 +579,20 @@ export default function App() {
       setCachedSignedIn(readStoredIdentity()?.signedIn === true);
       const nav = readNav();
       const about = takeAboutLink();
-      if (about) setTab("about");
+      const talk = takeTalkLink();
+      if (talk) {
+        setTab("talks");
+        requestTalk(talk);
+      } else if (about) setTab("about");
       else if (nav.tab !== "home") setTab(nav.tab);
       setAdminPage(toAdminPage(nav.adminPage));
-      if (nav.store && !about) {
+      if (nav.store && !about && !talk) {
         setStoreRoute({ entry: "home", nonce: 0, restore: nav.storeState });
         setStore(true);
       }
+      // Telegram ochilganda telefon ilovani yopib qo'ygan bo'lsa, kirish oynasi qayta ochilib, oxiriga yetkazadi
+      // (suhbatga kirish so'ralgan bo'lsa — oynani «Suhbatlar»ning o'zi ochadi).
+      if (pendingTelegramLogin() && !requestedTalk()) setLoginOpen(true);
       setNavReady(true);
       setReady(true);
       setNow(Date.now());
@@ -783,7 +802,7 @@ export default function App() {
                   }}
                   onOpenNotifications={() => setModal("notifications")}
                   onOpenTalks={() => go("talks")}
-                  onJoinTalk={(id) => { go("talks"); setOpenTalk({ id }); }}
+                  onJoinTalk={openTalk}
                   onOpenAbout={() => go("about")}
                   onOpenCommunity={() => go("community")}
                   onOpenPost={(postId) => openPost(postId)}
@@ -808,7 +827,7 @@ export default function App() {
               </TabsContent>
 
               <TabsContent value="talks" forceMount className="talks-tab">
-                <LiveSession name={shownName} date={session} active={tab === "talks"} openTalk={openTalk} />
+                <LiveSession name={shownName} date={session} />
               </TabsContent>
 
               <TabsContent value="shelf">

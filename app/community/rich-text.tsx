@@ -6,6 +6,7 @@
  */
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ChevronLeft, ChevronRight, Play, X } from "lucide-react";
+import { ZoomImage } from "./zoom-image";
 import { absoluteUrl } from "@/lib/api/config";
 import { isSafeHref, type Block, type Doc, type InlineText, type MediaItem } from "@/shared/contract/community";
 
@@ -279,7 +280,6 @@ function Carousel({ items, onOpen }: { items: MediaItem[]; onOpen: (index: numbe
 
 export function Lightbox({ items, start, onClose }: { items: MediaItem[]; start: number; onClose: () => void }) {
   const [index, setIndex] = useState(start);
-  const touch = useRef<number | null>(null);
   const item = items[index];
   const go = useCallback((step: number) => setIndex((i) => (i + step + items.length) % items.length), [items.length]);
 
@@ -306,19 +306,12 @@ export function Lightbox({ items, start, onClose }: { items: MediaItem[]; start:
       aria-modal="true"
       aria-label="Media ko'rish"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
-      onTouchStart={(e) => { touch.current = e.touches[0].clientX; }}
-      onTouchEnd={(e) => {
-        if (touch.current === null) return;
-        const dx = e.changedTouches[0].clientX - touch.current;
-        touch.current = null;
-        if (Math.abs(dx) > 50 && items.length > 1) go(dx < 0 ? 1 : -1);
-      }}
     >
-      <button type="button" className="rt-lightbox-close" onClick={onClose} aria-label="Yopish"><X size={26} /></button>
       {items.length > 1 && <span className="rt-lightbox-count">{index + 1} / {items.length}</span>}
       {item.kind === "video"
         ? <video key={item.id} src={mediaSrc(item)} controls autoPlay playsInline />
-        : <img key={item.id} src={mediaSrc(item)} alt="" />}
+        : <ZoomImage key={item.id} src={mediaSrc(item)} onSwipe={items.length > 1 ? go : undefined} onClose={onClose} />}
+      <button type="button" className="rt-lightbox-close" onClick={onClose} aria-label="Yopish"><X size={26} /></button>
       {items.length > 1 && (
         <Fragment>
           <button type="button" className="rt-lightbox-nav prev" onClick={() => go(-1)} aria-label="Oldingisi"><ChevronLeft size={30} /></button>
