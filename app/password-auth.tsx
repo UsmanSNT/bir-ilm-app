@@ -1,14 +1,13 @@
 "use client";
 
-import { FormEvent, useState } from "react";
-import { Eye, EyeOff, Mail } from "lucide-react";
+import { FormEvent, useState, type ReactNode } from "react";
+import { Eye, EyeOff } from "lucide-react";
 import { isTwoFactorPending, loginWithPassword, registerWithPassword, requestPasswordReset } from "@/lib/api/auth-client";
 import { TwoFactorForm } from "./two-factor";
 import { nativeAuth } from "@/lib/api/native-auth";
 import { PASSWORD_LIMITS, type Session } from "@/shared/contract";
 
 export type AuthMode = "login" | "register" | "forgot";
-type Mode = AuthMode;
 
 /** Kirgandan keyin: ilova tokenni o'zi saqlaydi, web esa yangi cookie bilan qayta yuklanadi. */
 export async function finishLogin(session: Session) {
@@ -33,16 +32,16 @@ export function PasswordField({ id, value, onChange, autoComplete, label = "Paro
 }
 
 /**
- * Email + parol bilan kirish, hisob ochish va parolni tiklash (alohida rejimlar).
- * `mode` berilsa, rejim tashqaridan boshqariladi (masalan, kirish oynasidagi yorliqlar).
+ * Ism/tahallus + parol bilan kirish, hisob ochish va parolni tiklash. Rejimni kirish oynasi boshqaradi.
+ * `children` — forma ostidagi qism (Google/Telegram); xavfsizlik kodi so'ralganda ko'rinmaydi.
  */
-export default function PasswordAuth({ canReset, mode: controlledMode, onModeChange }: {
+export default function PasswordAuth({ canReset, mode, onModeChange, children }: {
   canReset: boolean;
-  mode?: Mode;
-  onModeChange?: (mode: Mode) => void;
+  mode: AuthMode;
+  onModeChange: (mode: AuthMode) => void;
+  children?: ReactNode;
 }) {
-  const [ownMode, setOwnMode] = useState<Mode>("login");
-  const mode = controlledMode ?? ownMode;
+  const [login, setLogin] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -51,13 +50,9 @@ export default function PasswordAuth({ canReset, mode: controlledMode, onModeCha
   const [sent, setSent] = useState(false);
   const [challenge, setChallenge] = useState<string | null>(null);
 
-  const switchTo = (next: Mode) => {
-    if (onModeChange) onModeChange(next);
-    else setOwnMode(next);
-  };
   // Rejim qayerdan o'zgarmasin (ichki havola yoki tashqi yorliq), eski xato va xabar tozalanadi.
   // Render paytida solishtiriladi (effekt emas) — ortiqcha qayta chizish bo'lmaydi.
-  const [shownMode, setShownMode] = useState<Mode>(mode);
+  const [shownMode, setShownMode] = useState<AuthMode>(mode);
   if (shownMode !== mode) {
     setShownMode(mode);
     setError("");
@@ -77,7 +72,7 @@ export default function PasswordAuth({ canReset, mode: controlledMode, onModeCha
         return;
       }
       const session = mode === "login"
-        ? await loginWithPassword({ email, password, wantToken })
+        ? await loginWithPassword({ login, password, wantToken })
         : await registerWithPassword({ name, email, password, wantToken });
       if (isTwoFactorPending(session)) { setChallenge(session.challenge); setBusy(false); return; }
       await finishLogin(session);
@@ -90,25 +85,27 @@ export default function PasswordAuth({ canReset, mode: controlledMode, onModeCha
   if (challenge) return <TwoFactorForm challenge={challenge} onBack={() => { setChallenge(null); setPassword(""); }} />;
 
   return (
-    <form className="pw-form" onSubmit={submit} noValidate>
-      <strong className="pw-title"><Mail size={16} />{mode === "login" ? "Email bilan kirish" : mode === "register" ? "Hisob ochish" : "Parolni tiklash"}</strong>
-      {mode === "register" && (
-        <label className="pw-field" htmlFor="pw-name"><span>Ism</span><input id="pw-name" autoComplete="name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} required /></label>
-      )}
-      <label className="pw-field" htmlFor="pw-email"><span>Email</span><input id="pw-email" type="email" inputMode="email" autoComplete="email" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} required /></label>
-      {mode !== "forgot" && <PasswordField id="pw-password" value={password} onChange={setPassword} autoComplete={mode === "login" ? "current-password" : "new-password"} />}
-      {mode === "register" && <small className="pw-hint">Kamida {PASSWORD_LIMITS.min} belgi.</small>}
-      {error && <p className="pw-error" role="alert">{error}</p>}
-      {sent && <p className="pw-ok" role="status">Agar bu email ro‘yxatda bo‘lsa, tiklash havolasi yuborildi. Pochtangizni (va «Spam»ni) tekshiring.</p>}
-      {!sent && <button type="submit" className="button" disabled={busy}>{busy ? "Kuting…" : mode === "login" ? "Kirish" : mode === "register" ? "Hisob ochish" : "Havola yuborish"}</button>}
-      <div className="pw-links">
-        {mode === "login" && <>
-          <span>Hisobingiz yo‘qmi? <button type="button" onClick={() => switchTo("register")}>Hisob ochish</button></span>
-          {canReset && <button type="button" onClick={() => switchTo("forgot")}>Parolni unutdingizmi?</button>}
-        </>}
-        {mode !== "login" && <span>Hisobingiz bormi? <button type="button" onClick={() => switchTo("login")}>Kirish</button></span>}
-      </div>
-    </form>
+    <>
+      <form className="pw-form" onSubmit={submit} noValidate>
+        {mode === "login" && (
+          <label className="pw-field" htmlFor="pw-login"><span>Ism yoki tahallus</span><input id="pw-login" autoComplete="username" autoCapitalize="none" spellCheck={false} value={login} maxLength={254} onChange={(e) => setLogin(e.target.value)} required /></label>
+        )}
+        {mode === "register" && (
+          <label className="pw-field" htmlFor="pw-name"><span>Ism</span><input id="pw-name" autoComplete="name" value={name} maxLength={40} onChange={(e) => setName(e.target.value)} required /></label>
+        )}
+        {mode !== "login" && (
+          <label className="pw-field" htmlFor="pw-email"><span>Email</span><input id="pw-email" type="email" inputMode="email" autoComplete="email" value={email} maxLength={254} onChange={(e) => setEmail(e.target.value)} required /></label>
+        )}
+        {mode !== "forgot" && <PasswordField id="pw-password" value={password} onChange={setPassword} autoComplete={mode === "login" ? "current-password" : "new-password"} />}
+        {mode === "register" && <small className="pw-hint">Kamida {PASSWORD_LIMITS.min} belgi.</small>}
+        {mode === "login" && canReset && <button type="button" className="pw-forgot" onClick={() => onModeChange("forgot")}>Parolni unutdingizmi?</button>}
+        {error && <p className="pw-error" role="alert">{error}</p>}
+        {sent && <p className="pw-ok" role="status">Agar bu email ro‘yxatda bo‘lsa, tiklash havolasi yuborildi. Pochtangizni (va «Spam»ni) tekshiring.</p>}
+        {!sent && <button type="submit" className="button" disabled={busy}>{busy ? "Kuting…" : mode === "login" ? "Kirish" : mode === "register" ? "Hisob ochish" : "Havola yuborish"}</button>}
+        {mode === "forgot" && <div className="pw-links"><button type="button" onClick={() => onModeChange("login")}>Kirishga qaytish</button></div>}
+      </form>
+      {children}
+    </>
   );
 }
 

@@ -11,8 +11,9 @@
 import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
 import { Preferences } from "@capacitor/preferences";
-import { LOGIN_RESULT_EVENT, registerNativeAuth } from "@/lib/api/native-auth";
+import { LOGIN_RESULT_EVENT, registerNativeAuth, type LoginFailure } from "@/lib/api/native-auth";
 import type { TokenStorage } from "@/lib/api/config";
+import { LOGIN_UNREGISTERED } from "@/shared/contract";
 
 const VERIFIER_KEY = "bir_ilm_login_verifier";
 const RETURN_PREFIX = "uz.birilm.app://auth";
@@ -38,8 +39,8 @@ async function sha256(text: string): Promise<string> {
   return hex(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text)));
 }
 
-function announce(message: string) {
-  window.dispatchEvent(new CustomEvent(LOGIN_RESULT_EVENT, { detail: message }));
+function announce(message: string, unregistered = false) {
+  window.dispatchEvent(new CustomEvent<LoginFailure>(LOGIN_RESULT_EVENT, { detail: { message, unregistered } }));
 }
 
 export function setupNativeAuth(storage: TokenStorage): void {
@@ -58,7 +59,7 @@ export function setupNativeAuth(storage: TokenStorage): void {
     const { value: verifier } = await Preferences.get({ key: VERIFIER_KEY });
     await Preferences.remove({ key: VERIFIER_KEY });
     if (error || !code || !verifier) {
-      announce(error ?? "Kirish tugallanmadi. Qayta urinib ko'ring.");
+      announce(error ?? "Kirish tugallanmadi. Qayta urinib ko'ring.", params.get("reason") === LOGIN_UNREGISTERED);
       return;
     }
     try {
@@ -75,10 +76,10 @@ export function setupNativeAuth(storage: TokenStorage): void {
   void App.getLaunchUrl().then((launch) => { if (launch?.url) void handleReturn(launch.url); }).catch(() => {});
 
   registerNativeAuth({
-    async login(provider) {
+    async login(provider, intent) {
       const verifier = hex(crypto.getRandomValues(new Uint8Array(32)));
       await Preferences.set({ key: VERIFIER_KEY, value: verifier });
-      const { url } = await post<{ url: string }>("/auth/app-login", { provider, challenge: await sha256(verifier) });
+      const { url } = await post<{ url: string }>("/auth/app-login", { provider, intent, challenge: await sha256(verifier) });
       await Browser.open({ url, presentationStyle: "popover" });
     },
     adoptToken,

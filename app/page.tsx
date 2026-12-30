@@ -49,7 +49,7 @@ import { nextSessionAfter } from "@/shared/journey";
 import { GUEST_NAME, IDENTITY_KEY, LEGACY_STATE_KEY, STATE_KEY } from "@/lib/local-profile";
 import { requestAudio } from "./library-store";
 import { type CommunityComment, type LeaderboardMember } from "./app-data";
-import { RESET_TOKEN_PATTERN, type Book } from "@/shared/contract";
+import { LOGIN_UNREGISTERED, RESET_TOKEN_PATTERN, type Book } from "@/shared/contract";
 import { ResetPasswordForm } from "./password-auth";
 import { TwoFactorDialog } from "./two-factor";
 import { useCatalog } from "@/lib/api/books-client";
@@ -288,6 +288,8 @@ export default function App() {
   const [modal, setModal] = useState("");
   // Mehmon profilni bossa — bo'sh «Shaxsiy sahifa» o'rniga darhol kirish oynasi (joriy bo'lim o'zgarmaydi).
   const [loginOpen, setLoginOpen] = useState(false);
+  /** Google/Telegram «Kirish»dan notanish hisob bilan qaytdi: oyna ro'yxatdan o'tish yorlig'ida ochiladi. */
+  const [registerNotice, setRegisterNotice] = useState("");
   // Yopilayotgan oyna turi: yopilish animatsiyasi (masalan, noma o'ralishi) tugaguncha uslub saqlanadi.
   const [closingModal, setClosingModal] = useState("");
   const dialogKind = modal || closingModal;
@@ -549,6 +551,10 @@ export default function App() {
     if (!result) return;
     if (result === "ok") toast.success("Hisobingizga kirdingiz");
     else if (result === "2fa") queueMicrotask(() => setTwoFactorOpen(true));
+    else if (result === LOGIN_UNREGISTERED) {
+      const message = query.get("message") ?? "";
+      queueMicrotask(() => { setRegisterNotice(message); setLoginOpen(true); });
+    }
     else toast.error(query.get("message") || "Kirib bo‘lmadi. Qayta urinib ko‘ring.");
     window.history.replaceState(null, "", window.location.pathname);
   }, []);
@@ -701,7 +707,7 @@ export default function App() {
     <>
       <ExitGuard />
       <Toaster richColors position="top-center" />
-      {viewer && <LoginDialog viewer={viewer} open={loginOpen} onOpenChange={setLoginOpen} />}
+      {viewer && <LoginDialog viewer={viewer} open={loginOpen} onOpenChange={(open) => { setLoginOpen(open); if (!open) setRegisterNotice(""); }} initialMode={registerNotice ? "register" : "login"} notice={registerNotice} />}
       {store && (
         <BookStore
           key={storeRoute?.nonce ?? 0}

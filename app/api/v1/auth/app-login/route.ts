@@ -25,7 +25,7 @@ export const POST = defineRoute<StartAppLoginInput, AppLoginStart>({
     }
     await ensureUser(db, identity.userId);
     const flow = await createAppFlow(db, identity.userId, input.challenge);
-    return { url: `${config.publicUrl}/api/auth/${input.provider}?flow=${flow}` };
+    return { url: `${config.publicUrl}/api/auth/${input.provider}?flow=${flow}&intent=${input.intent}` };
   },
 });
 

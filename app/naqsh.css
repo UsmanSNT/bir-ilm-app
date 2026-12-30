@@ -757,20 +757,32 @@ button.m-listen-soon:focus-visible { outline: 3px solid var(--firuza-2); outline
 .auth-tabs { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; border-radius: 999px; background: var(--qogoz-2); box-shadow: inset 0 0 0 1px var(--chiziq); }
 .auth-tabs button { min-height: 42px; border: 0; border-radius: 999px; background: none; color: var(--siyoh-2); font-size: 14px; font-weight: 800; cursor: pointer; transition: background-color .2s, color .2s; }
 .auth-tabs button[aria-selected="true"] { background: var(--lojuvard); color: #fff; box-shadow: var(--soya-1); }
-.auth-social { display: grid; gap: 10px; }
-.auth-btn { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; padding: 0 16px; border-radius: var(--r-sm); font-size: 15px; font-weight: 800; text-decoration: none; cursor: pointer; transition: border-color .2s, filter .2s; }
-.auth-btn-google { border: 1.5px solid var(--chiziq); background: #fff; color: var(--siyoh); }
-.auth-btn-google:hover { border-color: var(--tilla); }
-.auth-btn-telegram { border: 0; background: #2aabee; color: #fff; }
-.auth-btn-telegram:hover { filter: brightness(1.05); }
-.auth-btn:disabled, .auth-btn[aria-disabled="true"] { opacity: .6; pointer-events: none; }
-.auth-telegram-slot { display: flex; align-items: center; justify-content: center; min-height: 48px; }
 .auth-dialog .login-or { margin: 2px 0 0; }
 .auth-dialog .pw-form { margin: 0; padding: 0; background: none; box-shadow: none; }
-.auth-dialog .pw-title { display: none; }
 .auth-dialog .pw-links { justify-content: center; }
 .auth-dialog > [data-slot="dialog-close"] { top: 12px; right: 12px; color: #fff; opacity: .9; }
 .auth-dialog > [data-slot="dialog-close"]:hover { opacity: 1; }
+/* Kirish oynasi: tepada faqat belgi, yaxlit oq fon */
+.auth-login { background: radial-gradient(120% 220px at 50% 0, var(--firuza-och), transparent) no-repeat var(--sahifa); }
+.auth-login > [data-slot="dialog-close"] { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: var(--siyoh-2); opacity: 1; }
+.auth-login > [data-slot="dialog-close"]:hover { background: var(--qogoz-2); }
+.auth-panel { display: grid; gap: 14px; padding: 28px 24px 24px; text-align: center; }
+.auth-panel > * { min-width: 0; }
+.auth-logo { justify-self: center; width: 72px; height: 72px; border-radius: 50%; background: #fff; object-fit: cover; box-shadow: 0 0 0 1px var(--chiziq), var(--soya-1); }
+.auth-panel .auth-title { font-weight: 800; letter-spacing: -.025em; color: var(--siyoh); }
+.auth-notice { display: flex; gap: 10px; margin: 0; padding: 11px 14px; border-radius: var(--r-sm); background: var(--firuza-och); color: var(--siyoh-2); font-size: 13.5px; font-weight: 600; line-height: 1.45; text-align: left; }
+.auth-notice svg { flex: none; margin-top: 1px; color: var(--firuza); }
+.auth-login .pw-form .button { min-height: 50px; margin-top: 2px; font-size: 15px; }
+.auth-login .pw-field input { min-height: 50px; }
+.auth-login .pw-field input:focus-visible { border-color: var(--lojuvard); outline: 3px solid var(--firuza-och); outline-offset: 0; }
+.pw-forgot { justify-self: end; min-height: 28px; padding: 0; border: 0; background: none; color: var(--firuza); font-size: 13px; font-weight: 800; cursor: pointer; }
+.auth-social { display: grid; gap: 14px; }
+.auth-social-row { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 10px; }
+.auth-btn { display: flex; align-items: center; justify-content: center; gap: 10px; min-height: 50px; padding: 0 12px; border: 1.5px solid var(--chiziq); border-radius: var(--r-sm); background: #fff; color: var(--siyoh); font-size: 15px; font-weight: 800; cursor: pointer; transition: border-color .2s, background-color .2s; }
+.auth-btn:hover { border-color: var(--lojuvard-2); background: var(--firuza-och); }
+.auth-btn:focus-visible { outline: 3px solid var(--firuza-och); border-color: var(--lojuvard); }
+.auth-btn:disabled { opacity: .6; pointer-events: none; }
+.auth-btn svg { flex: none; }
 @media (prefers-reduced-motion: reduce) { .auth-tabs button, .auth-btn { transition: none; } }
 
 /* ───────────── Gurung: kitobxon izlash, cheksiz lenta belgisi ───────────── */

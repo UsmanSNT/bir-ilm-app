@@ -55,7 +55,14 @@ export type Viewer = {
   /** Google/Telegram bog'langan yoki admin/moderator: jonli suhbatga kira oladi, boshqa qurilmani ulay oladi. */
   signedIn: boolean;
   /** Serverda sozlangan kirish usullari. */
-  loginProviders: { google: boolean; telegramBot: string | null; password: boolean; passwordReset: boolean };
+  loginProviders: {
+    google: boolean;
+    telegramBot: string | null;
+    /** Botning ommaviy raqami — Telegram tasdiqlash oynasini ochish uchun (token emas). */
+    telegramBotId: string | null;
+    password: boolean;
+    passwordReset: boolean;
+  };
   /** Email + parol bilan kirish sozlanganmi (parolni o'zgartirish uchun). */
   hasPassword: boolean;
   /** Ikki bosqichli himoya (xavfsizlik kodi) yoqilganmi. */
@@ -91,6 +98,15 @@ export const redeemLinkCodeSchema = z.object({
 export type RedeemLinkCodeInput = z.infer<typeof redeemLinkCodeSchema>;
 
 /**
+ * Google/Telegram tugmasi qaysi yorliqdan bosildi. `login` — faqat avval ro'yxatdan o'tgan
+ * hisobga kiradi; `register` — yangi hisob ochadi (hisob bor bo'lsa, unga kiradi).
+ */
+export type AuthIntent = "login" | "register";
+export const parseAuthIntent = (value: string | null | undefined): AuthIntent => (value === "register" ? "register" : "login");
+/** `?login=` natijasi: Google/Telegram hisobi hali ro'yxatdan o'tmagan. */
+export const LOGIN_UNREGISTERED = "unregistered";
+
+/**
  * Ilovada Google/Telegram bilan kirish (PKCE): ilova tasodifiy `verifier` yaratadi,
  * serverga faqat uning SHA-256 xeshini (`challenge`) yuboradi va qaytgan havolani
  * telefon brauzerida ochadi. Brauzer `uz.birilm.app://auth?code=…` ga qaytaradi,
@@ -98,6 +114,8 @@ export type RedeemLinkCodeInput = z.infer<typeof redeemLinkCodeSchema>;
  */
 export const startAppLoginSchema = z.object({
   provider: z.enum(["google", "telegram"]),
+  /** Yuborilmasa (eski ilova) — `register`: u yerda kirish va ro'yxatdan o'tish ajratilmagan. */
+  intent: z.enum(["login", "register"]).default("register"),
   challenge: z.string().regex(/^[a-f0-9]{64}$/),
 });
 export type StartAppLoginInput = z.infer<typeof startAppLoginSchema>;
@@ -127,11 +145,16 @@ export const registerSchema = z.object({
 });
 export type RegisterInput = z.infer<typeof registerSchema>;
 
-export const passwordLoginSchema = z.object({
-  email: emailField,
-  password: z.string().min(1, "Parolni yozing.").max(PASSWORD_LIMITS.max),
-  wantToken: z.boolean().default(false),
-});
+/** `login` — ism, tahallus yoki email. `email` — eski ilovalar yuboradigan nom. */
+export const passwordLoginSchema = z
+  .object({
+    login: z.string().trim().max(254).optional(),
+    email: z.string().trim().max(254).optional(),
+    password: z.string().min(1, "Parolni yozing.").max(PASSWORD_LIMITS.max),
+    wantToken: z.boolean().default(false),
+  })
+  .transform(({ login, email, ...rest }) => ({ ...rest, login: login || email || "" }))
+  .refine((value) => value.login.length > 0, { path: ["login"], message: "Ism yoki tahallusingizni yozing." });
 export type PasswordLoginInput = z.infer<typeof passwordLoginSchema>;
 
 export const forgotPasswordSchema = z.object({ email: emailField });
