@@ -28,9 +28,10 @@ ssh -i $env:USERPROFILE\.ssh\birilm_ed25519 root@SERVER_IP
 Serverda loyiha papkasida:
 
 ```bash
-git pull
-bash scripts/deploy.sh
+bash scripts/deploy.sh main
 ```
+
+Skript kodni o'zi yuklaydi va zaxira oladi. Oldin `git pull` qilmang: aks holda skript «allaqachon shu commitda» deb, saytni yig'masdan to'xtaydi.
 
 Skript `bir-ilm` xizmatini qayta ishga tushiradi. Sozlamalar (`APP_DIR`, `BIR_ILM_DB_PATH`, `PREVIEW_PORT`) xizmat muhitidan olinadi. Kerak bo'lsa `scripts/deploy.sh` boshidagi izohlarga qarang.
 
@@ -57,6 +58,7 @@ Tugma faqat serverda `GOOGLE_CLIENT_ID` va `GOOGLE_CLIENT_SECRET` bo'lsa ko'rina
 1. [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials) → *Create credentials → OAuth client ID* → turi **Web application** (Android emas: ilova kirishni telefon brauzerida, sayt orqali bajaradi).
 2. *Authorized redirect URIs*: `https://birilm.uz/api/auth/google/callback`.
 3. *OAuth consent screen* → **Publish app**. «Testing» holatida faqat sinovchilar kira oladi.
+   Branding'da *Privacy policy* havolasi: `https://birilm.uz/privacy` (`app/privacy/route.ts`).
 4. Kalitlarni serverda yozing (repoga va chatga qo'yilmaydi):
 
 ```bash

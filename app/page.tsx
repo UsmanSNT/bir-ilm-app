@@ -881,7 +881,7 @@ export default function App() {
           }} />
 
           <footer className="desktop-footer">
-            <span>Sinang · qo‘llang · ulashing</span> <SocialLinks variant="inline" /> <span>© Bir Ilm</span>
+            <span>Sinang · qo‘llang · ulashing</span> <SocialLinks variant="inline" /> <span><a href="/privacy">Maxfiylik siyosati</a> · © Bir Ilm</span>
           </footer>
         </main>
       </div>
