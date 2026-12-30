@@ -36,7 +36,7 @@ import { useLiveMedia } from "@/lib/api/live-media";
 import { nativeTalk } from "@/lib/api/native-talk";
 import {
   LiveClient,
-  fetchLiveSessions,
+  loadLiveSessions,
   type LiveConnectionState,
 } from "@/lib/api/live-client";
 import { useViewer } from "@/lib/api/roles-client";
@@ -54,7 +54,7 @@ import { Avatar } from "./live-avatar";
 import SharedScreen from "./live-shared-screen";
 import TalkComments from "./talk-comments";
 import TalksBoard from "./talks-board";
-import { TALKS_CHANGED } from "./talk-format";
+import { useTalksRefresh } from "./talk-format";
 import {
   LIMITS_LIVE,
   type LiveSession as LiveSessionType,
@@ -180,9 +180,15 @@ function readActive(): string | null {
 
 export default function LiveSession({
   name,
+  active,
+  openTalk = null,
 }: {
   name: string;
   date: number;
+  /** «Suhbatlar» bo'limi hozir ekranda (ro'yxat shunda yangilanib turadi). */
+  active: boolean;
+  /** Bosh sahifadagi jonli suhbat bosildi: shu suhbatga kiriladi. Har bosishda yangi obyekt. */
+  openTalk?: { id: string } | null;
 }) {
   const viewer = useViewer();
   const isAdmin = viewer?.role === "admin";
@@ -243,18 +249,30 @@ export default function LiveSession({
   const meRef = useRef<Me | null>(null);
 
   const loadSessions = useCallback(async () => {
-    setLoading(true);
-    const list = await fetchLiveSessions();
-    setSessions(list);
+    const list = await loadLiveSessions();
+    if (list) setSessions(list);
     setLoading(false);
+    return list;
   }, []);
 
+  // Birinchi yuklash bo'lim yopiq bo'lsa ham kerak: uzilib qolgan suhbatga qaytish shu ro'yxatga qaraydi.
+  useEffect(() => { queueMicrotask(() => void loadSessions()); }, [loadSessions]);
+  useTalksRefresh(loadSessions, active);
+
   useEffect(() => {
-    queueMicrotask(() => void loadSessions());
-    // Kitob oynasidan yoki boshqa joydan suhbat qo'shilsa/o'chirilsa — ro'yxat yangilanadi.
-    window.addEventListener(TALKS_CHANGED, loadSessions);
-    return () => window.removeEventListener(TALKS_CHANGED, loadSessions);
-  }, [loadSessions]);
+    if (!openTalk) return;
+    rejoinTried.current = true;
+    void Promise.resolve().then(loadSessions).then((list) => {
+      const session = list?.find((s) => s.id === openTalk.id);
+      if (activeSessionId === openTalk.id) setMinimized(false);
+      else if (!list) setListNotice("Serverga ulanib bo‘lmadi. Internetni tekshirib, qayta urinib ko‘ring.");
+      else if (session?.status !== "live") setListNotice("Bu suhbat tugagan.");
+      else if (!signedIn) setLoginOpen(true);
+      else joinSession(session.id);
+    });
+    // Faqat yangi bosishda ishlaydi; joinSession barqaror emas.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openTalk]);
 
   useEffect(() => {
     if (loading || !viewer || rejoinTried.current || activeSessionId) return;

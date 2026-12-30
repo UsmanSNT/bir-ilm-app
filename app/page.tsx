@@ -276,6 +276,8 @@ export default function App() {
   const signedIn = viewer ? viewer.signedIn : cachedSignedIn;
   const shownName = signedIn ? data.name || GUEST_NAME : GUEST_NAME;
   const [tab, setTab] = useState("home");
+  // Bosh sahifadagi jonli suhbat bosilganda «Suhbatlar» ochilib, darhol o'sha xonaga kiriladi.
+  const [openTalk, setOpenTalk] = useState<{ id: string } | null>(null);
   // Ichki sahifadan («Biz haqimizda», «Faollar») «Orqaga» — qaysi bo'limdan ochilgan bo'lsa, o'shanga.
   const returnTab = useRef<Record<string, string>>({});
   // «Biz haqimizda» sozlamalari: ochiq bo'lsa — qayerdan ochilgani (boshqa bo'limdan bo'lsa, yopilganda o'shanga qaytiladi).
@@ -781,6 +783,7 @@ export default function App() {
                   }}
                   onOpenNotifications={() => setModal("notifications")}
                   onOpenTalks={() => go("talks")}
+                  onJoinTalk={(id) => { go("talks"); setOpenTalk({ id }); }}
                   onOpenAbout={() => go("about")}
                   onOpenCommunity={() => go("community")}
                   onOpenPost={(postId) => openPost(postId)}
@@ -805,7 +808,7 @@ export default function App() {
               </TabsContent>
 
               <TabsContent value="talks" forceMount className="talks-tab">
-                <LiveSession name={shownName} date={session} />
+                <LiveSession name={shownName} date={session} active={tab === "talks"} openTalk={openTalk} />
               </TabsContent>
 
               <TabsContent value="shelf">

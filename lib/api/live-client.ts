@@ -427,11 +427,20 @@ export function withMediaUrls(session: LiveSession): LiveSession {
   };
 }
 
+/** Suhbatlar ro'yxati; yuklab bo'lmasa — `null` (ekrandagi eski ro'yxat o'chib ketmasin). */
+export async function loadLiveSessions(): Promise<LiveSession[] | null> {
+  try {
+    const res = await fetch(`${API_PREFIX}/live`, { credentials: "include" });
+    if (!res.ok) return null;
+    const data: { data: LiveSession[] } = await res.json();
+    return (data.data ?? []).map(withMediaUrls);
+  } catch {
+    return null;
+  }
+}
+
 export async function fetchLiveSessions(): Promise<LiveSession[]> {
-  const res = await fetch(`${API_PREFIX}/live`, { credentials: "include" });
-  if (!res.ok) return [];
-  const data: { data: LiveSession[] } = await res.json();
-  return (data.data ?? []).map(withMediaUrls);
+  return (await loadLiveSessions()) ?? [];
 }
 
 const OFFLINE = "Serverga ulanib bo'lmadi. Internetni tekshirib, qayta urinib ko'ring.";

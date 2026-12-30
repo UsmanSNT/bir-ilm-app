@@ -914,3 +914,17 @@ html[data-ui="zamonaviy"] {
   [data-ui="zamonaviy"] .ab-team { padding-bottom: 18px; }
   [data-ui="zamonaviy"] .ab-growth { --plot: 140px; --head: 22px; margin-top: 12px; }
 }
+
+/* Bosh sahifa: alohida ochilgan jonli suhbat — bosilganda darhol xonaga kiriladi */
+.m-live { display: flex; align-items: center; gap: 12px; width: 100%; margin-bottom: 12px; padding: 14px; border: 1.5px solid #ff3b5c40; border-radius: 22px; background: #fff; color: var(--z-ink, #0b0b12); font: inherit; text-align: left; box-shadow: 0 14px 30px -22px #ff3b5c; cursor: pointer; }
+.m-live-icon { display: grid; flex: none; place-items: center; width: 46px; height: 46px; border-radius: 50%; background: #0f9d7a; color: #fff; }
+.m-live-text { display: grid; flex: 1; gap: 1px; min-width: 0; }
+.m-live-text small { display: flex; align-items: center; gap: 6px; color: #c81e3f; font-size: 12px; font-weight: 800; }
+.m-live-text small i { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #ff3b5c; animation: m-live-pulse 1.6s ease-in-out infinite; }
+.m-live-text strong, .m-live-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-live-text strong { font-size: 16px; font-weight: 800; }
+.m-live-text > span { color: var(--z-muted, #62666f); font-size: 13px; }
+.m-live-go { flex: none; padding: 10px 14px; border-radius: 999px; background: var(--z-ink, #0b0b12); color: #fff; font-size: 13.5px; font-weight: 800; }
+.m-live:focus-visible { outline: 2px solid #5b4cf5; outline-offset: 2px; }
+@keyframes m-live-pulse { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .m-live-text small i { animation: none; } }

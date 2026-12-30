@@ -138,6 +138,32 @@ export function nextTalk(sessions: LiveSession[], bookTitle?: string): LiveSessi
 export const TALKS_CHANGED = "bir-talks-changed";
 export const notifyTalksChanged = () => window.dispatchEvent(new Event(TALKS_CHANGED));
 
+const TALKS_REFRESH_MS = 20_000;
+
+/**
+ * Suhbatlar ro'yxatini yangilab turadi: ochilganda, suhbat o'zgarganda, ilovaga qaytilganda va ekran
+ * ko'rinib turganda har 20 soniyada. Suhbat ilova ochiq paytda boshlansa ham hamma uni ko'radi.
+ * `active` — bo'lim hozir ekranda; `load` barqaror bo'lsin (useCallback).
+ */
+export function useTalksRefresh(load: () => void, active = true) {
+  useEffect(() => {
+    // Bo'lim yashirin bo'lsa ham o'zgarish hodisasi ushlanadi.
+    window.addEventListener(TALKS_CHANGED, load);
+    return () => window.removeEventListener(TALKS_CHANGED, load);
+  }, [load]);
+  useEffect(() => {
+    if (!active) return;
+    const refresh = () => { if (document.visibilityState === "visible") load(); };
+    queueMicrotask(load);
+    const timer = setInterval(refresh, TALKS_REFRESH_MS);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [load, active]);
+}
+
 // ── Eslatmalar (faqat shu qurilmada) ──────────────────────────────
 
 const REMINDERS_KEY = "bir-live-reminders";

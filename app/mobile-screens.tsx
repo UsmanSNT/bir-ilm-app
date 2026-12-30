@@ -1,7 +1,7 @@
 "use client";
 
 import { audioLinkOf } from "./listen-link";
-import { FormEvent, useEffect, useMemo, useRef, useSyncExternalStore, useState, type CSSProperties } from "react";
+import { FormEvent, useCallback, useEffect, useMemo, useRef, useSyncExternalStore, useState, type CSSProperties } from "react";
 import {
   ArrowRight,
   Bell,
@@ -55,9 +55,9 @@ import { notifyCatalogChanged, updateBook, useCatalog } from "@/lib/api/books-cl
 import { useViewer } from "@/lib/api/roles-client";
 import { canModerate } from "@/shared/contract/roles";
 import BookEditor from "./book-editor";
-import { fetchLiveSessions } from "@/lib/api/live-client";
+import { loadLiveSessions } from "@/lib/api/live-client";
 import type { LiveSession } from "@/shared/contract/live";
-import { TALKS_CHANGED, WEEKDAYS, clock, countdown, dayMonth, nextTalk, toggleTalkReminder, useTalkReminders } from "./talk-format";
+import { TALKS_CHANGED, WEEKDAYS, clock, countdown, dayMonth, nextTalk, toggleTalkReminder, useTalkReminders, useTalksRefresh } from "./talk-format";
 import { parseServerTime, relativeTimeUz } from "@/lib/format-time";
 import type { Book, MediaItem } from "@/shared/contract";
 import { absoluteUrl } from "@/lib/api/config";
@@ -234,6 +234,7 @@ export default function MobileScreens({
   onContinue,
   onOpenNotifications,
   onOpenTalks,
+  onJoinTalk,
   onOpenAbout,
   onOpenBook,
   onAddReminder,
@@ -248,6 +249,8 @@ export default function MobileScreens({
   onOpenNotifications: () => void;
   /** «Suhbatlar» bo'limiga o'tish. */
   onOpenTalks: () => void;
+  /** Jonli suhbat xonasiga to'g'ridan-to'g'ri kirish. */
+  onJoinTalk: (id: string) => void;
   /** «Biz haqimizda» sahifasi (Bir Ilm yo'li, video, jamoa). */
   onOpenAbout: () => void;
   onOpenBook: (book: Book) => void;
@@ -319,14 +322,13 @@ export default function MobileScreens({
   const bookSeconds = featured ? library.listenedBooks[featured.id] ?? 0 : 0;
   // Hafta kitobi suhbati: admin kitob oynasida yoki «Suhbatlar»da belgilagan haqiqiy vaqt.
   const [talks, setTalks] = useState<LiveSession[]>([]);
-  useEffect(() => {
-    const load = () => void fetchLiveSessions().then(setTalks);
-    load();
-    window.addEventListener(TALKS_CHANGED, load);
-    return () => window.removeEventListener(TALKS_CHANGED, load);
-  }, []);
+  const loadTalks = useCallback(() => void loadLiveSessions().then((list) => { if (list) setTalks(list); }), []);
+  useTalksRefresh(loadTalks);
   // Hafta kitobi e'londan tushgan bo'lsa (shanba 24:00 Seuldan keyin), o'sha kitobning suhbati ham ko'rsatilmaydi.
-  const talk = featured ? nextTalk(talks, featured.title) : null;
+  const ownTalk = (s: LiveSession) => Boolean(featured) && s.bookTitle.trim().toLowerCase() === featured?.title.trim().toLowerCase();
+  // Kitob kartasida faqat shu kitobning suhbati; boshqa jonli suhbatlar (masalan, «Erkin suhbat») alohida kartada.
+  const talk = nextTalk(talks.filter(ownTalk));
+  const liveTalks = talks.filter((s) => s.status === "live" && s.id !== talk?.id);
   const journeyBooks = useJourneyBooks().value;
   const journeyEntry = featured ? journeyBooks.filter((entry) => entry.bookId === featured.id).at(-1) ?? null : null;
   const reminders = useTalkReminders();
@@ -468,7 +470,7 @@ export default function MobileScreens({
   const stories: StoryItem[] = [
     { id: "news", label: "E’lonlar", icon: Megaphone, tone: "anor", badge: unread > 0 ? "yangi" : undefined, seen: unread === 0, onClick: () => { setScreen("news"); window.scrollTo({ top: 0 }); } },
     { id: "week", label: "Hafta kitobi", icon: BookOpen, tone: "lojuvard", onClick: () => (featured ? onOpenBook(featured) : document.querySelector(".m-week")?.scrollIntoView({ behavior: "smooth", block: "start" })) },
-    { id: "talk", label: "Suhbat", icon: Mic, tone: "firuza", badge: talk?.status === "live" ? "jonli" : undefined, onClick: onOpenTalks },
+    { id: "talk", label: "Suhbat", icon: Mic, tone: "firuza", badge: talk?.status === "live" || liveTalks.length ? "jonli" : undefined, onClick: onOpenTalks },
     { id: "quiz", label: "Viktorina", icon: Trophy, tone: "tilla", badge: nextLive?.state === "live" ? "jonli" : nextLive ? "ochiq" : undefined, onClick: openQuizzes },
     { id: "wisdom", label: "Kun hikmati", icon: Quote, tone: "siyoh", onClick: () => setWisdomOpen(true) },
   ];
@@ -491,6 +493,18 @@ export default function MobileScreens({
           <HomeStories items={stories} />
 
           <InstallCard />
+
+          {liveTalks.map((live) => (
+            <button type="button" className="m-live" key={live.id} onClick={() => onJoinTalk(live.id)} aria-label={`${live.bookTitle}: jonli suhbatga qo‘shilish`}>
+              <span className="m-live-icon" aria-hidden="true"><Mic size={22} /></span>
+              <span className="m-live-text">
+                <small><i aria-hidden="true" />Jonli efirda{live.participantCount > 0 && ` · ${live.participantCount} kishi`}{live.audience === "team" && " · jamoa"}</small>
+                <strong>{live.bookTitle}</strong>
+                {live.title !== live.bookTitle && <span>{live.title}</span>}
+              </span>
+              <span className="m-live-go">Qo‘shilish</span>
+            </button>
+          ))}
 
           <section className="m-card m-week">
             <div className="m-week-head">
@@ -579,7 +593,7 @@ export default function MobileScreens({
             )}
             {talk && talkAt ? (
               <div className={`m-week-timeline m-talk-next ${talkProgress >= 80 ? "is-finishing" : ""}`}>
-                <button type="button" className="m-talk-when" onClick={onOpenTalks}>
+                <button type="button" className="m-talk-when" onClick={() => (talk.status === "live" ? onJoinTalk(talk.id) : onOpenTalks())}>
                   <span className={`m-talk-badge${talk.status === "live" ? " live" : ""}`}>{talk.status === "live" ? "JONLI" : "SUHBAT"}</span>
                   <strong>{talk.title}</strong>
                 </button>
