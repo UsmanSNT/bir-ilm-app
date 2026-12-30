@@ -929,3 +929,11 @@ html[data-ui="zamonaviy"] {
 @keyframes m-live-pulse { 50% { opacity: .35; } }
 @media (prefers-reduced-motion: reduce) { .m-live-text small i { animation: none; } }
 @media (min-width: 701px) { .m-home-lead { grid-column: 1 / -1; min-width: 0; } .m-live { max-width: 560px; margin: 14px 0 0; } }
+/* «Suhbatlar» ro'yxatidagi shu karta: ichida bir nechta tugma bor, eni to'liq */
+.m-live.is-row { position: relative; max-width: none; margin: 0 0 14px; }
+.m-live.is-row .m-live-icon, .m-live.is-row .m-live-text { pointer-events: none; }
+.m-live.is-row .m-live-go, .m-live.is-row .tb-action { position: relative; z-index: 1; flex: none; cursor: pointer; }
+.m-live.is-row .m-live-go { min-height: 44px; border: 0; font-family: inherit; }
+.m-live.is-row .tb-action { width: 44px; min-height: 44px; padding: 0; justify-content: center; }
+.m-live.is-planned { border-color: var(--chiziq); box-shadow: none; }
+.m-live.is-planned .m-live-text small { color: var(--z-muted, #62666f); }
