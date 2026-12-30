@@ -151,6 +151,9 @@ function FloatingComments({ items, myId, canDelete, onGone, onDelete }: {
   );
 }
 
+/** Klaviatura yopgan joy shundan katta bo'lsa hisobga olinadi (kichik farq — navigatsiya paneli). */
+const COVERED_MIN_PX = 90;
+
 type Me = { userId: string; role: UserRole };
 
 // Qaysi suhbatda ekanimiz: sahifa yangilansa yoki yopilib qayta ochilsa, o'sha suhbatga qaytamiz.
@@ -234,7 +237,12 @@ export default function LiveSession({
   const requestScreen = () => clientRef.current?.requestScreen() ?? Promise.resolve(null);
   const av = useLiveMedia(activeSessionId ? media : null, setNotice, requestScreen);
   const sharerId = av.screenSharer?.userId ?? null;
-  const peopleOpen = sharerId !== null && peopleFor === sharerId;
+  // Yon panel: taqdimotda hamma, kameralar yoqilganda esa faqat videosizlar shu yerda turadi.
+  const camerasOn = !sharerId && participants.some((p) => av.byUser(p.userId).camera);
+  const dockKey = sharerId ?? (camerasOn && participants.some((p) => !av.byUser(p.userId).camera) ? "cameras" : null);
+  const peopleOpen = dockKey !== null && peopleFor === dockKey;
+  // Panel yo'qoldi — keyin o'z-o'zidan ochilib chiqmasin.
+  if (dockKey === null && peopleFor !== null) setPeopleFor(null);
   /** Kichraytirilgan suhbat tugmasining oynachasi ochiq. */
   const [bubbleOpen, setBubbleOpen] = useState(false);
 
@@ -741,10 +749,11 @@ export default function LiveSession({
     ...handQueue.map((p, index) => (listed(p) ? row(p, index + 1) : null)).filter(Boolean),
     ...quietListeners.filter(listed).map((p) => row(p)),
   ];
+  const dockSpeaking = participants.some((p) => listed(p) && av.byUser(p.userId).speaking);
   const focusOn = stage === "cameras" && cameraPeople.length > 1 && cameraPeople.some((p) => p.userId === focusedId);
   const people = (
     <>
-      {canInvite && sessionData && stage !== "cameras" && (
+      {canInvite && sessionData && !stage && (
         <button type="button" className="live-invite" onClick={() => void invite(sessionData, setNotice)}>
           <span><UserPlus size={19} aria-hidden="true" /></span>Odam taklif qilish
         </button>
@@ -809,18 +818,33 @@ export default function LiveSession({
   useEffect(() => {
     const vv = window.visualViewport;
     if (!vv || !overlayShown) return;
+    let full = vv.height;
+    let width = window.innerWidth;
+    let keyboard = 0;
     const sync = () => {
       const el = overlayRef.current;
       if (!el) return;
-      el.style.height = `${vv.height}px`;
+      if (Math.abs(window.innerWidth - width) > 40) { width = window.innerWidth; full = vv.height; }
+      full = Math.max(full, vv.height);
+      // Ayrim telefonlarda klaviatura ekranni qisqartirmay, ustidan yopadi: balandligini ilova aytadi, xona o'zi qisqaradi.
+      const uncovered = full - keyboard;
+      el.style.height = `${vv.height - uncovered > COVERED_MIN_PX ? uncovered : vv.height}px`;
       el.style.top = `${vv.offsetTop}px`;
     };
+    const onKeyboard = (event: Event) => {
+      keyboard = (event as Event & { keyboardHeight?: number }).keyboardHeight ?? 0;
+      sync();
+    };
     sync();
+    window.addEventListener("keyboardDidShow", onKeyboard);
+    window.addEventListener("keyboardDidHide", onKeyboard);
     vv.addEventListener("resize", sync);
     vv.addEventListener("scroll", sync);
     return () => {
       vv.removeEventListener("resize", sync);
       vv.removeEventListener("scroll", sync);
+      window.removeEventListener("keyboardDidShow", onKeyboard);
+      window.removeEventListener("keyboardDidHide", onKeyboard);
     };
   }, [overlayShown]);
   let overlay: React.ReactNode = null;
@@ -944,7 +968,7 @@ export default function LiveSession({
 
             {/* ── Yagona xona: ovozli asos + kerak bo'lsa video/taqdimot sahnasi ── */}
             {inRoom && (
-              <div className={`live-room${stage === "screen" ? " has-stage" : ""}`}>
+              <div className={`live-room${stage ? " has-stage" : ""}`}>
                 {stage === "screen" && av.screenSharer && (
                   <section className="live-stage live-stage-screen">
                     {av.screenSharer.track ? (
@@ -967,7 +991,7 @@ export default function LiveSession({
 
                 {stage === "cameras" && (
                   <section
-                    className={`live-stage live-cams n${Math.min(cameraPeople.length, 3)}${rows.length ? "" : " is-full"}${focusOn ? " has-focus" : ""}`}
+                    className={`live-stage live-cams n${Math.min(cameraPeople.length, 3)}${focusOn ? " has-focus" : ""}`}
                     style={focusOn ? { gridTemplateColumns: `repeat(${Math.max(3, cameraPeople.length - 1)}, minmax(0, 1fr))` } : undefined}
                     aria-label="Video yoqqanlar"
                   >
@@ -975,26 +999,26 @@ export default function LiveSession({
                   </section>
                 )}
 
-                {stage !== "screen" && people}
+                {!stage && people}
               </div>
             )}
 
-            {/* ── Taqdimot paytida qatnashchilar: o'ng chetdagi tugma bilan ochiladigan, ustidan yopuvchi panel ── */}
-            {inRoom && stage === "screen" && (
+            {/* ── Taqdimot yoki video paytida qatnashchilar: o'ng chetdagi tugma bilan ochiladigan, ustidan yopuvchi panel ── */}
+            {inRoom && dockKey && (
               <>
                 {peopleOpen && <div className="live-people-scrim" aria-hidden="true" onClick={() => setPeopleFor(null)} />}
                 <div className={`live-people-dock${peopleOpen ? " is-open" : ""}`}>
                   <button
                     type="button"
-                    className="live-people-tab"
+                    className={`live-people-tab${dockSpeaking ? " is-speaking" : ""}`}
                     aria-expanded={peopleOpen}
                     aria-controls="live-people"
-                    aria-label={peopleOpen ? "Qatnashchilar ro‘yxatini yopish" : `Qatnashchilar ro‘yxatini ochish: ${allParticipants.length} kishi${handQueue.length ? `, ${handQueue.length} kishi qo‘l ko‘targan` : ""}`}
-                    onClick={() => setPeopleFor(peopleOpen ? null : sharerId)}
+                    aria-label={peopleOpen ? "Qatnashchilar ro‘yxatini yopish" : `Qatnashchilar ro‘yxatini ochish: ${rows.length} kishi${handQueue.length ? `, ${handQueue.length} kishi qo‘l ko‘targan` : ""}`}
+                    onClick={() => setPeopleFor(peopleOpen ? null : dockKey)}
                   >
                     {peopleOpen ? <ChevronRight size={18} /> : <ChevronLeft size={18} />}
                     <Users size={15} />
-                    <span>{allParticipants.length}</span>
+                    <span>{rows.length}</span>
                     {handQueue.length > 0 && <b><Hand size={11} />{handQueue.length}</b>}
                   </button>
                   <aside id="live-people" className="live-people" aria-label="Qatnashchilar" inert={!peopleOpen}>

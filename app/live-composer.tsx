@@ -17,7 +17,7 @@ export default function LiveComposer({ draft, onDraft, onSend, onClose }: {
   onSend: () => void;
   onClose: () => void;
 }) {
-  const inputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
   const closeRef = useRef(onClose);
   useEffect(() => { closeRef.current = onClose; });
 
@@ -48,6 +48,14 @@ export default function LiveComposer({ draft, onDraft, onSend, onClose }: {
     };
   }, []);
 
+  // Uzun izoh bir qatorda qochib ketmaydi: maydon yozilgani sari o'sadi (to'rt qatorgacha).
+  useLayoutEffect(() => {
+    const field = inputRef.current;
+    if (!field) return;
+    field.style.height = "auto";
+    field.style.height = `${field.scrollHeight}px`;
+  }, [draft]);
+
   return (
     <form
       className="live-float-form"
@@ -58,14 +66,20 @@ export default function LiveComposer({ draft, onDraft, onSend, onClose }: {
       }}
       onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); } }}
     >
-      <input
+      <textarea
         ref={inputRef}
+        rows={1}
         aria-label="Izoh yozing"
         placeholder="Izoh yozing…"
         value={draft}
         onChange={(e) => onDraft(e.target.value)}
         maxLength={LIMITS_LIVE.messageBody}
         enterKeyHint="send"
+        onKeyDown={(e) => {
+          if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing) return;
+          e.preventDefault();
+          onSend();
+        }}
       />
       {/* Tugma bosilganda maydon fokusni yo'qotmasin: aks holda klaviatura yopilib, tugma siljib ketadi va izoh yuborilmaydi. */}
       <button aria-label="Izoh yuborish" disabled={!draft.trim()} onMouseDown={(e) => e.preventDefault()}>
