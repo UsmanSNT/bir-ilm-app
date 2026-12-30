@@ -10,12 +10,13 @@ import TalkWaiting from "./talk-waiting";
 const POLL_MS = 5000;
 
 /**
- * Boshlanmagan suhbat uchun oldingi oyna: timer, hamma uchun «Orqaga», admin uchun «Suhbatni boshlash».
+ * Boshlanmagan suhbat uchun oldingi oyna: timer, hamma uchun «Orqaga», admin va suhbatni ochgan moderator uchun «Suhbatni boshlash».
  * Suhbat boshlanmaguncha xona ochilmaydi (server ham qo'shilishni rad etadi).
  */
-export default function TalkGate({ session, isAdmin, onBack, onEnter, onChange }: {
+export default function TalkGate({ session, canStart, onBack, onEnter, onChange }: {
   session: LiveSession;
-  isAdmin: boolean;
+  /** Admin yoki suhbatni ochgan moderator. */
+  canStart: boolean;
   onBack: () => void;
   onEnter: (id: string) => void;
   onChange: (session: LiveSession) => void;
@@ -76,7 +77,7 @@ export default function TalkGate({ session, isAdmin, onBack, onEnter, onChange }
             <p className="live-waiting-title">{session.bookTitle}</p>
           </section>
         ) : (
-          <TalkWaiting scheduledAt={session.scheduledAt} bookTitle={session.bookTitle} title={session.title} canStart={isAdmin} busy={busy} onStart={() => void start()} />
+          <TalkWaiting scheduledAt={session.scheduledAt} bookTitle={session.bookTitle} title={session.title} canStart={canStart} busy={busy} onStart={() => void start()} />
         )}
         {error && <p className="talk-gate-error" role="alert">{error}</p>}
         <button ref={backRef} type="button" className="talk-gate-back" onClick={onBack}><ArrowLeft size={16} aria-hidden="true" />Orqaga</button>

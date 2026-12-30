@@ -61,6 +61,7 @@ import {
   type LiveParticipant,
   type LiveMessage,
   type LiveMedia,
+  canHostLiveSession,
 } from "@/shared/contract/live";
 import { canModerate, type UserRole } from "@/shared/contract/roles";
 
@@ -566,6 +567,7 @@ export default function LiveSession({
 
   const canMod = canModerate(me?.role);
   const roomAdmin = me?.role === "admin";
+  const canHost = Boolean(me && sessionData && canHostLiveSession(me.role, sessionData, me.userId));
   const status = sessionData?.status ?? "planned";
   const sharerName = sharerId ? participants.find((p) => p.userId === sharerId)?.name ?? "Qatnashchi" : null;
 
@@ -771,7 +773,7 @@ export default function LiveSession({
                           <span>Yozib olishni boshlash{recLocked && <small>{recHint}</small>}</span>
                         </DropdownMenuItem>
                       )}
-                      {roomAdmin && (
+                      {canHost && (
                         <>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem variant="destructive" onSelect={() => void endTalk()}>

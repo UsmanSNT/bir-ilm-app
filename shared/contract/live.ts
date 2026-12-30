@@ -192,3 +192,8 @@ export type WsServerMessage =
   | { type: "session_started"; startedAt: string }
   | { type: "session_ended"; endedAt: string }
   | { type: "recording"; active: boolean; paused?: boolean };
+
+/** Suhbatni kim boshlaydi va tugatadi (server va ekran uchun bitta qoida): admin — har qanday; moderator — o'zi ochgan suhbatni. */
+export function canHostLiveSession(role: UserRole, session: { moderatorId: string }, userId: string): boolean {
+  return role === "admin" || (role === "moderator" && session.moderatorId === userId);
+}

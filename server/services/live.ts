@@ -266,10 +266,8 @@ export async function updateLiveSession(
   return (await getLiveSession(db, id, true))!;
 }
 
-/** Suhbatni kim boshlaydi va tugatadi: admin — har qanday; moderator — o'zi ochgan suhbatni. */
-export function canHostLiveSession(role: UserRole, session: { moderatorId: string }, userId: string): boolean {
-  return role === "admin" || (role === "moderator" && session.moderatorId === userId);
-}
+// Bitta qoida server va ekranda: tugma ko'ringan odamga server ham ruxsat beradi.
+export { canHostLiveSession } from "@/shared/contract/live";
 
 /** Jamoa suhbatini faqat admin/moderator ko'radi; boshqalar uchun u mavjud emas. */
 export function liveSessionVisibleTo(session: { audience: string }, staff: boolean): boolean {
