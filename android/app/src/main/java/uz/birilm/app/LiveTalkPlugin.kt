@@ -34,21 +34,42 @@ import kotlinx.coroutines.launch
 class LiveTalkPlugin : Plugin() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var screen: ScreenShare
+    private var askedNotifications = false
 
     override fun load() {
         screen = ScreenShare(context) { notifyListeners("screenStopped", JSObject()) }
         LiveTalkService.onStopScreen = { screen.end() }
+        LiveTalkService.onLeave = { notifyListeners("leaveTalk", JSObject()) }
     }
 
     @PluginMethod
     fun startTalk(call: PluginCall) {
         try {
             LiveTalkService.start(context, call.getString("title").orEmpty())
-            call.resolve()
+            // Ilova oynasi yopilganda suhbatga qaytish va undan chiqish bildirishnomadan: ruxsat bir marta so'raladi.
+            if (!askedNotifications && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && getPermissionState(NOTIFICATIONS) == PermissionState.PROMPT) {
+                askedNotifications = true
+                requestPermissionForAlias(NOTIFICATIONS, call, "talkNotificationsAsked")
+            } else {
+                call.resolve()
+            }
         } catch (error: RuntimeException) {
             // Ilova shu lahzada fonga o'tgan bo'lsa Android xizmatni boshlashga ruxsat bermaydi; suhbat baribir ishlaydi.
             call.reject("Suhbat xizmati boshlanmadi.", error)
         }
+    }
+
+    /** Ruxsatdan oldin chiqarilgan bildirishnoma ko'rinmaydi — berilgach qayta chiqariladi. */
+    @PermissionCallback
+    private fun talkNotificationsAsked(call: PluginCall) {
+        if (getPermissionState(NOTIFICATIONS) == PermissionState.GRANTED && LiveTalkService.isRunning) {
+            try {
+                LiveTalkService.start(context, call.getString("title").orEmpty())
+            } catch (error: RuntimeException) {
+                Logger.error("LiveTalk", "Bildirishnoma yangilanmadi", error)
+            }
+        }
+        call.resolve()
     }
 
     @PluginMethod
@@ -57,6 +78,8 @@ class LiveTalkPlugin : Plugin() {
             screen.stop()
             LiveTalkService.stop(context)
             call.resolve()
+            // Oynasiz davom etgan suhbat tugadi — sahifasi ham kerak emas. Shu chaqiruv tugagach yopiladi.
+            bridge.webView.post { MainActivity.releaseHeldTalk() }
         }
     }
 
@@ -110,6 +133,7 @@ class LiveTalkPlugin : Plugin() {
 
     override fun handleOnDestroy() {
         LiveTalkService.onStopScreen = null
+        LiveTalkService.onLeave = null
         screen.release()
         scope.cancel()
         LiveTalkService.stop(context)

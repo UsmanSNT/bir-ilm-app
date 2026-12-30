@@ -52,7 +52,7 @@
             android:name=".LiveTalkService"
             android:exported="false"
             android:foregroundServiceType="microphone|mediaPlayback"
-            android:stopWithTask="true" />
+            android:stopWithTask="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

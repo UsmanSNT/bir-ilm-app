@@ -119,6 +119,9 @@ const SCREEN_PUBLISH = {
   screenShareSimulcastLayers: [ScreenSharePresets.h360fps15, ScreenSharePresets.h720fps15],
 };
 
+/** Ilovaga qaytgach kamera shuncha vaqtda o'zi tiklanmasa, qayta ochiladi. */
+const CAMERA_CHECK_MS = 1500;
+
 /** O'zim yuborayotgan kamera treki. */
 const cameraTrack = (room: Room | null): LocalVideoTrack | undefined =>
   room?.localParticipant.getTrackPublication(Track.Source.Camera)?.videoTrack as LocalVideoTrack | undefined;
@@ -163,6 +166,7 @@ export function useLiveMedia(
   const [status, setStatus] = useState<MediaStatus>("off");
   const [, refresh] = useReducer((n: number) => n + 1, 0);
   const onErrorRef = useRef(onError);
+  const busyRef = useRef<Busy>(null);
   useEffect(() => {
     onErrorRef.current = onError;
   });
@@ -269,6 +273,27 @@ export function useLiveMedia(
     current.connect(url, token).catch(() => setStatus("error"));
   }, [token, url]);
 
+  // Ilova fonda turganda Android kamerani olib qo'yadi. LiveKit uni o'zi qayta ochadi; ulgurmasa — shu yerda.
+  useEffect(() => {
+    if (!room) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onVisible = () => {
+      clearTimeout(timer);
+      if (document.visibilityState !== "visible") return;
+      timer = setTimeout(() => {
+        const track = cameraTrack(room);
+        if (!track || track.isMuted || busyRef.current) return;
+        const { readyState, muted } = track.mediaStreamTrack;
+        if (readyState === "ended" || muted) track.restartTrack().catch((e: unknown) => onErrorRef.current(explain(e)));
+      }, CAMERA_CHECK_MS);
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [room]);
+
   const local = room?.localParticipant;
   const speakingIds = new Set(room?.activeSpeakers.map((p) => p.identity) ?? []);
 
@@ -320,7 +345,6 @@ export function useLiveMedia(
 
   // Kamera yoqilishi bir necha soniya olishi mumkin; shu vaqtda qayta bosish ikkinchi trek ochib yuborardi.
   const [busy, setBusy] = useState<Busy>(null);
-  const busyRef = useRef<Busy>(null);
   const run = useCallback(async (kind: NonNullable<Busy>, action: (r: Room) => Promise<unknown>, silentDenied = false) => {
     if (busyRef.current) return;
     const r = roomRef.current;

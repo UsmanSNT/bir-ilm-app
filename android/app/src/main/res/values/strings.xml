@@ -7,6 +7,7 @@
     <string name="live_talk_channel">Jonli suhbat</string>
     <string name="live_talk_title">Jonli suhbat</string>
     <string name="live_talk_text">Suhbat davom etmoqda. Qaytish uchun bosing.</string>
+    <string name="live_talk_leave">Tark etish</string>
     <string name="live_screen_title">Ekraningiz ulashilmoqda</string>
     <string name="live_screen_text">Suhbatdagilar ekraningizni ko‘rib turibdi.</string>
     <string name="live_screen_stop">To‘xtatish</string>

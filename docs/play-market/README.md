@@ -9,7 +9,7 @@ yangi ruxsat qo'shilsa, shu fayl, `/privacy` va Play Console'dagi javoblar birga
    **Personal** hisobda ommaga chiqarishdan oldin yopiq sinov shart: kamida 12 kishi 14 kun uzluksiz sinovda turadi.
    **Organization** hisobga D-U-N-S raqami kerak.
 2. **Create app**: nomi `Bir Ilm`, App, Free.
-3. **Test and release → Testing → Internal testing**: `BirIlm-1.9.aab` ni yuklang, Play App Signing'ga rozi bo'ling.
+3. **Test and release → Testing → Internal testing**: `BirIlm-1.10.aab` ni yuklang, Play App Signing'ga rozi bo'ling.
 4. **App signing** sahifasidan *App signing key certificate* ning **SHA-256** izini oling va
    `app/.well-known/assetlinks.json/route.ts` ro'yxatiga qo'shing (izni yashirish shart emas). Aks holda Play'dan
    o'rnatilgan ilovada `birilm.uz` havolalari brauzerda ochiladi.

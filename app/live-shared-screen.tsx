@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type 
 import { Maximize2, Minimize2, MonitorUp, ZoomIn, ZoomOut } from "lucide-react";
 import type { Track } from "livekit-client";
 import { Avatar } from "./live-avatar";
+import { NO_POSTER, useLiveVideo } from "./live-video";
 
 /** Kattalashtirish bosqichlari: 1× — butun ekran sig'adi, 4× — 1080p manbaning har pikseli ko'rinadi. */
 const ZOOMS = [1, 2, 3, 4] as const;
@@ -33,6 +34,7 @@ export default function SharedScreen({ track, sharerName }: { track: Track; shar
   const [zoomStep, setZoomStep] = useState(0);
   const [nativeFullscreen, setNativeFullscreen] = useState(false);
   const [cssFullscreen, setCssFullscreen] = useState(false);
+  useLiveVideo(videoRef, track);
   const expanded = nativeFullscreen || cssFullscreen;
   const zoom = ZOOMS[zoomStep];
   // Kattalashtirishda ko'rinib turgan markaz o'z joyida qolishi uchun: scroll markazining nisbati (0..1).
@@ -56,7 +58,6 @@ export default function SharedScreen({ track, sharerName }: { track: Track; shar
   useEffect(() => {
     const el = videoRef.current;
     if (!el) return;
-    track.attach(el);
     const measure = () => {
       if (el.videoWidth > 0 && el.videoHeight > 0) setRatio(el.videoWidth / el.videoHeight);
     };
@@ -65,7 +66,6 @@ export default function SharedScreen({ track, sharerName }: { track: Track; shar
     return () => {
       el.removeEventListener("loadedmetadata", measure);
       el.removeEventListener("resize", measure);
-      track.detach(el);
     };
   }, [track]);
 
@@ -161,7 +161,7 @@ export default function SharedScreen({ track, sharerName }: { track: Track; shar
         onPointerCancel={onPointerEnd}
         onDoubleClick={() => void toggleExpanded()}
       >
-        <video ref={videoRef} className="live-shared-video" autoPlay playsInline muted />
+        <video ref={videoRef} className="live-shared-video" autoPlay playsInline muted poster={NO_POSTER} />
       </div>
 
       <div className="live-share-badge" title={sharerName ? `${sharerName} ekranini ulashmoqda` : undefined}>

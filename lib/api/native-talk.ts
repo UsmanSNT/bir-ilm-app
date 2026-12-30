@@ -16,6 +16,8 @@ export type NativeTalk = {
   stopScreen(): Promise<void>;
   /** Ulashish ilovadan tashqarida (bildirishnoma, tizim tugmasi) to'xtatildi. */
   onScreenStopped(listener: () => void): () => void;
+  /** Bildirishnomada «Tark etish» bosildi. */
+  onLeave(listener: () => void): () => void;
 };
 
 let current: NativeTalk | null = null;

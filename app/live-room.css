@@ -110,6 +110,11 @@
 .live-overlay .live-controls { border-top: 0; padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 10px; }
 html[data-keyboard] .live-overlay .live-controls { padding-top: 8px; padding-bottom: 8px; }
 html[data-keyboard] .live-overlay .live-controls .live-control-actions { display: none; }
+/* Telefonda izoh maydoni tugmalar o'rnini egallaydi — klaviatura chiqayotganda maket sakramaydi. */
+@media (pointer: coarse) {
+  .live-overlay.is-composing .live-controls { padding-top: 8px; padding-bottom: 8px; }
+  .live-overlay.is-composing .live-controls .live-control-actions { display: none; }
+}
 /* `data-keyboard` belgisini keyboard-watch.tsx qo'yadi va klaviatura qanday yopilsa ham («orqaga» bilan ham) olib tashlaydi. */
 /* Izoh yozilayotganda (klaviatura ochiq) sahna qisqaradi, video va izoh maydoni birga ko'rinadi. */
 html[data-keyboard] .live-overlay .live-stage { height: 180px; max-height: 180px; }
@@ -278,14 +283,28 @@ html[data-keyboard] .live-overlay .live-stage video { height: 100%; width: 100%;
 .live-cams { display: grid; gap: 6px; height: clamp(190px, 36vh, 340px); }
 .live-overlay .live-stage.live-cams { background: none; box-shadow: none; overflow: visible; }
 .live-cams.n2 { grid-template-columns: 1fr 1fr; }
-.live-overlay .live-cams.n3 { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; }
+.live-overlay .live-cams.n3 { grid-template-columns: 1fr 1fr; grid-template-rows: none; grid-auto-rows: minmax(150px, 1fr); height: auto; max-height: 52vh; overflow-y: auto; scrollbar-width: none; }
+.live-overlay .live-cams.n3 > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* Hammaning kamerasi yoqiq: ro'yxat yo'q, videolar bo'sh joyni to'ldiradi. */
+.live-overlay .live-cams.is-full { flex: 1 1 0; height: auto; min-height: 0; max-height: none; }
+.live-overlay .live-cams.n2.is-full { grid-template-columns: 1fr; grid-template-rows: none; grid-auto-rows: minmax(0, 1fr); }
+/* Bosilgan video katta, qolganlari ostida qatorda. */
+.live-overlay .live-cams.has-focus { grid-template-rows: minmax(0, 1fr) 84px; grid-auto-rows: auto; }
+.live-overlay .live-cams.has-focus:not(.is-full) { height: 52vh; }
+.live-overlay .live-cams.has-focus > .live-video-tile, .live-overlay .live-cams.has-focus > :last-child:nth-child(odd) { grid-column: auto; grid-row: 2; border-radius: 14px; }
+.live-overlay .live-cams.has-focus > .live-video-tile.is-focused { grid-column: 1 / -1; grid-row: 1; border-radius: 20px; }
+/* Kamera yoqilib ulguruncha ism harfi ko'rinadi, tasvir kelgach uni yopadi. */
+.live-video-tile > .live-avatar-circle { position: absolute; top: 50%; left: 50%; width: min(72px, 46%); font-size: 26px; transform: translate(-50%, -50%); }
+.live-video-tile > .live-video-el { position: relative; }
+.live-tile-more { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%; background: #070b2299; color: #fff; cursor: pointer; }
+.live-tile-more:focus-visible { outline: 2px solid var(--firuza-2); }
+.live-overlay .live-stage-screen .live-tile-more { top: 2px; right: 2px; width: 26px; height: 26px; }
 .live-cams .live-video-tile { border-radius: 20px; }
 .live-overlay .live-video-tile.speaking { outline: 2.5px solid #3ddc97; outline-offset: -2.5px; }
 .live-overlay .live-video-label { display: flex; align-items: center; justify-content: flex-start; gap: 6px; }
 /* Yakka kamera kesilmaydi: tik telefon tasviri butun ko'rinadi, chetlari o'zining xira nusxasi bilan to'ladi. */
 .live-cams.n1 .live-video-el { position: absolute; inset: 0; background: none; }
 .live-cams.n1 .live-video-fill { filter: blur(22px) brightness(.6); transform: scale(1.15) !important; }
-.live-cams.n3 .live-video-tile { flex: 0 0 42%; scroll-snap-align: start; }
 /* O'z telefonimdan ulashilgan ekran: tasvir o'rnida holat va to'xtatish. */
 .live-own-screen { display: grid; flex: 1; align-content: center; justify-items: center; gap: 8px; min-height: 0; padding: 20px; border-radius: 18px; text-align: center; box-shadow: inset 0 0 0 2.5px #3ddc97; }
 .live-own-screen > svg { color: #3ddc97; }
@@ -301,7 +320,7 @@ html[data-keyboard] .live-overlay .live-stage video { height: 100%; width: 100%;
 /* Sahna xonadagi bo'sh joyni aynan to'ldiradi (vh emas) — hech qanday oyna balandligida aylantirish chizig'i chiqmaydi. */
 .live-overlay .live-room.has-stage { overflow: hidden; }
 .live-overlay .live-room.has-stage > .live-stage { flex: 1 1 0; min-height: 0; max-height: 560px; }
-.live-overlay .live-stage.live-cams { grid-template-rows: minmax(0, 1fr); }
+.live-overlay .live-stage.live-cams:is(.n1, .n2:not(.is-full)):not(.has-focus) { grid-template-rows: minmax(0, 1fr); }
 .live-overlay .live-stage-screen .live-shared-screen { flex: 1 1 0; min-height: 0; }
 
 /* ───────── Ulashilgan ekran ─────────

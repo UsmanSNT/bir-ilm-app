@@ -71,10 +71,11 @@ try {
   for (const id of [IDS.team, "live_00000000dddddddd", "live_../../x"]) {
     const response = await open(id);
     assert.equal(response.status, 302);
-    assert.equal(response.headers.get("location"), "https://birilm.uz/");
+    // Yopiq va noma'lum suhbat bir xil javob oladi: borligi bilinmaydi, holatini ilova hisobga qarab aytadi.
+    assert.equal(response.headers.get("location"), id.includes("..") ? "https://birilm.uz/" : `https://birilm.uz/?suhbat=${id}`);
     assert.ok(!(await response.text()).includes("Yopiq"));
   }
-  console.log("PASS: taklif sahifasi: jonli, rejadagi; yopiq va noma'lum suhbat bosh sahifaga.");
+  console.log("PASS: taklif sahifasi: jonli, rejadagi; yopiq va noma'lum suhbat nomini oshkor qilmaydi.");
 
   const response = await session.POST(new Request("https://birilm.uz/api/v1/auth/session", { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://birilm.uz" }, body: JSON.stringify({ platform: "web" }) }));
   const cookie = response.headers.get("set-cookie").split(";")[0];

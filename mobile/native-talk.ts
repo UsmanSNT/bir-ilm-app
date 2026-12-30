@@ -7,12 +7,17 @@ type LiveTalkPlugin = {
   stopTalk(): Promise<void>;
   startScreen(options: { url: string; token: string }): Promise<void>;
   stopScreen(): Promise<void>;
-  addListener(event: "screenStopped", listener: () => void): Promise<PluginListenerHandle>;
+  addListener(event: "screenStopped" | "leaveTalk", listener: () => void): Promise<PluginListenerHandle>;
 };
 
 export function setupNativeTalk(): void {
   if (Capacitor.getPlatform() !== "android") return;
   const plugin = registerPlugin<LiveTalkPlugin>("LiveTalk");
+
+  const listen = (event: "screenStopped" | "leaveTalk", listener: () => void) => {
+    const handle = plugin.addListener(event, listener);
+    return () => void handle.then((h) => h.remove());
+  };
 
   registerNativeTalk({
     startTalk: (title) => plugin.startTalk({ title }),
@@ -27,9 +32,7 @@ export function setupNativeTalk(): void {
         throw error;
       }
     },
-    onScreenStopped(listener) {
-      const handle = plugin.addListener("screenStopped", listener);
-      return () => void handle.then((h) => h.remove());
-    },
+    onScreenStopped: (listener) => listen("screenStopped", listener),
+    onLeave: (listener) => listen("leaveTalk", listener),
   });
 }

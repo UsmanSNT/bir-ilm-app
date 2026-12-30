@@ -24,8 +24,11 @@ export async function GET(request: Request, segment: Segment) {
   const base = publicBase(request);
   const db = LIVE_ID_PATTERN.test(id) ? await tryGetDb() : null;
   const talk = db ? await getLiveSession(db, id) : null;
-  // Jamoa suhbatining nomi havola orqali ham begonaga ko'rinmaydi.
-  if (!db || !talk || talk.audience !== "public") return Response.redirect(`${base}/`, 302);
+  // Jamoa suhbatining nomi havola orqali ham begonaga ko'rinmaydi: ilova hisobni tekshirib, moderatorga ochadi, boshqaga «topilmadi» deydi.
+  // Noma'lum kod ham xuddi shunday javob oladi — suhbat borligi bilinmaydi.
+  if (!db || !talk || talk.audience !== "public") {
+    return Response.redirect(LIVE_ID_PATTERN.test(id) ? `${base}/?suhbat=${encodeURIComponent(id)}` : `${base}/`, 302);
+  }
 
   const [book] = await db
     .select({ id: schema.books.id, cover: schema.books.coverFile })

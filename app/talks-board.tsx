@@ -270,7 +270,7 @@ export default function TalksBoard({
               {reminded ? <BellRing size={17} /> : <Bell size={17} />}
             </button>
           )}
-          {s.audience === "public" && (
+          {(s.audience === "public" || staff) && (
             <button type="button" className="tb-action tb-icon" onClick={() => onInvite(s)} aria-label="Suhbatga taklif qilish" title="Taklif qilish">
               <Share2 size={17} />
             </button>
