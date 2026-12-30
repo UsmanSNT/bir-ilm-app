@@ -87,6 +87,8 @@ Qiymatni qo‘shtirnoq ichida yozing (`%`, `&`, `!` belgilari cmd'ni buzmasin). 
 
 **Telegram:** [@BotFather](https://t.me/BotFather) → `/newbot` → token (`TELEGRAM_BOT_TOKEN`) va bot nomi (`TELEGRAM_BOT_USERNAME`, `@` siz). Keyin `/setdomain` → botni tanlang → `birilm.uz`. Telegram tugmasi faqat shu domenda ishlaydi.
 
+«Telegram bilan kirish» endi bot orqali ishlaydi (telefon raqami so‘ralmaydi): ekranda ikki xonali raqam chiqadi, bot ochiladi, foydalanuvchi **Start** bosib shu raqamni tanlaydi va sayt/ilova o‘zi kirib oladi. Qo‘shimcha sozlama yo‘q: sayt botni `PUBLIC_URL/api/telegram/webhook` ga birinchi kirishda o‘zi ulaydi. Bot boshqa dasturga ulangan (webhook yoki `getUpdates`) bo‘lsa, ulanish o‘zgartirilmaydi va eski Telegram sahifasi ishlatiladi — sababi server logida `[telegram]` qatorida ko‘rinadi.
+
 ## Suhbat boshlanmagan: timer oynasi
 
 - Suhbat boshlanmaguncha **xonaga hech kim kira olmaydi** (admin ham). Server ham rad etadi (`Suhbat hali boshlanmadi`); sahifa yangilanganda ham rejadagi suhbatga avtomatik kirilmaydi.

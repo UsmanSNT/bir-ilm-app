@@ -58,17 +58,33 @@ export const fetchSecurity = () => call<SecurityOverview>("/admin/security");
 export const resolveSecurity = (id?: number) => call<SecurityOverview>("/admin/security", { method: "PATCH", body: JSON.stringify({ id }) });
 export const sendSecurityTest = () => call<{ sent: number }>("/admin/security/test", { method: "POST" });
 
-/** Joriy foydalanuvchi va uning roli. Yuklanguncha `null`. */
+const VIEWER_RETRY_MS = [2_000, 5_000, 15_000, 30_000];
+
+/** Joriy foydalanuvchi va uning roli. Yuklanguncha `null`; javob kelmasa (aloqa yo'q) — o'zi qayta so'raydi. */
 export function useViewer(): Viewer | null {
   const [viewer, setViewer] = useState<Viewer | null>(null);
   useEffect(() => {
     let alive = true;
-    const load = () => viewerRequest.load().then((v) => alive && setViewer(v)).catch(() => {});
+    let failures = 0;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    const load = () => {
+      clearTimeout(retry);
+      return viewerRequest.load().then(
+        (v) => {
+          failures = 0;
+          if (alive) setViewer(v);
+        },
+        () => {
+          if (alive) retry = setTimeout(load, VIEWER_RETRY_MS[Math.min(failures++, VIEWER_RETRY_MS.length - 1)]);
+        },
+      );
+    };
     void load();
     // Profil rasmi/ma'lumoti o'zgarganda boshqa ekranlar ham yangilansin.
     window.addEventListener(VIEWER_CHANGED_EVENT, load);
     return () => {
       alive = false;
+      clearTimeout(retry);
       window.removeEventListener(VIEWER_CHANGED_EVENT, load);
     };
   }, []);

@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { toast } from "sonner";
 import {
   ArrowLeft,
   Camera,
@@ -23,6 +24,7 @@ import {
   SwitchCamera,
   Trash2,
   UserMinus,
+  UserPlus,
   Ban,
   Users,
   X,
@@ -36,10 +38,10 @@ import { useLiveMedia } from "@/lib/api/live-media";
 import { nativeTalk } from "@/lib/api/native-talk";
 import {
   LiveClient,
-  loadLiveSessions,
+  fetchLiveSessionState,
   type LiveConnectionState,
 } from "@/lib/api/live-client";
-import { useViewer } from "@/lib/api/roles-client";
+import { notifyViewerChanged, useViewer } from "@/lib/api/roles-client";
 import { RoomRecorder, recordingSupported, saveRecordingFile } from "@/lib/api/live-recorder";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
@@ -53,8 +55,11 @@ import { LoginDialog } from "./login-dialog";
 import { Avatar } from "./live-avatar";
 import SharedScreen from "./live-shared-screen";
 import TalkComments from "./talk-comments";
+import TalkGate from "./talk-gate";
 import TalksBoard from "./talks-board";
-import { useTalksRefresh } from "./talk-format";
+import { OPEN_TALK_EVENT, forgetRequestedTalk, inviteToTalk, requestTalk, requestedTalk } from "./talk-invite";
+import { COPIED, SHARE_FAILED } from "./share-link";
+import { dropTalk, putTalk, refreshTalks, useTalks } from "./use-talks";
 import {
   LIMITS_LIVE,
   type LiveSession as LiveSessionType,
@@ -180,24 +185,24 @@ function readActive(): string | null {
 
 export default function LiveSession({
   name,
-  active,
-  openTalk = null,
 }: {
   name: string;
   date: number;
-  /** «Suhbatlar» bo'limi hozir ekranda (ro'yxat shunda yangilanib turadi). */
-  active: boolean;
-  /** Bosh sahifadagi jonli suhbat bosildi: shu suhbatga kiriladi. Har bosishda yangi obyekt. */
-  openTalk?: { id: string } | null;
 }) {
   const viewer = useViewer();
   const isAdmin = viewer?.role === "admin";
-  // Viewer yuklanguncha tugmani bloklamaymiz; server baribir tekshiradi.
-  const signedIn = viewer?.signedIn ?? true;
-  const [loginOpen, setLoginOpen] = useState(false);
+  /** Admin har qanday, moderator esa o'zi ochgan suhbatni boshlaydi va tugatadi (server ham shunday tekshiradi). */
+  const canHost = (talk: LiveSessionType) => Boolean(viewer && canHostLiveSession(viewer.role, talk, viewer.userId));
 
-  const [sessions, setSessions] = useState<LiveSessionType[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { sessions, state: listState } = useTalks();
+  /** Ochilishi so'ralgan suhbat: hisob holati ma'lum bo'lguncha yoki mehmon kirguncha kutadi. */
+  const [wanted, setWanted] = useState<string | null>(null);
+  /** Server hisobni tanimadi (sessiya bekor qilingan) — kirish oynasi. */
+  const [loginAsked, setLoginAsked] = useState(false);
+  const loginOpen = loginAsked || (wanted !== null && viewer !== null && !viewer.signedIn);
+  /** Boshlanmagan suhbat oynasi (vaqt hisoblagichi). */
+  const [gateId, setGateId] = useState<string | null>(null);
+  const gateSession = gateId ? sessions.find((s) => s.id === gateId) ?? null : null;
   const [listNotice, setListNotice] = useState("");
 
   const [activeSessionId, setActiveSessionId] = useState<string | null>(null);
@@ -248,42 +253,38 @@ export default function LiveSession({
 
   const meRef = useRef<Me | null>(null);
 
-  const loadSessions = useCallback(async () => {
-    const list = await loadLiveSessions();
-    if (list) setSessions(list);
-    setLoading(false);
-    return list;
+  // Suhbatni ochish so'rovi: ro'yxatdan, bosh sahifadan yoki taklif havolasidan (kirishdan oldingi so'rov ham).
+  useEffect(() => {
+    queueMicrotask(() => setWanted((prev) => prev ?? requestedTalk()));
+    const onOpen = (event: Event) => setWanted((event as CustomEvent<string>).detail);
+    window.addEventListener(OPEN_TALK_EVENT, onOpen);
+    return () => window.removeEventListener(OPEN_TALK_EVENT, onOpen);
   }, []);
 
-  // Birinchi yuklash bo'lim yopiq bo'lsa ham kerak: uzilib qolgan suhbatga qaytish shu ro'yxatga qaraydi.
-  useEffect(() => { queueMicrotask(() => void loadSessions()); }, [loadSessions]);
-  useTalksRefresh(loadSessions, active);
-
   useEffect(() => {
-    if (!openTalk) return;
-    rejoinTried.current = true;
-    void Promise.resolve().then(loadSessions).then((list) => {
-      const session = list?.find((s) => s.id === openTalk.id);
-      if (activeSessionId === openTalk.id) setMinimized(false);
-      else if (!list) setListNotice("Serverga ulanib bo‘lmadi. Internetni tekshirib, qayta urinib ko‘ring.");
-      else if (session?.status !== "live") setListNotice("Bu suhbat tugagan.");
-      else if (!signedIn) setLoginOpen(true);
-      else joinSession(session.id);
+    if (!wanted || !viewer?.signedIn) return;
+    const id = wanted;
+    queueMicrotask(() => {
+      setWanted(null);
+      forgetRequestedTalk();
+      void enterTalk(id);
     });
-    // Faqat yangi bosishda ishlaydi; joinSession barqaror emas.
+    // enterTalk har renderda yangi; so'rov esa bir marta bajariladi.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openTalk]);
+  }, [wanted, viewer]);
 
   useEffect(() => {
-    if (loading || !viewer || rejoinTried.current || activeSessionId) return;
+    if (listState !== "ready" || !viewer || rejoinTried.current || activeSessionId) return;
     rejoinTried.current = true;
+    // Odam aniq bir suhbatni so'ragan — oldingisiga qaytarilmaydi.
+    if (wanted || requestedTalk()) return;
     const saved = readActive();
     const session = saved ? sessions.find((s) => s.id === saved) : null;
     if (session && session.status === "live" && viewer.signedIn) joinSession(session.id);
     else if (saved) rememberActive(null);
     // joinSession barqaror emas, lekin bu effekt faqat bir marta ishlaydi.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading, viewer, sessions, activeSessionId]);
+  }, [listState, viewer, sessions, activeSessionId]);
 
   useEffect(() => {
     return () => {
@@ -312,6 +313,47 @@ export default function LiveSession({
     const timer = setTimeout(() => setNotice(""), 3500);
     return () => clearTimeout(timer);
   }, [notice]);
+
+  /** Jonli suhbatga kiritadi, boshlanmaganida kutish oynasini ochadi, qolganida sababini aytadi. */
+  async function enterTalk(id: string) {
+    setListNotice("");
+    if (activeSessionId === id) {
+      setMinimized(false);
+      return;
+    }
+    let talk: LiveSessionType | null;
+    try {
+      talk = await fetchLiveSessionState(id);
+    } catch {
+      setListNotice("Suhbatni ochib bo‘lmadi. Internetni tekshirib, qayta bosing.");
+      return;
+    }
+    if (!talk || talk.status === "ended") {
+      setListNotice(talk ? "Bu suhbat tugagan." : "Bu suhbat topilmadi yoki tugagan.");
+      void refreshTalks();
+      return;
+    }
+    putTalk(talk);
+    if (talk.status === "planned") {
+      setGateId(talk.id);
+      return;
+    }
+    if (activeSessionId) leaveSession();
+    joinSession(talk.id);
+  }
+
+  function closeLogin() {
+    setLoginAsked(false);
+    setWanted(null);
+    forgetRequestedTalk();
+  }
+
+  /** Taklif natijasi xona ichida `setNotice`, ro'yxatda toast bilan ko'rsatiladi. */
+  async function invite(talk: LiveSessionType, say: (message: string) => void) {
+    const result = await inviteToTalk(talk);
+    if (result === "copied") say(COPIED);
+    if (result === "failed") say(SHARE_FAILED);
+  }
 
   function joinSession(sessionId: string) {
     clientRef.current?.dispose();
@@ -434,7 +476,15 @@ export default function LiveSession({
       setSessionData(null);
       setMedia(null);
       setListNotice(KICK_NOTICE[reason ?? "removed"]);
-      loadSessions();
+      void refreshTalks();
+    });
+
+    client.on("login_required", () => {
+      leaveSession();
+      // Kirgach shu suhbat o'zi ochiladi.
+      requestTalk(sessionId, false);
+      setLoginAsked(true);
+      notifyViewerChanged();
     });
 
     client.on("error", (msg) => {
@@ -528,7 +578,7 @@ export default function LiveSession({
     setMe(null);
     setMedia(null);
     setConnState("idle");
-    loadSessions();
+    void refreshTalks();
   }
 
   function sendComment() {
@@ -589,7 +639,9 @@ export default function LiveSession({
 
   const canMod = canModerate(me?.role);
   const roomAdmin = me?.role === "admin";
-  const canHost = Boolean(me && sessionData && canHostLiveSession(me.role, sessionData, me.userId));
+  const roomHost = Boolean(me && sessionData && canHostLiveSession(me.role, sessionData, me.userId));
+  // Jamoa suhbatining havolasi begonada ochilmaydi — taklif faqat ochiq suhbatda.
+  const canInvite = sessionData?.audience === "public" && sessionData.status === "live";
   const status = sessionData?.status ?? "planned";
   const sharerName = sharerId ? participants.find((p) => p.userId === sharerId)?.name ?? "Qatnashchi" : null;
 
@@ -670,11 +722,18 @@ export default function LiveSession({
 
   /** Hamma qatnashchilar bitta ro'yxatda: xonada ham, taqdimot paytidagi yon panelda ham. */
   const people = (
-    <div className="live-list" role="list" aria-label="Qatnashchilar">
-      {micFirst.map((p) => row(p))}
-      {handQueue.map((p, index) => row(p, index + 1))}
-      {quietListeners.map((p) => row(p))}
-    </div>
+    <>
+      {canInvite && sessionData && (
+        <button type="button" className="live-invite" onClick={() => void invite(sessionData, setNotice)}>
+          <span><UserPlus size={19} aria-hidden="true" /></span>Odam taklif qilish
+        </button>
+      )}
+      <div className="live-list" role="list" aria-label="Qatnashchilar">
+        {micFirst.map((p) => row(p))}
+        {handQueue.map((p, index) => row(p, index + 1))}
+        {quietListeners.map((p) => row(p))}
+      </div>
+    </>
   );
 
   // Tinglovchi so'z berilmaguncha mikrofon, kamera va ekranni yoqa olmaydi (ruxsat LiveKit serverida).
@@ -785,18 +844,23 @@ export default function LiveSession({
                     </DropdownMenuTrigger>
                     <DropdownMenuContent className="live-menu" align="end" sideOffset={8}>
                       {/* Faqat ikonkalar: nomi ekran o'quvchi va sichqoncha uchun `aria-label`/`title` da. */}
+                      {canInvite && sessionData && (
+                        <DropdownMenuItem aria-label="Odam taklif qilish" title="Odam taklif qilish" onSelect={() => void invite(sessionData, setNotice)}>
+                          <UserPlus />
+                        </DropdownMenuItem>
+                      )}
                       <DropdownMenuItem disabled={publishLocked || av.busy === "screen"} aria-label={screenLabel} title={publishLocked ? lockedHint : screenLabel} onSelect={() => void av.toggleScreen()}>
                         {av.screenOn ? <MonitorX /> : <MonitorUp />}
                       </DropdownMenuItem>
                       <DropdownMenuItem aria-label={soundLabel} title={soundLabel} onSelect={av.toggleSound}>
                         {av.soundOn ? <VolumeX /> : <Volume2 />}
                       </DropdownMenuItem>
-                      {canHost && !recording && (
+                      {roomHost && !recording && (
                         <DropdownMenuItem disabled={recLocked || recBusy} aria-label="Yozib olishni boshlash" title={recLocked ? recHint : "Yozib olishni boshlash"} onSelect={() => void startRecording()}>
                           <CircleDot />
                         </DropdownMenuItem>
                       )}
-                      {canHost && (
+                      {roomHost && (
                         <>
                           <DropdownMenuSeparator />
                           <DropdownMenuItem variant="destructive" aria-label="Suhbatni tugatish" title="Suhbatni tugatish" onSelect={() => void endTalk()}>
@@ -1081,18 +1145,36 @@ export default function LiveSession({
     <>
       <TalksBoard
         sessions={sessions}
-        loading={loading}
-        signedIn={signedIn}
+        state={listState}
         isAdmin={isAdmin}
+        canHost={canHost}
         userId={viewer?.userId ?? null}
-        notice={listNotice}
+        notice={wanted && !viewer ? "Hisobingiz tekshirilmoqda…" : listNotice}
         staff={canModerate(viewer?.role)}
+        onOpen={requestTalk}
         onJoin={joinSession}
-        onChange={(next) => setSessions((prev) => prev.map((s) => (s.id === next.id ? next : s)))}
-        onRemove={(id) => setSessions((prev) => prev.filter((s) => s.id !== id))}
-        onLogin={() => setLoginOpen(true)}
+        onInvite={(talk) => void invite(talk, toast)}
+        onChange={putTalk}
+        onRemove={dropTalk}
       />
-      {viewer && <LoginDialog viewer={viewer} open={loginOpen} onOpenChange={setLoginOpen} />}
+      {gateSession && (
+        <TalkGate
+          session={gateSession}
+          canStart={canHost(gateSession)}
+          onBack={() => setGateId(null)}
+          onChange={putTalk}
+          onInvite={gateSession.audience === "public" ? () => void invite(gateSession, toast) : undefined}
+          onEnter={(id) => { setGateId(null); joinSession(id); }}
+        />
+      )}
+      {viewer && (
+        <LoginDialog
+          viewer={viewer}
+          open={loginOpen}
+          onOpenChange={(open) => { if (!open) closeLogin(); }}
+          notice="Suhbatga kirish uchun hisobingizga kiring. Kirgach, suhbat o‘zi ochiladi."
+        />
+      )}
 
       {overlay}
       {miniBar}

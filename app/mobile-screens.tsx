@@ -1,7 +1,7 @@
 "use client";
 
 import { audioLinkOf } from "./listen-link";
-import { FormEvent, useCallback, useEffect, useMemo, useRef, useSyncExternalStore, useState, type CSSProperties } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useSyncExternalStore, useState, type CSSProperties } from "react";
 import {
   ArrowRight,
   Bell,
@@ -55,9 +55,9 @@ import { notifyCatalogChanged, updateBook, useCatalog } from "@/lib/api/books-cl
 import { useViewer } from "@/lib/api/roles-client";
 import { canModerate } from "@/shared/contract/roles";
 import BookEditor from "./book-editor";
-import { loadLiveSessions } from "@/lib/api/live-client";
 import type { LiveSession } from "@/shared/contract/live";
-import { TALKS_CHANGED, WEEKDAYS, clock, countdown, dayMonth, nextTalk, toggleTalkReminder, useTalkReminders, useTalksRefresh } from "./talk-format";
+import { useTalks } from "./use-talks";
+import { TALKS_CHANGED, WEEKDAYS, clock, countdown, dayMonth, nextTalk, toggleTalkReminder, useTalkReminders } from "./talk-format";
 import { parseServerTime, relativeTimeUz } from "@/lib/format-time";
 import type { Book, MediaItem } from "@/shared/contract";
 import { absoluteUrl } from "@/lib/api/config";
@@ -321,9 +321,7 @@ export default function MobileScreens({
   const todaySeconds = library.listenedDays[dayKey()] ?? 0;
   const bookSeconds = featured ? library.listenedBooks[featured.id] ?? 0 : 0;
   // Hafta kitobi suhbati: admin kitob oynasida yoki «Suhbatlar»da belgilagan haqiqiy vaqt.
-  const [talks, setTalks] = useState<LiveSession[]>([]);
-  const loadTalks = useCallback(() => void loadLiveSessions().then((list) => { if (list) setTalks(list); }), []);
-  useTalksRefresh(loadTalks);
+  const talks = useTalks().sessions;
   // Hafta kitobi e'londan tushgan bo'lsa (shanba 24:00 Seuldan keyin), o'sha kitobning suhbati ham ko'rsatilmaydi.
   const ownTalk = (s: LiveSession) => Boolean(featured) && s.bookTitle.trim().toLowerCase() === featured?.title.trim().toLowerCase();
   // Kitob kartasida faqat shu kitobning suhbati; boshqa jonli suhbatlar (masalan, «Erkin suhbat») alohida kartada.

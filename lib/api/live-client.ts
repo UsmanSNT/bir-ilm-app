@@ -40,6 +40,8 @@ export type LiveEventMap = {
   recording: { active: boolean; paused: boolean };
   screen_token: LiveMedia | null;
   error: string;
+  /** Server bu hisobni mehmon deb biladi: suhbatdan oldin kirish kerak. */
+  login_required: undefined;
 };
 
 type Listener<K extends keyof LiveEventMap> = (data: LiveEventMap[K]) => void;
@@ -256,6 +258,11 @@ export class LiveClient {
         this.emit("kicked", msg.reason);
         break;
       case "error":
+        if (msg.code === "login_required") {
+          this.stop();
+          this.emit("login_required", undefined);
+          break;
+        }
         // Rad etilgan izoh (masalan, juda tez yozilganda) qayta yuborilmaydi.
         this.outbox.shift();
         this.awaitEcho();
@@ -427,20 +434,12 @@ export function withMediaUrls(session: LiveSession): LiveSession {
   };
 }
 
-/** Suhbatlar ro'yxati; yuklab bo'lmasa — `null` (ekrandagi eski ro'yxat o'chib ketmasin). */
-export async function loadLiveSessions(): Promise<LiveSession[] | null> {
-  try {
-    const res = await fetch(`${API_PREFIX}/live`, { credentials: "include" });
-    if (!res.ok) return null;
-    const data: { data: LiveSession[] } = await res.json();
-    return (data.data ?? []).map(withMediaUrls);
-  } catch {
-    return null;
-  }
-}
-
+/** Javob kelmasa yoki server xato qaytarsa — xato: chaqiruvchi eski ro'yxatni «bo'sh» deb o'ylamasin. */
 export async function fetchLiveSessions(): Promise<LiveSession[]> {
-  return (await loadLiveSessions()) ?? [];
+  const res = await fetch(`${API_PREFIX}/live`, { credentials: "include" });
+  if (!res.ok) throw new Error("Suhbatlar ro'yxatini yuklab bo'lmadi.");
+  const data: { data: LiveSession[] } = await res.json();
+  return (data.data ?? []).map(withMediaUrls);
 }
 
 const OFFLINE = "Serverga ulanib bo'lmadi. Internetni tekshirib, qayta urinib ko'ring.";

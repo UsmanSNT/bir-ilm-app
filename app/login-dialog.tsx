@@ -6,8 +6,11 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { LOGIN_RESULT_EVENT, nativeAuth, type LoginFailure } from "@/lib/api/native-auth";
 import { loadTelegramLogin, openTelegramLogin } from "@/lib/telegram-login";
+import { forgetTelegramLogin, pendingTelegramLogin } from "@/lib/api/telegram-login";
 import type { AuthIntent, Viewer } from "@/shared/contract";
 import PasswordAuth, { type AuthMode } from "./password-auth";
+import { TelegramWaiting, useTelegramLogin } from "./telegram-login";
+import { TwoFactorForm } from "./two-factor";
 
 function GoogleMark() {
   return (
@@ -30,7 +33,12 @@ function TelegramMark() {
 }
 
 /** Google | Telegram: ikkala yorliqda ham forma ostida, yonma-yon. */
-function SocialLogin({ viewer, intent }: { viewer: Viewer; intent: AuthIntent }) {
+function SocialLogin({ viewer, intent, onUnregistered, onTwoFactor }: {
+  viewer: Viewer;
+  intent: AuthIntent;
+  onUnregistered: (message: string) => void;
+  onTwoFactor: (challenge: string) => void;
+}) {
   const { google, telegramBot, telegramBotId } = viewer.loginProviders;
   const native = nativeAuth();
   const [busy, setBusy] = useState(false);
@@ -40,7 +48,13 @@ function SocialLogin({ viewer, intent }: { viewer: Viewer; intent: AuthIntent })
     if (telegramBotId && !native) loadTelegramLogin();
   }, [telegramBotId, native]);
 
-  if (!google && !telegramBot) return null;
+  const telegram = useTelegramLogin({
+    intent,
+    onUnregistered,
+    onTwoFactor,
+    // Javob kutilgach brauzer yangi oynani bloklashi mumkin — saytda sahifaning o'zi o'tadi.
+    onUnavailable: () => (native ? void start("telegram") : location.assign(`/api/auth/telegram?intent=${intent}`)),
+  });
 
   const start = async (provider: "google" | "telegram") => {
     if (!native) {
@@ -59,21 +73,27 @@ function SocialLogin({ viewer, intent }: { viewer: Viewer; intent: AuthIntent })
   };
   const action = intent === "register" ? "orqali ro‘yxatdan o‘tish" : "orqali kirish";
 
+  if (!google && !telegramBot) return null;
+
   return (
     <div className="auth-social">
       <p className="login-or"><span>yoki</span></p>
-      <div className="auth-social-row">
+      {telegram.login && (
+        <TelegramWaiting login={telegram.login} onCancel={telegram.cancel} onFallback={() => { telegram.cancel(); void start("telegram"); }} />
+      )}
+      {telegram.error && <p className="pw-error" role="alert">{telegram.error}</p>}
+      {!telegram.login && <div className="auth-social-row">
         {google && (
           <button type="button" className="auth-btn" disabled={busy} aria-label={`Google ${action}`} onClick={() => void start("google")}>
             <GoogleMark /> Google
           </button>
         )}
         {telegramBot && (
-          <button type="button" className="auth-btn" disabled={busy} aria-label={`Telegram ${action}`} onClick={() => void start("telegram")}>
+          <button type="button" className="auth-btn" disabled={busy || telegram.busy} aria-label={`Telegram ${action}`} onClick={() => void telegram.begin()}>
             <TelegramMark /> Telegram
           </button>
         )}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -89,10 +109,12 @@ const HEADINGS: Record<AuthMode, { title: string; sub: string }> = {
  * rejim boshidan (`initialMode`) boshlanadi — «Parolni tiklash» holati qolib ketmaydi.
  */
 function LoginPanel({ viewer, initialMode, initialNotice }: { viewer: Viewer; initialMode: AuthMode; initialNotice: string }) {
-  const [mode, setMode] = useState<AuthMode>(initialMode);
+  const [mode, setMode] = useState<AuthMode>(() => pendingTelegramLogin()?.intent ?? initialMode);
+  const [challenge, setChallenge] = useState<string | null>(null);
   const [notice, setNotice] = useState(initialNotice);
   const heading = HEADINGS[mode];
   const switchTo = (next: AuthMode) => {
+    forgetTelegramLogin(); // boshqa yorliqda boshlangan Telegram so'rovi bu yerda davom etmasin
     setMode(next);
     setNotice("");
   };
@@ -116,7 +138,7 @@ function LoginPanel({ viewer, initialMode, initialNotice }: { viewer: Viewer; in
       <DialogTitle className="auth-title">{heading.title}</DialogTitle>
       <DialogDescription className="auth-sub">{heading.sub}</DialogDescription>
 
-      {mode !== "forgot" && (
+      {!challenge && mode !== "forgot" && (
         <div className="auth-tabs" role="tablist" aria-label="Kirish turi">
           <button type="button" role="tab" aria-selected={mode === "login"} onClick={() => switchTo("login")}>Kirish</button>
           <button type="button" role="tab" aria-selected={mode === "register"} onClick={() => switchTo("register")}>Ro‘yxatdan o‘tish</button>
@@ -124,9 +146,19 @@ function LoginPanel({ viewer, initialMode, initialNotice }: { viewer: Viewer; in
       )}
       {notice && <p className="auth-notice" role="status"><Info size={18} aria-hidden="true" />{notice}</p>}
 
-      <PasswordAuth canReset={viewer.loginProviders.passwordReset} mode={mode} onModeChange={switchTo}>
-        {mode !== "forgot" && <SocialLogin viewer={viewer} intent={mode} />}
-      </PasswordAuth>
+      {challenge ? <TwoFactorForm challenge={challenge} onBack={() => setChallenge(null)} /> : (
+        <PasswordAuth canReset={viewer.loginProviders.passwordReset} mode={mode} onModeChange={switchTo}>
+          {mode !== "forgot" && (
+            <SocialLogin
+              key={mode}
+              viewer={viewer}
+              intent={mode}
+              onTwoFactor={setChallenge}
+              onUnregistered={(message) => { switchTo("register"); setNotice(message); }}
+            />
+          )}
+        </PasswordAuth>
+      )}
     </div>
   );
 }

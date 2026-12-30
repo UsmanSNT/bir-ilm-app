@@ -4,6 +4,8 @@
  *   TELEGRAM_BOT_TOKEN         — foydalanuvchi Telegram bilan kirgan bo'lsa, bot orqali ham yuboriladi
  * Sozlanmagan kanal jim o'tkazib yuboriladi (false).
  */
+import { telegramCall } from "./telegram-bot";
+
 const TIMEOUT_MS = 10_000;
 
 export const canSendEmail = () => Boolean(process.env.RESEND_API_KEY?.trim() && process.env.MAIL_FROM?.trim());
@@ -28,17 +30,7 @@ export async function sendEmail(to: string, subject: string, text: string, html:
 
 export async function sendTelegram(chatId: string, text: string): Promise<boolean> {
   if (!canSendTelegram() || !/^\d{1,20}$/.test(chatId)) return false;
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${process.env.TELEGRAM_BOT_TOKEN!.trim()}/sendMessage`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: chatId, text, disable_web_page_preview: true }),
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
+  return (await telegramCall(process.env.TELEGRAM_BOT_TOKEN!.trim(), "sendMessage", { chat_id: chatId, text, disable_web_page_preview: true })) !== null;
 }
 
 const escapeHtml = (value: string) =>

@@ -38,7 +38,7 @@ function randomCode(): string {
   return String(buf[0] % 1_000_000).padStart(6, "0");
 }
 
-async function dropExpired(db: Database) {
+export async function dropExpiredCodes(db: Database) {
   await db.delete(loginCodes).where(lt(loginCodes.expiresAt, new Date().toISOString()));
 }
 
@@ -56,7 +56,7 @@ async function take(db: Database, kind: Kind, code: string) {
 // ── Boshqa qurilmani ulash (6 xonali) ──────────────────────────────────
 
 export async function createLinkCode(db: Database, userId: string): Promise<{ code: string; expiresAt: string }> {
-  await dropExpired(db);
+  await dropExpiredCodes(db);
   // Bir foydalanuvchida bir vaqtda bitta kod: yangisi eskisini bekor qiladi.
   await db.delete(loginCodes).where(and(eq(loginCodes.userId, userId), eq(loginCodes.kind, "link")));
   const expiresAt = new Date(Date.now() + LINK_CODE_TTL_MS).toISOString();
@@ -80,7 +80,7 @@ export async function redeemLinkCode(db: Database, code: string): Promise<string
 
 /** Ilova boshlagan kirish oqimi. `userId` — ilovaning hozirgi (mehmon) foydalanuvchisi. */
 export async function createAppFlow(db: Database, userId: string, challenge: string): Promise<string> {
-  await dropExpired(db);
+  await dropExpiredCodes(db);
   const flow = generateToken();
   await db.insert(loginCodes).values({
     codeHash: await hashOf("flow", flow),
