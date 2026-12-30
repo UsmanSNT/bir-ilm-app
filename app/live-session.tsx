@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import {
+  Flag,
   ArrowLeft,
   Camera,
   CameraOff,
@@ -31,6 +32,8 @@ import {
   Volume2,
   VolumeX,
 } from "lucide-react";
+import ReportDialog, { type Reported } from "./report-dialog";
+import { useBlockedIds } from "@/lib/api/safety-client";
 import { announceDarkScreen } from "@/lib/native-events";
 import { APP_LINK_EVENT } from "@/lib/app-link";
 import type { Track } from "livekit-client";
@@ -218,6 +221,8 @@ export default function LiveSession({
   const [handOrder, setHandOrder] = useState<string[]>([]);
   /** Izohlar oqimi va yozish maydoni ko'rinadimi (foydalanuvchi o'zi yashira oladi). */
   const [commentsOn, setCommentsOn] = useState(true);
+  const [reported, setReported] = useState<Reported | null>(null);
+  const blocked = useBlockedIds(activeSessionId !== null);
   /** Admin/moderator: tugagan suhbat izohlari oynasi. */
   const [archiveOpen, setArchiveOpen] = useState(false);
   /** Taqdimot paytida qatnashchilar yon panelda. Kimning taqdimotida ochilgani saqlanadi: yangi taqdimot yopiq paneldan boshlanadi. */
@@ -645,8 +650,8 @@ export default function LiveSession({
   const status = sessionData?.status ?? "planned";
   const sharerName = sharerId ? participants.find((p) => p.userId === sharerId)?.name ?? "Qatnashchi" : null;
 
-  // Faqat moderator boshqa qatnashchini tanlay oladi (o'zini emas).
-  const selectable = (p: LiveParticipant) => canMod && p.userId !== me?.userId;
+  // Boshqa qatnashchini bosganda amallar ochiladi: hammaga shikoyat va bloklash, moderatorga boshqaruv ham.
+  const selectable = (p: LiveParticipant) => p.userId !== me?.userId;
   const pick = (p: LiveParticipant) => selectable(p) && setSelected(p);
 
   const allParticipants = participants;
@@ -983,7 +988,7 @@ export default function LiveSession({
             {inRoom && status === "live" && commentsOn && (
               <>
                 <FloatingComments
-                  items={floating}
+                  items={floating.filter((m) => !blocked.has(m.userId))}
                   myId={me?.userId ?? null}
                   canDelete={canMod}
                   onGone={(id) => setFloating((prev) => prev.filter((m) => m.id !== id))}
@@ -1006,22 +1011,25 @@ export default function LiveSession({
                       </small>
                     </div>
                   </div>
-                  {selected.role === "listener" && (
+                  {canMod && selected.role === "listener" && (
                     <button onClick={() => modAction("grant", selected)}><Mic size={17} /> So&apos;z berish</button>
                   )}
-                  {selected.role === "speaker" && (
+                  {canMod && selected.role === "speaker" && (
                     <button onClick={() => modAction("revoke", selected)}><MicOff size={17} /> So&apos;zni olish</button>
                   )}
-                  {selected.role !== "moderator" && (
+                  {canMod && selected.role !== "moderator" && (
                     <>
                       <button className="danger" onClick={() => modAction("kick", selected)}><UserMinus size={17} /> Suhbatdan chiqarish</button>
                       <button className="danger" onClick={() => modAction("block", selected)}><Ban size={17} /> Bloklash (qayta kira olmaydi)</button>
                     </>
                   )}
+                  <button onClick={() => { setReported({ target: "talk", id: selected.userId, name: selected.name }); setSelected(null); }}><Flag size={17} /> Shikoyat qilish</button>
                   <button className="ghost" onClick={() => setSelected(null)}>Bekor qilish</button>
                 </div>
               </div>
             )}
+
+            <ReportDialog item={reported} onClose={() => setReported(null)} />
 
             {av.audioBlocked && (
               <button className="live-audio-unlock" onClick={av.startAudio}>

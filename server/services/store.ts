@@ -15,6 +15,9 @@ import { activeSalePrice, withItems } from "./store-order-view";
 import { getStoreSettings } from "./store-settings";
 import { parseTags } from "./books";
 import { ensureUser } from "./social";
+import { isSelfDeleted } from "./user-status";
+import { purgeStoreData } from "./account-delete";
+import { notBlocked } from "./user-blocks";
 import { alertAdminsOfCancel, alertAdminsOfOrder } from "./admin-alerts";
 import { deliveryFeeFor, ebookAccessFor, ebookSourceOf, MAIN_SHOP_ID, storeToday } from "@/shared/contract";
 import type {
@@ -280,6 +283,8 @@ export async function setOrderStatus(db: Database, shopId: string, id: string, s
     const restock = status === "cancelled" ? 1 : row.status === "cancelled" ? -1 : 0;
     const items = restock ? await orderLines(db, id) : [];
     await db.batch([...orderStatusStatements(db, adminId, row, status), ...(restock ? stockStatements(db, items, restock) : [])]);
+    // Xaridor hisobini o'chirgan bo'lsa, buyurtma yakunlangach uning manzili va yozishmasi ham o'chadi.
+    if (await isSelfDeleted(db, row.userId)) await purgeStoreData(db, row.userId);
   }
   return orderView(db, id);
 }
@@ -374,7 +379,7 @@ export async function listReviews(db: Database, bookId: string, viewerId: string
     .select(reviewColumns)
     .from(bookReviews)
     .innerJoin(users, eq(users.id, bookReviews.userId))
-    .where(eq(bookReviews.bookId, bookId))
+    .where(and(eq(bookReviews.bookId, bookId), notBlocked(viewerId, bookReviews.userId)))
     .orderBy(desc(bookReviews.updatedAt))
     .limit(REVIEW_PAGE);
 

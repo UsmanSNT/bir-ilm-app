@@ -73,7 +73,7 @@ cd android && ./gradlew assembleDebug
 
 Natija: `android/app/build/outputs/apk/debug/app-debug.apk` — telefonga to'g'ridan-to'g'ri o'rnatiladi (sinov uchun).
 Bu APK shu kompyuterning sinov kaliti bilan imzolanadi: boshqa kompyuterda yig'ilgan yangisini o'rnatishdan oldin
-eskisini o'chirish kerak. Play Market uchun alohida doimiy kalit (keystore) zarur.
+eskisini o'chirish kerak. Play Market uchun alohida yuklash kaliti ishlatiladi: docs/play-market/README.md.
 
 ### iOS
 
@@ -227,7 +227,7 @@ Android WebView'da `navigator.share` yo'q — uni `mobile/native-share.ts` tizim
 
 - [ ] iOS'da ekran ulashish (Broadcast Upload Extension kerak)
 - [ ] Push-bildirishnomalar (FCM): ilova yopiq turganda yangi xabar
-- [ ] Android imzo kaliti (keystore) va Play Console hisobi
+- [ ] Play Console hisobi va birinchi yuklash (docs/play-market/README.md)
 - [ ] Apple Developer hisobi va iOS'da yig'ish (macOS kerak)
 - [ ] UI'ni `lib/api` klientiga ko'chirish (keyin `api-bridge.ts` olib tashlanadi)
 - [ ] Tokenni Keychain / EncryptedSharedPreferences ga o'tkazish

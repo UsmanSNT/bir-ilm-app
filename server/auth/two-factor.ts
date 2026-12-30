@@ -25,7 +25,7 @@ export async function hasTwoFactor(db: Database, userId: string): Promise<boolea
   return Boolean(await db.query.userSecurityCodes.findFirst({ where: eq(userSecurityCodes.userId, userId), columns: { userId: true } }));
 }
 
-async function verifyCurrent(db: Database, userId: string, code: string): Promise<boolean> {
+export async function verifyCurrent(db: Database, userId: string, code: string): Promise<boolean> {
   const row = await db.query.userSecurityCodes.findFirst({ where: eq(userSecurityCodes.userId, userId) });
   return row ? verifyPassword(code, row.hash) : false;
 }

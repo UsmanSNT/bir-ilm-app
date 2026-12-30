@@ -16,6 +16,7 @@ import { schema } from "@/server/db/client";
 import { ApiException, badRequest, forbidden, notFound, unauthorized, validationFailed } from "@/server/http/errors";
 import { isSignedIn } from "./accounts";
 import { mediaRoot } from "./books";
+import { BLOCKED_MESSAGE, isBlockedBy } from "./user-blocks";
 import { clearPostNotifications, clearReaction, notifyReaction } from "./notifications";
 import { getUserRole } from "./roles";
 import {
@@ -110,7 +111,7 @@ export async function cleanupStaleMedia(db: Database): Promise<void> {
   await db.delete(postMedia).where(inArray(postMedia.id, stale.map((row) => row.id)));
 }
 
-async function removeMediaFiles(rows: { id: string; file: string | null }[]): Promise<void> {
+export async function removeMediaFiles(rows: { id: string; file: string | null }[]): Promise<void> {
   const dir = postMediaDir();
   await Promise.all(rows.flatMap((row) => [
     rm(path.join(dir, `${row.id}.upload`), { force: true }),
@@ -354,6 +355,7 @@ export async function setReaction(db: Database, userId: string, input: ReactInpu
   if (!post) throw notFound("Post topilmadi.");
 
   if (input.emoji) {
+    if (await isBlockedBy(db, post.userId, userId)) throw forbidden(BLOCKED_MESSAGE);
     await db
       .insert(postReactions)
       .values({ postId: input.postId, userId, emoji: input.emoji })

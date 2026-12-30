@@ -22,3 +22,9 @@ export async function assertCanSignIn(db: Database, userId: string): Promise<voi
   if (row.status === "deleted") throw forbidden("Bu hisob o‘chirilgan. Savol bo‘lsa, Bir Ilm jamoasiga yozing.");
   throw forbidden(`Hisobingiz bloklangan.${row.statusReason ? ` Sabab: ${row.statusReason}.` : ""} Savol bo‘lsa, Bir Ilm jamoasiga yozing.`);
 }
+
+/** Hisobini egasi o'zi o'chirgan (server/services/account-delete.ts): qator faqat eski buyurtma va suhbatlar uchun qolgan. */
+export async function isSelfDeleted(db: Database, userId: string): Promise<boolean> {
+  const row = await db.query.users.findFirst({ where: eq(users.id, userId), columns: { status: true, statusBy: true } });
+  return row?.status === "deleted" && row.statusBy === userId;
+}

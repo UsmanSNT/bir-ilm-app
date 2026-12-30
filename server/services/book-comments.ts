@@ -17,6 +17,7 @@ import type { BookComment, BookCommentPage, ListCommentsQuery } from "@/shared/c
 import { requireSignedIn } from "./community";
 import { getUserRole } from "./roles";
 import { ensureUser } from "./social";
+import { notBlocked } from "./user-blocks";
 import { resolveName, touchActivity } from "./library";
 
 const { books, comments, users } = schema;
@@ -86,18 +87,19 @@ export async function listBookComments(
   query: ListCommentsQuery,
 ): Promise<BookCommentPage> {
   await assertBookExists(db, bookId);
+  const visible = notBlocked(viewerId, comments.userId);
 
   const [role, [count], rows] = await Promise.all([
     getUserRole(db, viewerId),
-    db.select({ total: sql<number>`count(*)` }).from(comments).where(eq(comments.bookId, bookId)),
+    db.select({ total: sql<number>`count(*)` }).from(comments).where(and(eq(comments.bookId, bookId), visible)),
     db
       .select({ ...commentColumns, role: users.role })
       .from(comments)
       .leftJoin(users, eq(users.id, comments.userId))
       .where(
         query.before === undefined
-          ? eq(comments.bookId, bookId)
-          : and(eq(comments.bookId, bookId), lt(comments.id, query.before)),
+          ? and(eq(comments.bookId, bookId), visible)
+          : and(eq(comments.bookId, bookId), visible, lt(comments.id, query.before)),
       )
       .orderBy(desc(comments.id))
       // Bitta qo'shimcha qator: keyingi sahifa bor-yo'qligini bilish uchun.

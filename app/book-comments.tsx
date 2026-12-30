@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
-import { Pencil, Trash2 } from "lucide-react";
+import { Flag, Pencil, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { LIBRARY_LIMITS, type BookComment, type Viewer } from "@/shared/contract";
 import { useBookComments } from "@/lib/api/books-client";
@@ -9,6 +9,7 @@ import { parseServerTime, relativeTimeUz } from "@/lib/format-time";
 import { avatarLetter, avatarTone } from "@/lib/avatar-tone";
 import { RoleBadge } from "./role-badge";
 import { LoginDialog } from "./login-dialog";
+import ReportDialog, { type Reported } from "./report-dialog";
 
 /** Bosilgan tugma yo'qolganda fokus o'tadigan joy: `${izohId}:${joy}`. */
 type FocusKey = `${number}:${"edit" | "delete" | "keep" | "field"}`;
@@ -28,6 +29,7 @@ export default function BookComments({ bookId, viewer }: { bookId: string; viewe
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [loginOpen, setLoginOpen] = useState(false);
+  const [reported, setReported] = useState<Reported | null>(null);
   const [editing, setEditing] = useState<{ id: number; text: string } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [confirmId, setConfirmId] = useState<number | null>(null);
@@ -192,8 +194,13 @@ export default function BookComments({ bookId, viewer }: { bookId: string; viewe
                         <time dateTime={isoOf(comment.createdAt)}>{relativeTimeUz(comment.createdAt)}</time>
                         {comment.editedAt && <span className="lib-edited">· tahrirlangan</span>}
                       </span>
-                      {!isEditing && !confirming && (comment.mine || comment.canDelete) && (
+                      {!isEditing && !confirming && (comment.mine || comment.canDelete || viewer?.signedIn) && (
                         <span className="lib-comment-actions">
+                          {!comment.mine && viewer?.signedIn && (
+                            <button type="button" className="lib-icon-btn" aria-label="Izoh ustidan shikoyat" title="Shikoyat qilish" onClick={() => setReported({ target: "bookComment", id: String(comment.id), name: comment.name })}>
+                              <Flag size={16} aria-hidden="true" />
+                            </button>
+                          )}
                           {comment.mine && (
                             <button
                               ref={focusRef(`${comment.id}:edit`)}
@@ -278,6 +285,7 @@ export default function BookComments({ bookId, viewer }: { bookId: string; viewe
         </>
       )}
 
+      <ReportDialog item={reported} onClose={() => setReported(null)} />
       {viewer && <LoginDialog viewer={viewer} open={loginOpen} onOpenChange={setLoginOpen} />}
     </section>
   );

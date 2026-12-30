@@ -5,7 +5,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import {
-  BookOpen, Clock, Copy, CornerDownRight, Flag, Megaphone, MessageCircle, MoreHorizontal, Pencil, Send, Share2, SmilePlus, Trash2, X,
+  Ban, BookOpen, Clock, Copy, CornerDownRight, Flag, Megaphone, MessageCircle, MoreHorizontal, Pencil, Send, Share2, SmilePlus, Trash2, X,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
@@ -36,6 +36,9 @@ export type PostActions = {
   edit: (post: ReadingPost) => void;
   remove: (post: ReadingPost) => void;
   report: (post: ReadingPost, reason: string) => void;
+  /** Izoh ustidan shikoyat oynasini ochadi. */
+  reportReply: (replyId: string, name: string) => void;
+  block: (userId: string, name: string) => void;
   dismissReports: (post: ReadingPost) => void;
 };
 
@@ -199,6 +202,9 @@ function Replies({ post, actions, highlightId = null }: { post: ReadingPost; act
                   {canAnswer && (
                     <button type="button" className="reply-act" onClick={() => answer(reply.id, reply.name)} aria-label={`${reply.name} izohiga javob berish`}>Javob berish</button>
                   )}
+                  {canAnswer && (
+                    <button type="button" className="reply-act" onClick={() => actions.reportReply(reply.id, reply.name)} aria-label={`${reply.name} izohi ustidan shikoyat`}>Shikoyat</button>
+                  )}
                   {canDelete && (
                     <button type="button" className="reply-act is-danger" disabled={actions.busy} onClick={() => actions.deleteReply(reply.id)} aria-label={`${reply.name} izohini o‘chirish`}>O‘chirish</button>
                   )}
@@ -283,6 +289,7 @@ function PostHeader({ post, actions }: { post: ReadingPost; actions: PostActions
             {mine && <DropdownMenuItem onSelect={() => actions.edit(post)}><Pencil size={16} />Tahrirlash</DropdownMenuItem>}
             {(mine || actions.moderator) && <DropdownMenuItem className="is-danger" onSelect={() => setConfirmDelete(true)}><Trash2 size={16} />O&apos;chirish</DropdownMenuItem>}
             {!mine && <DropdownMenuItem onSelect={() => { setReason(""); setReporting(true); }}><Flag size={16} />Shikoyat qilish</DropdownMenuItem>}
+            {!mine && actions.signedIn && <DropdownMenuItem onSelect={() => actions.block(post.userId, post.name)}><Ban size={16} />Kitobxonni bloklash</DropdownMenuItem>}
             <DropdownMenuItem onSelect={() => void copyText(shareUrl(post.id)).then((ok) => ok && toast.success("Havola nusxalandi"))}><Copy size={16} />Havolani nusxalash</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

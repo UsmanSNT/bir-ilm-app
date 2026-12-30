@@ -11,6 +11,7 @@ import { ApiException } from "@/server/http/errors";
 import { createCommunityPost, loadPostExtras, parseContent, parseDesign, removePost } from "@/server/services/community";
 import { clearReplyNotifications } from "@/server/services/notifications";
 import { createReply } from "@/server/services/social";
+import { BLOCKED_MESSAGE, isBlockedBy } from "@/server/services/user-blocks";
 
 export const runtime = "edge";
 
@@ -121,6 +122,11 @@ export async function GET(request: Request) {
     }
     if (author) { conditions.push("p.user_id=?"); args.push(author); }
     if (before) { conditions.push("p.rowid < (SELECT rowid FROM reading_posts WHERE id=?)"); args.push(before); }
+    // Bloklangan kitobxonlarning postlari ko'rinmaydi. Rasmiy e'lon va moderator ko'rigidagi postlar bundan mustasno.
+    if (scope !== "reported") {
+      conditions.push("(p.kind='announcement' OR p.user_id NOT IN (SELECT blocked_id FROM user_blocks WHERE user_id=?))");
+      args.push(id);
+    }
     if (single) {
       // Ilova qisqa havolani o'zi ochadi — bu yerga to'liq id yoki qisqa kod keladi.
       const range = shortPostRange(single);
@@ -151,12 +157,12 @@ export async function GET(request: Request) {
     const posts = await decorate(rows, id, Boolean(single));
     const replies: PostReply[] = [];
     if (posts.length) {
-      const result = await db.prepare(`SELECT r.id, r.post_id AS postId, r.user_id AS userId, u.name, u.avatar_url AS avatarUrl, u.role, r.body, r.created_at AS createdAt, r.parent_id AS parentId, pu.name AS parentName FROM post_replies r JOIN users u ON u.id=r.user_id LEFT JOIN post_replies pr ON pr.id=r.parent_id LEFT JOIN users pu ON pu.id=pr.user_id WHERE u.status<>'deleted' AND r.post_id IN (${posts.map(() => "?").join(",")}) ORDER BY r.rowid ASC`).bind(...posts.map(p => p.id)).all<PostReply>();
+      const result = await db.prepare(`SELECT r.id, r.post_id AS postId, r.user_id AS userId, u.name, u.avatar_url AS avatarUrl, u.role, r.body, r.created_at AS createdAt, r.parent_id AS parentId, pu.name AS parentName FROM post_replies r JOIN users u ON u.id=r.user_id LEFT JOIN post_replies pr ON pr.id=r.parent_id LEFT JOIN users pu ON pu.id=pr.user_id WHERE u.status<>'deleted' AND r.user_id NOT IN (SELECT blocked_id FROM user_blocks WHERE user_id=?) AND r.post_id IN (${posts.map(() => "?").join(",")}) ORDER BY r.rowid ASC`).bind(scope === "reported" ? "" : id, ...posts.map(p => p.id)).all<PostReply>();
       replies.push(...result.results);
     }
     const profileQuery = "SELECT u.id, u.name, u.bio, u.avatar_url AS avatarUrl, u.role, (SELECT count(*) FROM reading_posts p WHERE p.user_id=u.id) AS posts, (SELECT count(*) FROM reader_follows f WHERE f.followed_id=u.id) AS followers FROM users u";
     // Faqat faol kitobxonlar: post yozgan yoki Google/Telegram bilan kirganlar (bo'sh mehmon akkauntlar emas).
-    const readers = (await db.prepare(`${profileQuery} WHERE u.id LIKE 'reader_%' AND u.status='active' AND (EXISTS (SELECT 1 FROM reading_posts x WHERE x.user_id=u.id) OR EXISTS (SELECT 1 FROM auth_accounts a WHERE a.user_id=u.id)) ORDER BY posts DESC, u.created_at DESC LIMIT 100`).all<Reader>()).results;
+    const readers = (await db.prepare(`${profileQuery} WHERE u.id LIKE 'reader_%' AND u.status='active' AND u.id NOT IN (SELECT blocked_id FROM user_blocks WHERE user_id=?) AND (EXISTS (SELECT 1 FROM reading_posts x WHERE x.user_id=u.id) OR EXISTS (SELECT 1 FROM auth_accounts a WHERE a.user_id=u.id)) ORDER BY posts DESC, u.created_at DESC LIMIT 100`).bind(id).all<Reader>()).results;
     const reportedPosts = moderator
       ? (await db.prepare("SELECT count(DISTINCT post_id) AS n FROM post_reports").first<{ n: number }>())?.n ?? 0
       : 0;
@@ -274,6 +280,7 @@ export async function POST(request: Request) {
         const target = value("target", 80);
         if (target === id || typeof payload.follow !== "boolean") return fail("Obuna noto'g'ri.");
         if (!await db.prepare("SELECT id FROM users WHERE id=? AND id LIKE 'reader_%'").bind(target).first()) return fail("Kitobxon topilmadi.", 404);
+        if (payload.follow && await isBlockedBy(await orm(), target, id)) return fail(BLOCKED_MESSAGE, 403);
         await db.prepare(payload.follow ? "INSERT OR IGNORE INTO reader_follows (follower_id,followed_id) VALUES (?,?)" : "DELETE FROM reader_follows WHERE follower_id=? AND followed_id=?").bind(id, target).run();
         break;
       }

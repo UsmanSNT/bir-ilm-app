@@ -421,6 +421,13 @@
       "when": 1798553339437,
       "tag": "0059_store_message_edit",
       "breakpoints": true
+    },
+    {
+      "idx": 60,
+      "version": "6",
+      "when": 1798609466349,
+      "tag": "0060_user_blocks",
+      "breakpoints": true
     }
   ]
 }
